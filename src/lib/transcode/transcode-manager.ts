@@ -6,6 +6,7 @@ import { getFfmpegPath, getTranscodeCacheDir } from "@/lib/paths";
 import { buildFfmpegArgs } from "./ffmpeg-command";
 import type { PlaybackDecision } from "./playback-decider";
 import { detectBestEncoder, getLibx264Config, type EncoderConfig } from "./hw-accel";
+import { predictRemuxStart } from "./keyframe-index";
 
 export interface TranscodeSession {
   id: string;
@@ -18,6 +19,13 @@ export interface TranscodeSession {
   startedAt: number;
   lastAccessedAt: number;
   seekToSeconds: number;
+  /**
+   * Source time the HLS output actually starts at (its t=0). Video stream copy
+   * can't cut mid-GOP, so a remux started at seekToSeconds begins at an earlier
+   * keyframe; transcodes cut frame-accurately. Resolves to seekToSeconds when
+   * the start can't be predicted. See predictRemuxStart.
+   */
+  actualStartPromise: Promise<number>;
   maxWidth: number;
   sourceVideoCodec: string | null;
   sourceVideoWidth: number | null;
@@ -159,6 +167,9 @@ class TranscodeManager {
       startedAt: Date.now(),
       lastAccessedAt: Date.now(),
       seekToSeconds,
+      actualStartPromise: decision.videoAction === "copy" && seekToSeconds > 0
+        ? predictRemuxStart(filePath, seekToSeconds).then((t) => t ?? seekToSeconds)
+        : Promise.resolve(seekToSeconds),
       maxWidth,
       sourceVideoCodec,
       sourceVideoWidth,
@@ -174,6 +185,25 @@ class TranscodeManager {
       session.lastAccessedAt = Date.now();
     }
     return session;
+  }
+
+  /**
+   * Real start time of a session's HLS output (see actualStartPromise), waiting
+   * at most timeoutMs for the prediction — falls back to the requested seek
+   * time, i.e. the pre-prediction behavior.
+   */
+  async getActualStartSeconds(sessionId: string, timeoutMs = 3000): Promise<number | null> {
+    const session = this.sessions.get(sessionId);
+    if (!session) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<number>((resolve) => {
+      timer = setTimeout(() => resolve(session.seekToSeconds), timeoutMs);
+    });
+    try {
+      return await Promise.race([session.actualStartPromise, timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   async waitForPlaylist(sessionId: string, timeoutMs = 15000): Promise<boolean> {
@@ -369,7 +399,7 @@ class TranscodeManager {
 // Version key ensures stale singletons from prior code are replaced.
 const GLOBAL_KEY = "__kubby_transcode_manager__";
 const GLOBAL_VERSION_KEY = "__kubby_transcode_manager_v__";
-const MANAGER_VERSION = 5; // bump when class shape changes
+const MANAGER_VERSION = 6; // bump when class shape changes
 
 export function getTranscodeManager(): TranscodeManager {
   const g = globalThis as Record<string, unknown>;

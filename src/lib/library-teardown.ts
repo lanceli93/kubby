@@ -7,6 +7,7 @@ import { getPersonDir } from "@/lib/person-utils";
 import { getPhotoThumbsDir, getMusicArtDir, getTvPeopleMetadataDir, resolveDataPath, getPeopleMetadataDir, isPathInside } from "@/lib/paths";
 import { sanitizePersonName } from "@/lib/tmdb";
 import { pruneOrphanArtists } from "@/lib/music/mutations";
+import { removeSubtitleCache } from "@/lib/subtitles";
 
 // Resolve a tv_people row's on-disk photo directory. Mirrors getPersonDir for
 // the cinema `people` table, but rooted at metadata/tv-people/ so the TV sweep
@@ -52,13 +53,22 @@ export async function deleteLibraryById(id: string, opts: DeleteLibraryOptions =
       .all();
   }
 
+  // Movie ids for the subtitle-cache sweep, collected BEFORE the cascade
+  // (movie domain only — subtitle cache dirs are keyed by movie id).
+  const movieIds = lib.type === "movie"
+    ? db.select({ id: movies.id }).from(movies).where(eq(movies.mediaLibraryId, id)).all().map((m) => m.id)
+    : [];
+
   // Delete the library. FK cascade removes the domain's DB rows:
   // movies+moviePeople / photo_items+photo_albums / music_tracks+music_albums.
   db.delete(mediaLibraries).where(eq(mediaLibraries.id, id)).run();
 
   // Per-domain on-disk artifact cleanup. The cascade only touches the DB;
   // library-scoped generated media dirs must be removed here or they orphan.
-  if (lib.type === "photo") {
+  if (lib.type === "movie") {
+    // cache/subtitles/{movieId}/ — converted WebVTT sidecars/embedded tracks.
+    for (const movieId of movieIds) await removeSubtitleCache(movieId);
+  } else if (lib.type === "photo") {
     // metadata/photo-thumbs/{libraryId}/ — generated thumbnails + previews.
     await fsPromises
       .rm(nodePath.join(getPhotoThumbsDir(), id), { recursive: true, force: true })

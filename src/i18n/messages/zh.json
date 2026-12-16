@@ -847,7 +847,18 @@
     "vrLayoutLabel": "VR 布局",
     "vrLayoutMono": "单画面",
     "vrLayoutOU": "上下",
-    "vrLayoutSBS": "左右"
+    "vrLayoutSBS": "左右",
+    "subtitlesLabel": "字幕",
+    "subtitlesOff": "关闭",
+    "subtitlesOffOsd": "字幕已关闭",
+    "subtitleExternal": "外挂",
+    "subtitleEmbedded": "内嵌",
+    "subtitleUnsupported": "图形字幕暂不支持",
+    "subtitleDelay": "延迟",
+    "subtitleDelayReset": "重置",
+    "subtitleDelayOsd": "字幕延迟 {value}",
+    "subtitleLoading": "字幕加载中…",
+    "subtitleLoadFailed": "字幕加载失败"
   },
   "folderPicker": {
     "selectFolder": "选择文件夹",

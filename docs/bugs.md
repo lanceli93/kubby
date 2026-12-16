@@ -29,3 +29,10 @@ Each entry: symptom → root cause → affected code → suggested fix.
 - **Symptom**: with a non-default data dir (e.g. `D:\GeneralTools\KubbyData`), the Networking page always shows 8665. After you change the port, it says a restart is required, but the launcher still uses the old port after the restart.
 - **Root cause**: `src/app/api/settings/networking/route.ts` (L6-7) reads and writes `path.join(KUBBY_DATA_DIR, "config.json")`. The launcher, however, always reads `config.json` from the fixed directory `%LOCALAPPDATA%\Kubby` (`launcher/config.go` L17-20 / L44-50, `launcher/paths.go`). The two only coincide when the data dir is the default. Otherwise the web side reads and writes an orphan file under the data dir.
 - **Suggested fix**: have the launcher pass the config file location to Node explicitly, e.g. a new `KUBBY_CONFIG_PATH` env var set alongside `KUBBY_DATA_DIR` in `launcher/server.go`. The route should prefer that variable and fall back to `KUBBY_DATA_DIR/config.json` for dev/Docker. Keep the existing read-modify-write so other fields such as `dataDir` aren't lost.
+
+## 3. Player page hydration mismatch on iOS (fullscreen button)
+
+- **Found**: 2026-12-16, while testing subtitles under an emulated iPhone UA
+- **Symptom**: opening `/movies/[id]/play` (and the TV episode player) on iOS logs "Hydration failed because the server rendered HTML didn't match the client"; React regenerates the whole player tree on the client (Next dev overlay shows "1 Issue").
+- **Root cause**: `isIOS` is computed during render from `navigator.userAgent` (`src/app/(main)/movies/[id]/play/page.tsx` ~L163, same pattern on the TV play page). The server render has no `navigator` → `false` → renders the Fullscreen button; the iOS client renders without it.
+- **Suggested fix**: compute `isIOS` (and `isMobile`) in a `useEffect`/`useSyncExternalStore` with a server snapshot of `false`, so the first client render matches the server and the button hides after mount.

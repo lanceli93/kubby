@@ -15,6 +15,7 @@ import { getPeopleMetadataDir, toRelativeDataPath } from "@/lib/paths";
 import { scanPhotoLibrary } from "./photo-scanner";
 import { scanMusicLibrary } from "./music-scanner";
 import { scanTvShowLibrary } from "./tv-scanner";
+import { removeSubtitleCache } from "@/lib/subtitles";
 
 const VIDEO_EXTENSIONS = [".mp4", ".mkv", ".avi", ".wmv", ".mov", ".flv", ".webm", ".m4v", ".ts", ".rmvb", ".rm"];
 const IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".bmp"];
@@ -776,6 +777,7 @@ async function runScan(
     // This covers: path removed from library config, or directory deleted from disk
     if (!scannedFolderPaths.has(movie.folderPath)) {
       db.delete(movies).where(eq(movies.id, movie.id)).run();
+      await removeSubtitleCache(movie.id);
       removedCount++;
     }
   }

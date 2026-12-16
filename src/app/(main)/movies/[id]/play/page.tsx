@@ -9,9 +9,11 @@ import dynamic from "next/dynamic";
 import { useUserPreferences, type UserPreferences } from "@/hooks/use-user-preferences";
 import { usePlaybackSession } from "@/hooks/use-playback-session";
 import { useProgressSave } from "@/hooks/use-progress-save";
+import { useSubtitles, formatSubtitleDelay } from "@/hooks/use-subtitles";
 import { PlayerTopBar } from "@/components/player/player-top-bar";
 import { PlayerControls, formatTime, type BookmarkData } from "@/components/player/player-controls";
 import { CenterPlayButton, OsdOverlay, HelpOverlay, BookmarkPanel } from "@/components/player/player-overlays";
+import { SubtitleOverlay } from "@/components/player/subtitle-overlay";
 
 const Panorama360Player = dynamic(
   () => import("@/components/player/panorama-360-player").then((m) => m.Panorama360Player),
@@ -44,6 +46,7 @@ export default function PlayerPage() {
   const movieId = params.id as string;
   const queryClient = useQueryClient();
   const tMovies = useTranslations("movies");
+  const tPlayer = useTranslations("player");
 
   const containerRef = useRef<HTMLDivElement>(null);
   const controlsTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -202,6 +205,32 @@ export default function PlayerPage() {
     isPlaying: session.isPlaying,
     getRealTime: session.getRealTime,
   });
+
+  // Subtitles — rendered by our own overlay timed by getRealTime() (HLS sessions
+  // restart at the seek point, so native <track> timing would be wrong)
+  const subtitles = useSubtitles({
+    basePath: `/api/movies/${movieId}`,
+    currentDisc,
+    getRealTime: session.getRealTime,
+    seekingRef: session.hlsSeekingRef,
+    enabled: !!movie,
+  });
+
+  function cycleSubtitle() {
+    const ids = subtitles.tracks.filter((t) => t.supported).map((t) => t.id);
+    if (ids.length === 0) return;
+    const order = ["off", ...ids];
+    const next = order[(order.indexOf(subtitles.selectedId) + 1) % order.length];
+    subtitles.select(next);
+    showOsd(next === "off" ? tPlayer("subtitlesOffOsd") : subtitles.tracks.find((t) => t.id === next)?.label ?? next);
+  }
+
+  function adjustSubtitleDelay(step: number) {
+    if (subtitles.selectedId === "off") return;
+    const next = Math.round((subtitles.delay + step) * 10) / 10;
+    subtitles.setDelay(next);
+    showOsd(tPlayer("subtitleDelayOsd", { value: formatSubtitleDelay(next) }));
+  }
 
   // Initialize currentDisc from URL param or userData resume
   useEffect(() => {
@@ -454,6 +483,24 @@ export default function PlayerPage() {
             showOsd("View reset");
           }
           break;
+        case "c":
+        case "C":
+          if (e.ctrlKey || e.metaKey || e.altKey) break;
+          e.preventDefault();
+          cycleSubtitle();
+          break;
+        case "z":
+        case "Z":
+          if (e.ctrlKey || e.metaKey || e.altKey) break;
+          e.preventDefault();
+          adjustSubtitleDelay(-0.5);
+          break;
+        case "x":
+        case "X":
+          if (e.ctrlKey || e.metaKey || e.altKey) break;
+          e.preventDefault();
+          adjustSubtitleDelay(0.5);
+          break;
         case "?":
           e.preventDefault();
           setShowHelp((v) => !v);
@@ -472,7 +519,7 @@ export default function PlayerPage() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [volume, isMuted, playbackRate, session.isPlaying, showHelp, showBookmarkPanel, is360Mode]);
+  }, [volume, isMuted, playbackRate, session.isPlaying, showHelp, showBookmarkPanel, is360Mode, subtitles.tracks, subtitles.selectedId, subtitles.delay]);
 
   // Close popover menus when clicking outside (handled by controls component internally now,
   // but we keep the global listener for encoder info popover backward compat)
@@ -596,6 +643,8 @@ export default function PlayerPage() {
         />
       )}
 
+      <SubtitleOverlay lines={subtitles.activeLines} raised={showControls && !isLocked} />
+
       <PlayerTopBar
         title={movie?.title || ""}
         isMultiDisc={isMultiDisc}
@@ -614,7 +663,7 @@ export default function PlayerPage() {
 
       {!isLocked && <CenterPlayButton isPlaying={session.isPlaying} osdMessage={osdMessage} />}
       <OsdOverlay message={osdMessage} />
-      <HelpOverlay show={showHelp} onClose={() => setShowHelp(false)} />
+      <HelpOverlay show={showHelp} onClose={() => setShowHelp(false)} subtitleShortcuts />
 
       <BookmarkPanel
         show={showBookmarkPanel}
@@ -700,6 +749,13 @@ export default function PlayerPage() {
         onSkipSecondsChange={setSkipSeconds}
         onRestoreView={(vs) => view360Ref.current?.setView(vs)}
         showOsd={showOsd}
+        subtitleTracks={subtitles.tracks}
+        selectedSubtitleId={subtitles.selectedId}
+        onSubtitleChange={subtitles.select}
+        subtitleDelay={subtitles.delay}
+        onSubtitleDelayChange={subtitles.setDelay}
+        subtitleLoading={subtitles.isLoading}
+        subtitleError={!!subtitles.error}
       />
     </div>
   );

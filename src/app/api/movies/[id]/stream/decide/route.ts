@@ -150,11 +150,15 @@ export async function GET(
   const hlsUrl = `/api/stream/${sessionId}/playlist.m3u8`;
   // Read encoder name directly (avoids stale globalThis singleton in dev)
   const encoder = manager.getEncoderConfig?.()?.name ?? detectBestEncoder().name;
+  // Remux can't cut mid-GOP — the stream really starts at an earlier keyframe.
+  // The client offsets HLS time by this (not startAt) so the clock matches the picture.
+  const actualStartSeconds = await manager.getActualStartSeconds(sessionId) ?? startAt;
 
   return NextResponse.json({
     mode: decision.mode,
     sessionId,
     hlsUrl,
+    actualStartSeconds,
     durationSeconds,
     encoder,
     maxWidth: maxWidth ?? 0,

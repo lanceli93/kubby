@@ -46,9 +46,11 @@ export function OsdOverlay({ message }: OsdOverlayProps) {
 interface HelpOverlayProps {
   show: boolean;
   onClose: () => void;
+  /** List the C / Z / X subtitle shortcuts (only on players that wire them) */
+  subtitleShortcuts?: boolean;
 }
 
-export function HelpOverlay({ show, onClose }: HelpOverlayProps) {
+export function HelpOverlay({ show, onClose, subtitleShortcuts = false }: HelpOverlayProps) {
   if (!show) return null;
   return (
     <div
@@ -86,6 +88,12 @@ export function HelpOverlay({ show, onClose }: HelpOverlayProps) {
             ["< or ,", "Decrease speed"],
             ["B", "Quick bookmark"],
             ["Shift + B", "Detailed bookmark"],
+            ...(subtitleShortcuts
+              ? [
+                  ["C", "Cycle subtitles"],
+                  ["Z / X", "Subtitle delay −0.5s / +0.5s"],
+                ]
+              : []),
             ["?", "Show / Hide this help"],
             ["Esc", "Close this help"],
           ].map(([key, desc]) => (

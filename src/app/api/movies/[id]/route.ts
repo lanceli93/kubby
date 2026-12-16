@@ -9,6 +9,7 @@ import { writeFullNfo, type NfoMovieData } from "@/lib/scanner/nfo-writer";
 import { computeAgeAtRelease } from "@/lib/scanner";
 import { resolveDataPath } from "@/lib/paths";
 import { requireAdmin } from "@/lib/auth-guard";
+import { removeSubtitleCache } from "@/lib/subtitles";
 
 /** Build a cache-bust stamped path using a pre-stored mtime value (no filesystem I/O). */
 const stampPath = (p: string | null, mtime?: number | null) => {
@@ -34,6 +35,7 @@ export async function DELETE(
     }
 
     db.delete(movies).where(eq(movies.id, id)).run();
+    await removeSubtitleCache(id);
 
     if (deleteFiles && movie.folderPath) {
       try {

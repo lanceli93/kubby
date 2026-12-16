@@ -847,7 +847,18 @@
     "vrLayoutLabel": "VR Layout",
     "vrLayoutMono": "Mono",
     "vrLayoutOU": "Top-Bottom",
-    "vrLayoutSBS": "Side-by-Side"
+    "vrLayoutSBS": "Side-by-Side",
+    "subtitlesLabel": "Subtitles",
+    "subtitlesOff": "Off",
+    "subtitlesOffOsd": "Subtitles off",
+    "subtitleExternal": "External",
+    "subtitleEmbedded": "Embedded",
+    "subtitleUnsupported": "Image subtitles not supported",
+    "subtitleDelay": "Delay",
+    "subtitleDelayReset": "Reset",
+    "subtitleDelayOsd": "Subtitle delay {value}",
+    "subtitleLoading": "Loading subtitles…",
+    "subtitleLoadFailed": "Failed to load subtitles"
   },
   "folderPicker": {
     "selectFolder": "Select Folder",

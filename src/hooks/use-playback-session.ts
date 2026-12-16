@@ -3,6 +3,11 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 import Hls from "hls.js";
 
+// Our sessions are EVENT playlists with no ENDLIST until ffmpeg finishes, so
+// hls.js treats them as live and would start near the live edge — on a fast
+// remux that's minutes past the session start. Always start at the session's t=0.
+const HLS_CONFIG = { maxBufferLength: 30, maxMaxBufferLength: 60, startPosition: 0 };
+
 export interface UsePlaybackSessionOptions {
   movieId: string;
   /** API base path for stream/decide/keyframes routes, e.g. `/api/movies/${movieId}`. */
@@ -100,6 +105,20 @@ export function usePlaybackSession({
     }
     setCurrentTime(real);
   }, [getRealTime]);
+
+  // Point the HLS clock at a freshly started session. `requested` is the time
+  // the session was asked to start at; `actual` is the server's
+  // actualStartSeconds — a stream-copy remux begins at the keyframe before
+  // `requested`, so HLS t=0 is that keyframe. Offsetting by `requested` would
+  // run the clock (progress, bookmarks, subtitles) up to a GOP ahead of the
+  // picture. The bar holds at `requested` until playback catches up rather
+  // than jumping back to the keyframe.
+  const applyHlsStart = useCallback((requested: number, actual: unknown) => {
+    const start = typeof actual === "number" && actual >= 0 && actual <= requested ? actual : requested;
+    hlsTimeOffsetRef.current = start;
+    displayHoldRef.current = start < requested ? { time: requested, floor: start - 0.5 } : null;
+    setCurrentTime(requested);
+  }, []);
 
   // A <canvas> rendered on top of the <video> by the page component.
   // We draw the current frame to it *synchronously* before destroying old
@@ -224,8 +243,7 @@ export function usePlaybackSession({
           .then((data) => {
             if (data?.sessionId && videoRef.current) {
               sessionIdRef.current = data.sessionId;
-              hlsTimeOffsetRef.current = clamped;
-              setCurrentTime(clamped);
+              applyHlsStart(clamped, data.actualStartSeconds);
 
               // Native HLS (HEVC on iOS) — set src directly
               if (isNativeHls) {
@@ -233,7 +251,7 @@ export function usePlaybackSession({
                 videoRef.current.play().catch(() => {});
                 hlsSeekingRef.current = false;
               } else if (Hls.isSupported()) {
-                const hls = new Hls({ maxBufferLength: 30, maxMaxBufferLength: 60 });
+                const hls = new Hls(HLS_CONFIG);
                 hlsRef.current = hls;
                 hls.loadSource(data.hlsUrl);
                 oldHls?.destroy();
@@ -275,7 +293,7 @@ export function usePlaybackSession({
           });
       }, 200);
     },
-    [showOsd, getRealTime],
+    [showOsd, getRealTime, applyHlsStart],
   );
 
   const skip = useCallback(
@@ -343,11 +361,10 @@ export function usePlaybackSession({
       if (data.sessionId && videoRef.current) {
         sessionIdRef.current = data.sessionId;
         setEncoderName(data.encoder ?? null);
-        hlsTimeOffsetRef.current = realTime;
-        setCurrentTime(realTime);
+        applyHlsStart(realTime, data.actualStartSeconds);
 
         if (Hls.isSupported()) {
-          const hls = new Hls({ maxBufferLength: 30, maxMaxBufferLength: 60 });
+          const hls = new Hls(HLS_CONFIG);
           hlsRef.current = hls;
           hls.loadSource(data.hlsUrl);
           oldHls?.destroy();
@@ -366,7 +383,7 @@ export function usePlaybackSession({
         clearFreezeFrame();
       }
     },
-    [movieId, basePath, currentDisc, isMultiDisc, getRealTime],
+    [movieId, basePath, currentDisc, isMultiDisc, getRealTime, applyHlsStart],
   );
 
   // Decide-then-play effect
@@ -394,6 +411,7 @@ export function usePlaybackSession({
     }
 
     hlsTimeOffsetRef.current = 0;
+    displayHoldRef.current = null;
     setPlaybackMode(null);
 
     const queryParams = new URLSearchParams();
@@ -490,8 +508,7 @@ export function usePlaybackSession({
           }, 30_000);
 
           if (startAt > 0) {
-            hlsTimeOffsetRef.current = startAt;
-            setCurrentTime(startAt);
+            applyHlsStart(startAt, data.actualStartSeconds);
           }
 
           // HEVC HLS must use native player — hls.js/MSE doesn't support HEVC codec
@@ -504,10 +521,7 @@ export function usePlaybackSession({
             video.src = hlsUrl;
             showOsd(data.mode === "remux" ? "Remuxing (native)..." : "Transcoding...");
           } else if (Hls.isSupported()) {
-            const hls = new Hls({
-              maxBufferLength: 30,
-              maxMaxBufferLength: 60,
-            });
+            const hls = new Hls(HLS_CONFIG);
             hlsRef.current = hls;
             hls.loadSource(hlsUrl);
             oldHls?.destroy();

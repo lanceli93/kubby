@@ -107,7 +107,10 @@ kubby/
 │   │   │   ├── playback-decider.ts       # direct/remux/transcode decision
 │   │   │   ├── ffmpeg-command.ts         # HLS command builder (maxWidth, hw-accel args)
 │   │   │   ├── hw-accel.ts              # Hardware encoder auto-detect (VideoToolbox/NVENC/libx264)
-│   │   │   └── transcode-manager.ts      # FFmpeg process singleton (globalThis, version key)
+│   │   │   ├── keyframe-index.ts         # direct-play keyframe snap index + predictRemuxStart() (real HLS copy-mode start)
+│   │   │   └── transcode-manager.ts      # FFmpeg process singleton (globalThis, version key — bump on class shape change)
+│   │   ├── subtitles/                    # sidecar + embedded subtitle discovery, ffmpeg→WebVTT conversion + cache
+│   │   ├── webvtt.ts                     # client WebVTT parser + activeCuesAt()
 │   │   ├── scraper/
 │   │   │   ├── index.ts                  # TMDB scraper (search + details + images + NFO gen)
 │   │   │   └── folder-parser.ts          # "Inception (2010)" → {title, year}
@@ -360,7 +363,9 @@ users ──1:N──> tv_episode_bookmarks ──N:1──> tv_episodes
 - `GET /api/tv` list also honors `genre`/`studio`/`tag` (JSON-text LIKE, mirroring movies) on the grid/count/recently-added, `libraryId` on `filter=next-up`, plus NEW `personId` (filmography — shows a TV person appears in) and `filter=favorites` (favorited shows) branches
 - `GET/DELETE /api/movies/[id]` — Detail (with cast/directors/userData) / Delete
 - `GET /api/movies/[id]/stream` — Video stream (HTTP 206 Range)
-- `GET /api/movies/[id]/stream/decide` — Playback decision (direct/remux/transcode)
+- `GET /api/movies/[id]/stream/decide` — Playback decision (direct/remux/transcode); HLS responses include `actualStartSeconds` (real session start, see Video Playback → Client)
+- `GET /api/movies/[id]/subtitles?disc=N` — Subtitle track list (`SubtitleTrack[]`: external sidecars first, then embedded `media_streams` subtitle rows; image codecs listed with `supported:false`)
+- `GET /api/movies/[id]/subtitles/[trackId]?disc=N` — One track as WebVTT (`ext-<sha1-12>` / `emb-<streamIndex>`; track re-discovered server-side, never a client path; 404 unknown, 415 image-based)
 - `GET/PUT /api/movies/[id]/user-data` — Progress/favorite/watched/ratings; PUT `{countPlay:true}` → `playCount + 1` (ignored if an explicit `playCount` is sent). Any playback field (position/isPlayed/countPlay) bumps `lastPlayedAt`. Same contract on `/api/tv/episodes/[id]/user-data` (also bumps the show's `user_tv_show_data.lastPlayedAt`)
 - `GET/POST /api/movies/[id]/bookmarks` — Bookmark list / create
 - `PUT/DELETE /api/movies/[id]/bookmarks/[bookmarkId]` — Update/delete bookmark
@@ -577,7 +582,8 @@ GET /api/movies/{id}/stream/decide?disc=N
 ### Client (play/page.tsx)
 - Direct play: `video.src = streamUrl`
 - HLS: HLS.js `loadSource()` + `attachMedia()` (Safari: native HLS fallback)
-- `hlsTimeOffsetRef` tracks FFmpeg `-ss` start point; `getRealTime()` returns true position
+- `hlsTimeOffsetRef` tracks the session's REAL start; `getRealTime()` returns true position. With `-c:v copy`, ffmpeg's `-ss` lands on a GOP start before the target (mkv: last keyframe ≤ T + format start_time, B-frame fudge; mp4: GOP earliest pts), so the server predicts it (`predictRemuxStart()` in `keyframe-index.ts`, small ffprobe window, 3s cap, falls back to T; mpegts/avi fall back) and returns `actualStartSeconds` from decide + seek; the client's `applyHlsStart()` uses it as the offset and holds the bar at the requested time via `displayHoldRef`. Transcode cuts are frame-accurate → offset = T
+- hls.js config `startPosition: 0` (`HLS_CONFIG`): EVENT playlists have no ENDLIST while ffmpeg runs, so hls.js treats them as live and would otherwise start near the live edge (minutes in on a fast remux)
 - HLS-aware seek: `seekTo()` with 500ms debounce + AbortController, destroy+recreate HLS instance
 - 30s PATCH heartbeat to keep session alive
 - Backend `durationSeconds` for progress bar (HLS.js reports unreliable duration)
@@ -586,6 +592,11 @@ GET /api/movies/{id}/stream/decide?disc=N
 - Progress saved every 10s via `PUT /api/movies/{id}/user-data`
 - **Play counting** (`hooks/use-progress-save.ts`, shared by movie + TV players via `basePath`): one playback session = one play. A session is keyed by `basePath` (a new episode in the same mounted player = new session; a disc switch is not). The FIRST save of a session carries `countPlay: true` — normally the first 10s interval save (a natural "actually watched" threshold); an exit/ended `mutate()` before that carries it instead, but only if playback actually started. External players can't report back, so the successful `play-external` launch counts the play server-side. Both update `lastPlayedAt` (continue watching / recently played ordering).
 - Bookmarks: B (quick) / Shift+B (detailed with icon/tags/note)
+
+### Subtitles (movies)
+- **Discovery** (`lib/subtitles/discover.ts`), live per request — no scan step, no DB rows for sidecars: `.srt/.ass/.ssa/.vtt` next to the video or in a `Subs/Subtitles` subfolder whose name starts with the video basename (single-video folders accept any subtitle file). Suffix tokens → language (`zh`/`zh-Hans`/`zh-Hant`/`en`/`ja`…, table in `languages.ts`, incl. 简/繁/简英 tokens) + forced/default/SDH flags. Embedded = `media_streams` rows with `stream_type='subtitle'`; text codecs (subrip/ass/ssa/webvtt/mov_text) supported, PGS/VobSub/DVB not.
+- **Conversion** (`lib/subtitles/convert.ts`): ffmpeg → WebVTT, cached at `{dataDir}/cache/subtitles/{movieId}/{trackId}-d{disc}-{mtime}-{size}.vtt` (source edits invalidate; tmp+rename; concurrent conversions coalesced on globalThis). Sidecars are decoded in Node first (BOM → strict UTF-8 → GB18030) and handed to ffmpeg as clean UTF-8. Embedded: `-map 0:{streamIndex}`. Cache removed on movie delete / movie-library teardown / scanner removal.
+- **Rendering**: NOT native `<track>` — HLS sessions restart at the seek point so `video.currentTime` ≠ file time. `hooks/use-subtitles.ts` fetches + parses VTT (`lib/webvtt.ts`) and a rAF loop reads `getRealTime()` (minus user delay), re-rendering only when the active-cue set changes; hidden while `hlsSeekingRef`. `components/player/subtitle-overlay.tsx` renders plain text, raised above the control bar when controls show. Initial pick: localStorage `kubby-subtitle:{basePath}` → forced → default → UI-locale language → first external → off. Keys: `c` cycle, `z`/`x` delay ∓0.5s (mpv sign: + = later). Hook/overlay/controls props are `basePath`-generic; TV episode player not wired yet.
 
 ## Audio Playback
 
@@ -680,7 +691,7 @@ Language switch: `setLocale()` server action writes cookie → `router.refresh()
 | Docker | Container | `/data` volume |
 | Dev | Project root | `./data/` |
 
-Data directory contents: `kubby.db`, `kubby.db-wal`, `auth-secret`, `config.json`, `logs/`, `metadata/people/`, `metadata/bookmarks/`, `metadata/bookmark-icons/`, `metadata/photo-thumbs/` (photo/video thumbnails + HEIC previews), `metadata/music-art/` (album cover art, per libraryId)
+Data directory contents: `kubby.db`, `kubby.db-wal`, `auth-secret`, `config.json`, `logs/`, `metadata/people/`, `metadata/bookmarks/`, `metadata/bookmark-icons/`, `metadata/photo-thumbs/` (photo/video thumbnails + HEIC previews), `metadata/music-art/` (album cover art, per libraryId), `cache/images/`, `cache/subtitles/` (converted WebVTT, per movieId)
 
 ## Key Environment Variables
 

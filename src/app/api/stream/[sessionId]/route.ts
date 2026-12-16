@@ -45,11 +45,16 @@ export async function POST(
     return NextResponse.json({ error: "Session not found" }, { status: 404 });
   }
 
-  // Wait for new playlist to be ready
-  await manager.waitForPlaylist(newSessionId, 15000);
+  // Wait for new playlist to be ready (the remux start prediction runs
+  // concurrently and is normally done long before the first segment)
+  const [, actualStartSeconds] = await Promise.all([
+    manager.waitForPlaylist(newSessionId, 15000),
+    manager.getActualStartSeconds(newSessionId),
+  ]);
 
   return NextResponse.json({
     sessionId: newSessionId,
     hlsUrl: `/api/stream/${newSessionId}/playlist.m3u8`,
+    actualStartSeconds: actualStartSeconds ?? body.seekToSeconds,
   });
 }

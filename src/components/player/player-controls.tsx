@@ -17,10 +17,14 @@ import {
   Gauge,
   Lock,
   Timer,
+  Captions,
+  Minus,
+  Plus,
 } from "lucide-react";
 import { BUILTIN_BOOKMARK_ICONS, getBuiltinIcon } from "@/lib/bookmark-icons";
 import { resolveImageSrc } from "@/lib/image-utils";
 import { useTranslations } from "next-intl";
+import { formatSubtitleDelay, type SubtitleTrack } from "@/hooks/use-subtitles";
 
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
@@ -99,6 +103,14 @@ export interface PlayerControlsProps {
   onSkipSecondsChange: (seconds: number) => void;
   onRestoreView?: (viewState: { lon: number; lat: number; fov: number }) => void;
   showOsd: (msg: string) => void;
+  // Subtitles — all optional; the button is hidden when no tracks are provided
+  subtitleTracks?: SubtitleTrack[];
+  selectedSubtitleId?: string;
+  onSubtitleChange?: (id: string) => void;
+  subtitleDelay?: number;
+  onSubtitleDelayChange?: (delay: number) => void;
+  subtitleLoading?: boolean;
+  subtitleError?: boolean;
 }
 
 function formatTime(s: number) {
@@ -153,6 +165,13 @@ export function PlayerControls({
   onSkipSecondsChange,
   onRestoreView,
   showOsd,
+  subtitleTracks,
+  selectedSubtitleId = "off",
+  onSubtitleChange,
+  subtitleDelay = 0,
+  onSubtitleDelayChange,
+  subtitleLoading = false,
+  subtitleError = false,
 }: PlayerControlsProps) {
   const tPlayer = useTranslations("player");
   const volumeAreaRef = useRef<HTMLDivElement>(null);
@@ -161,6 +180,7 @@ export function PlayerControls({
   const [showResMenu, setShowResMenu] = useState(false);
   const [showSkipMenu, setShowSkipMenu] = useState(false);
   const [showVrLayoutMenu, setShowVrLayoutMenu] = useState(false);
+  const [showSubtitleMenu, setShowSubtitleMenu] = useState(false);
   const [showEncoderInfo, setShowEncoderInfo] = useState(false);
   const [showVolumeSlider, setShowVolumeSlider] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -199,6 +219,101 @@ export function PlayerControls({
     setIsDragging(false);
     onSeek((dragProgressRef.current / 100) * duration);
   }, [isDragging, duration, onSeek]);
+
+  const hasSubtitles = !!subtitleTracks && subtitleTracks.length > 0 && !!onSubtitleChange;
+  const subtitleOn = selectedSubtitleId !== "off";
+
+  // Shared subtitle menu body — desktop popover and mobile centered sheet differ only in density
+  const renderSubtitleMenu = (variant: "desktop" | "mobile") => {
+    if (!subtitleTracks || !onSubtitleChange) return null;
+    const isMobileMenu = variant === "mobile";
+    const rowClass = (selected: boolean, disabled: boolean) =>
+      isMobileMenu
+        ? `flex w-full items-center justify-between gap-4 px-4 py-3 text-left text-sm ${
+            disabled ? "text-white/30" : selected ? "text-primary" : "text-white/80"
+          }`
+        : `flex w-full items-center justify-between gap-4 whitespace-nowrap px-4 py-1.5 text-left text-sm ${
+            disabled
+              ? "cursor-not-allowed text-white/30"
+              : selected
+                ? "bg-white/10 text-white"
+                : "text-white/70 hover:bg-white/5 hover:text-white"
+          }`;
+    const check = (selected: boolean) =>
+      selected ? <span className={isMobileMenu ? "text-primary" : "text-white"}>&#10003;</span> : null;
+    const stepDelay = (d: number) => onSubtitleDelayChange?.(Math.round((subtitleDelay + d) * 10) / 10);
+    const delayBtn = "flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/15 hover:text-white active:scale-95 transition-all cursor-pointer";
+
+    return (
+      <>
+        <div className={isMobileMenu ? "px-4 py-2 text-xs text-white/40 font-medium" : "px-4 pt-1.5 pb-1 text-xs text-white/40 font-medium"}>
+          {tPlayer("subtitlesLabel")}
+        </div>
+        <button
+          onClick={() => { onSubtitleChange("off"); setShowSubtitleMenu(false); }}
+          className={rowClass(!subtitleOn, false)}
+        >
+          <span>{tPlayer("subtitlesOff")}</span>
+          {check(!subtitleOn)}
+        </button>
+        {subtitleTracks.map((track) => {
+          const selected = track.id === selectedSubtitleId;
+          return (
+            <button
+              key={track.id}
+              disabled={!track.supported}
+              onClick={() => { onSubtitleChange(track.id); setShowSubtitleMenu(false); }}
+              className={rowClass(selected, !track.supported)}
+              title={track.supported ? undefined : tPlayer("subtitleUnsupported")}
+            >
+              <span className="flex min-w-0 flex-col">
+                <span className="flex items-center gap-2">
+                  <span className="truncate max-w-[16rem]">{track.label}</span>
+                  <span className="shrink-0 rounded bg-white/10 px-1.5 text-[0.625rem] leading-4 text-white/50">
+                    {track.source === "external" ? tPlayer("subtitleExternal") : tPlayer("subtitleEmbedded")}
+                  </span>
+                  <span className="shrink-0 text-[0.625rem] uppercase text-white/35">{track.format}</span>
+                </span>
+                {!track.supported && (
+                  <span className="text-[0.6875rem] text-white/30">{tPlayer("subtitleUnsupported")}</span>
+                )}
+                {selected && subtitleLoading && (
+                  <span className="text-[0.6875rem] text-white/40">{tPlayer("subtitleLoading")}</span>
+                )}
+                {selected && subtitleError && !subtitleLoading && (
+                  <span className="text-[0.6875rem] text-red-400/80">{tPlayer("subtitleLoadFailed")}</span>
+                )}
+              </span>
+              {check(selected)}
+            </button>
+          );
+        })}
+        {onSubtitleDelayChange && (
+          <div className={`mt-1 flex items-center justify-between gap-3 border-t border-white/10 px-4 ${isMobileMenu ? "pt-3 pb-2" : "pt-2 pb-1.5"}`}>
+            <span className="text-xs text-white/50">{tPlayer("subtitleDelay")}</span>
+            <div className="flex items-center gap-2">
+              <button onClick={() => stepDelay(-0.5)} className={delayBtn} aria-label="-0.5s" title="Z">
+                <Minus className="h-3.5 w-3.5" />
+              </button>
+              <span className="min-w-[3.25rem] text-center text-sm tabular-nums text-white">
+                {formatSubtitleDelay(subtitleDelay)}
+              </span>
+              <button onClick={() => stepDelay(0.5)} className={delayBtn} aria-label="+0.5s" title="X">
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+              <button
+                onClick={() => onSubtitleDelayChange(0)}
+                disabled={subtitleDelay === 0}
+                className="ml-1 text-xs text-white/50 hover:text-white disabled:opacity-30 disabled:hover:text-white/50 cursor-pointer disabled:cursor-default"
+              >
+                {tPlayer("subtitleDelayReset")}
+              </button>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  };
 
   return (
     <>
@@ -276,6 +391,17 @@ export function PlayerControls({
             {tPlayer(RESOLUTION_OPTIONS.find((r) => r.maxWidth === selectedMaxWidth)?.labelKey ?? "resOriginal")}
           </button>
         )}
+        {hasSubtitles && (
+          <button
+            onClick={(e) => { e.stopPropagation(); setShowSubtitleMenu((v) => !v); }}
+            className={`flex items-center justify-center h-11 w-11 rounded-full backdrop-blur-sm active:scale-95 transition-all ${
+              subtitleOn ? "bg-primary/30 text-primary" : "bg-black/30 text-white/80 active:bg-white/10"
+            }`}
+            aria-label={tPlayer("subtitlesLabel")}
+          >
+            <Captions className="h-5 w-5" />
+          </button>
+        )}
         <button
           onClick={(e) => { e.stopPropagation(); setShowSpeedMenu(!showSpeedMenu); }}
           className={`flex items-center justify-center h-11 w-11 rounded-full backdrop-blur-sm active:scale-95 transition-all ${
@@ -320,6 +446,22 @@ export function PlayerControls({
                 {rate === playbackRate && <span className="text-primary">&#10003;</span>}
               </button>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* Mobile: centered subtitle picker overlay */}
+      {showSubtitleMenu && hasSubtitles && (
+        <div
+          className="md:hidden fixed inset-0 z-50 flex items-center justify-center"
+          onClick={() => setShowSubtitleMenu(false)}
+        >
+          <div className="absolute inset-0 bg-black/50" />
+          <div
+            className="relative max-h-[80vh] max-w-[90vw] overflow-y-auto rounded-2xl bg-zinc-900/95 backdrop-blur-xl py-2 shadow-2xl border border-white/10 min-w-[16.25rem]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {renderSubtitleMenu("mobile")}
           </div>
         </div>
       )}
@@ -678,6 +820,31 @@ export function PlayerControls({
 
           {/* Group: Playback settings */}
           <div className="flex items-center gap-1 md:gap-1.5">
+            {/* Subtitle selector (hidden when the item has no subtitle tracks) */}
+            {hasSubtitles && (
+              <div className="relative flex items-center">
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowSubtitleMenu((v) => !v);
+                  }}
+                  className={`flex items-center justify-center transition-colors cursor-pointer ${
+                    subtitleOn ? "text-primary" : "text-white/60 hover:text-white"
+                  }`}
+                  title={`${tPlayer("subtitlesLabel")} (C)`}
+                >
+                  <Captions className="h-5 w-5" />
+                </button>
+                {showSubtitleMenu && (
+                  <div
+                    className="absolute bottom-full right-0 mb-2 z-20 max-h-[60vh] min-w-[15rem] overflow-y-auto rounded-lg bg-zinc-900/95 py-1 shadow-xl backdrop-blur"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {renderSubtitleMenu("desktop")}
+                  </div>
+                )}
+              </div>
+            )}
             {/* Resolution selector (transcode only) */}
             {playbackMode === "transcode" && (() => {
               const filtered = RESOLUTION_OPTIONS.filter(

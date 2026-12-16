@@ -89,6 +89,11 @@ export function getImageCacheDir(): string {
   return path.join(getDataDir(), "cache", "images");
 }
 
+/** Converted WebVTT subtitles, one subfolder per movie id. Safe to wipe. */
+export function getSubtitleCacheDir(): string {
+  return path.join(getDataDir(), "cache", "subtitles");
+}
+
 /**
  * Convert an absolute path under KUBBY_DATA_DIR to a relative path for DB storage.
  * e.g. "D:\KubbyData\metadata\people\A\Actor\photo.jpg" → "metadata/people/A/Actor/photo.jpg"

@@ -13,7 +13,7 @@ user_invocable: true
 
 Self-hosted media server built with Next.js. Dark cinema theme (shared across all
 domains). Multi-domain: **🎬 Cinema** (Jellyfin-compatible movie libraries — NFO +
-folder structure, TMDB scraping, HLS transcoding, multi-dimension ratings, 今晚看什么
+folder structure, TMDB scraping, HLS transcoding, external/embedded subtitles, multi-dimension ratings, 今晚看什么
 draw-a-hand recommendations),
 **📺 TV** (series/anime libraries — three-tier shows→seasons→episodes, SxxExx +
 `Season NN`/`Specials` folder parsing, TMDB `/tv` scrape, per-episode progress + Next

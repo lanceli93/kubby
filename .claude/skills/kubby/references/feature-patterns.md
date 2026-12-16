@@ -50,7 +50,9 @@ Fullscreen hidden on iOS (WebKit doesn't support Fullscreen API).
 (YouTube-style), logic in `play/page.tsx`. Single tap delayed 300ms to distinguish
 double-tap, then toggles play.
 
-**Mobile right panel**: speed (Gauge), skip duration (Timer, 1–60s slider dialog),
+**Subtitles** (`Captions` icon): first in the desktop Playback group and above speed in the mobile column; hidden when the track list is empty. One `renderSubtitleMenu(variant)` builds the desktop popover + mobile centered sheet (Off / tracks with External·Embedded tag + format / disabled image tracks / delay −·+·Reset row). All subtitle props are optional so the TV player compiles untouched. Details: architecture.md → Video Playback → Subtitles.
+
+**Mobile right panel**: subtitles, speed (Gauge), skip duration (Timer, 1–60s slider dialog),
 resolution (transcode only). Skip duration also applies to desktop skip buttons.
 
 ## Navigation structure
