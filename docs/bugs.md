@@ -36,3 +36,10 @@ Each entry: symptom → root cause → affected code → suggested fix.
 - **Symptom**: opening `/movies/[id]/play` (and the TV episode player) on iOS logs "Hydration failed because the server rendered HTML didn't match the client"; React regenerates the whole player tree on the client (Next dev overlay shows "1 Issue").
 - **Root cause**: `isIOS` is computed during render from `navigator.userAgent` (`src/app/(main)/movies/[id]/play/page.tsx` ~L163, same pattern on the TV play page). The server render has no `navigator` → `false` → renders the Fullscreen button; the iOS client renders without it.
 - **Suggested fix**: compute `isIOS` (and `isMobile`) in a `useEffect`/`useSyncExternalStore` with a server snapshot of `false`, so the first client render matches the server and the button hides after mount.
+
+## 4. Upgrade installer reverts a manually moved data dir to the stale registry value
+
+- **Found**: 2026-12-16, before reinstalling the desktop build after the data dir was moved to `D:\GeneralTools\KubbyData` by editing `config.json`
+- **Symptom**: the registry still held `HKLM\Software\WOW6432Node\Kubby\DataDir = X:\Kubby`. The installer's data-dir page defaults to that value, and in silent mode (`/S`) it is used as-is, so an upgrade rewrites `%LOCALAPPDATA%\Kubby\config.json` with `"dataDir": "X:\Kubby"` and Kubby silently opens the old (or a missing) library.
+- **Root cause**: `installer/windows/kubby.nsi` `.onInit` (~L73) reads `DataDir` only from the registry, but the launcher's real source of truth is `config.json` `dataDir` (`launcher/config.go`). Nothing syncs the registry when `config.json` changes (manual edit, or any future in-app data-dir move).
+- **Suggested fix**: in `.onInit`, read `dataDir` from `%LOCALAPPDATA%\Kubby\config.json` first (same PowerShell `ConvertFrom-Json` trick used for `port` ~L202), fall back to the registry, then `$LOCALAPPDATA\Kubby`. Optionally have the launcher write the registry value when it starts with a `config.json` dataDir that differs.
