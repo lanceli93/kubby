@@ -603,7 +603,15 @@ async function downloadNode(platform: Platform, outputDir: string, skipDownload:
   ensureDir(extractDir);
 
   if (cfg.nodeArchiveType === "zip") {
-    run(`unzip -q "${archivePath}" -d "${extractDir}"`);
+    if (process.platform === "win32") {
+      // windows-latest runners no longer ship `unzip`. Use the built-in bsdtar
+      // (reads zip) by absolute path — Git's GNU tar may be first on PATH and
+      // can't read zip archives.
+      const bsdtar = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe");
+      run(`"${bsdtar}" -xf "${archivePath}" -C "${extractDir}"`);
+    } else {
+      run(`unzip -q "${archivePath}" -d "${extractDir}"`);
+    }
   } else if (cfg.nodeArchiveType === "tar.gz") {
     run(`tar xzf "${archivePath}" -C "${extractDir}"`);
   } else if (cfg.nodeArchiveType === "tar.xz") {
