@@ -46,6 +46,9 @@ func StartServer(exeDir, dataDir string, port int, authSecret string) (*Server, 
 		fmt.Sprintf("PORT=%d", port),
 		fmt.Sprintf("HOSTNAME=%s", "0.0.0.0"),
 		fmt.Sprintf("KUBBY_DATA_DIR=%s", dataDir),
+		// The web Networking settings must edit the same config.json the
+		// launcher reads, which is not under a custom data dir.
+		fmt.Sprintf("KUBBY_CONFIG_PATH=%s", configPath()),
 		fmt.Sprintf("FFPROBE_PATH=%s", ffprobeBin),
 		fmt.Sprintf("FFMPEG_PATH=%s", ffmpegBin),
 		fmt.Sprintf("AUTH_SECRET=%s", authSecret),

@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { bookmarkIcons, movieBookmarks, userPreferences } from "@/lib/db/schema";
 import { eq, and, sql } from "drizzle-orm";
 import fs from "fs/promises";
+import { resolveDataPath } from "@/lib/paths";
 
 // GET /api/settings/bookmark-icons/[iconId] — cheap usage count, so the
 // delete-confirm dialog can tell the user how many bookmarks reference this
@@ -99,9 +100,9 @@ export async function DELETE(
       return NextResponse.json({ error: "Icon not found" }, { status: 404 });
     }
 
-    // Delete file from disk (imagePath is already absolute)
+    // Delete file from disk (imagePath is relative to the data dir, or legacy absolute)
     try {
-      await fs.unlink(icon.imagePath);
+      await fs.unlink(resolveDataPath(icon.imagePath));
     } catch { /* file may not exist */ }
 
     // Reset bookmarks using this icon to default "bookmark"

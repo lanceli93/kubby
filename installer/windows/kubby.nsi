@@ -69,8 +69,25 @@ Function .onInit
   nsExec::ExecToLog 'taskkill /F /T /IM kubby.exe'
   Sleep 2000
 
-  ; Pre-populate data directory from previous install or use default
+  ; Pre-populate data directory. config.json dataDir is what the launcher
+  ; actually uses (it may have been edited since the last install), so prefer
+  ; it when it points at an existing folder; then the registry; then default.
+  StrCpy $DataDir ""
+  IfFileExists "$LOCALAPPDATA\Kubby\config.json" 0 readRegDataDir
+  nsExec::ExecToStack `powershell -NoProfile -Command "try{[Console]::Out.Write((Get-Content -Raw '$LOCALAPPDATA\Kubby\config.json'|ConvertFrom-Json).dataDir)}catch{}"`
+  Pop $0  ; exit code
+  Pop $1
+  ${StrRep} $1 $1 "$\r" ""
+  ${StrRep} $1 $1 "$\n" ""
+  StrCmp $1 "" readRegDataDir
+  IfFileExists "$1\*.*" 0 readRegDataDir
+  StrCpy $DataDir $1
+  Goto dataDirResolved
+
+  readRegDataDir:
   ReadRegStr $DataDir HKLM "Software\Kubby" "DataDir"
+
+  dataDirResolved:
   ${If} $DataDir == ""
     StrCpy $DataDir "$LOCALAPPDATA\Kubby"
   ${EndIf}

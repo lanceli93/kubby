@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { tvEpisodeBookmarks } from "@/lib/db/schema";
 import { and, eq, asc } from "drizzle-orm";
 import { auth } from "@/lib/auth";
-import { getBookmarksDir } from "@/lib/paths";
+import { getBookmarksDir, toRelativeDataPath } from "@/lib/paths";
 import fs from "fs";
 import path from "path";
 
@@ -78,9 +78,11 @@ export async function POST(
     if (thumbnail && thumbnail.size > 0) {
       const dir = path.join(getBookmarksDir(), session.user.id, episodeId);
       await fs.promises.mkdir(dir, { recursive: true });
-      thumbnailPath = path.join(dir, `${bookmarkId}.jpg`);
+      const absPath = path.join(dir, `${bookmarkId}.jpg`);
       const buffer = Buffer.from(await thumbnail.arrayBuffer());
-      await fs.promises.writeFile(thumbnailPath, buffer);
+      await fs.promises.writeFile(absPath, buffer);
+      // Stored relative to the data dir so moving the data dir keeps it valid.
+      thumbnailPath = toRelativeDataPath(absPath);
     }
 
     const tags = tagsRaw ? tagsRaw : null;

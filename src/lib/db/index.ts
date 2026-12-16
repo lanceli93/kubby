@@ -700,6 +700,32 @@ function initDb(): BetterSQLite3Database<typeof schema> {
     }
   } catch { /* non-critical */ }
 
+  // 0045: Same for bookmark thumbnails, bookmark icons and extracted music art,
+  // so moving the data dir doesn't break them. Folder covers (inside a music
+  // library) don't contain the marker and stay absolute.
+  const isAbsoluteAnyOs = (p: string) => /^([A-Za-z]:[\\/]|[\\/])/.test(p);
+  for (const [table, column, marker] of [
+    ["movie_bookmarks", "thumbnail_path", "metadata/bookmarks/"],
+    ["tv_episode_bookmarks", "thumbnail_path", "metadata/bookmarks/"],
+    ["bookmark_icons", "image_path", "metadata/bookmark-icons/"],
+    ["music_albums", "cover_path", "metadata/music-art/"],
+  ] as const) {
+    try {
+      const rows = sqlite
+        .prepare(`SELECT id, ${column} AS p FROM ${table} WHERE ${column} IS NOT NULL`)
+        .all() as Array<{ id: string; p: string }>;
+      const update = sqlite.prepare(`UPDATE ${table} SET ${column} = ? WHERE id = ?`);
+      sqlite.transaction(() => {
+        for (const row of rows) {
+          if (!isAbsoluteAnyOs(row.p)) continue; // already relative
+          const normalized = row.p.replace(/\\/g, "/");
+          const idx = normalized.indexOf(marker);
+          if (idx >= 0) update.run(normalized.slice(idx), row.id);
+        }
+      })();
+    } catch { /* non-critical */ }
+  }
+
   _db = drizzle(sqlite, { schema });
   return _db;
 }

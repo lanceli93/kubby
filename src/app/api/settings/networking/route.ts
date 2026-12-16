@@ -3,11 +3,17 @@ import fs from "fs";
 import path from "path";
 import { requireAdmin } from "@/lib/auth-guard";
 
-const dataDir = process.env.KUBBY_DATA_DIR || "./data";
-const configPath = path.join(dataDir, "config.json");
+// The desktop launcher passes the real config.json location (it lives in the
+// OS-default dir, not under a custom data dir). Dev/Docker fall back to the
+// data dir.
+const configPath =
+  process.env.KUBBY_CONFIG_PATH ||
+  path.join(process.env.KUBBY_DATA_DIR || "./data", "config.json");
 
+// Other fields (e.g. the launcher's dataDir) are preserved by read-modify-write.
 interface ConfigJson {
   port: number;
+  [key: string]: unknown;
 }
 
 function readConfig(): ConfigJson {

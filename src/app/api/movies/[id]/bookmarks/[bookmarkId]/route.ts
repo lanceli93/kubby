@@ -4,6 +4,7 @@ import { movieBookmarks } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import fs from "fs";
+import { resolveDataPath } from "@/lib/paths";
 
 // PUT /api/movies/[id]/bookmarks/[bookmarkId] - Update bookmark
 export async function PUT(
@@ -81,7 +82,7 @@ export async function DELETE(
     // Delete thumbnail file if exists
     if (existing.thumbnailPath) {
       try {
-        await fs.promises.unlink(existing.thumbnailPath);
+        await fs.promises.unlink(resolveDataPath(existing.thumbnailPath));
       } catch {
         // File may not exist, ignore
       }

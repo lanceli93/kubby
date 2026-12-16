@@ -8,6 +8,7 @@ import { useRef, useEffect, useCallback, useState, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { useUserPreferences, type UserPreferences } from "@/hooks/use-user-preferences";
 import { usePlaybackSession } from "@/hooks/use-playback-session";
+import { useIsIOS } from "@/hooks/use-is-ios";
 import { useProgressSave } from "@/hooks/use-progress-save";
 import { useSubtitles, formatSubtitleDelay } from "@/hooks/use-subtitles";
 import { PlayerTopBar } from "@/components/player/player-top-bar";
@@ -163,7 +164,7 @@ export default function PlayerPage() {
 
   const isMultiDisc = (movie?.discCount ?? 1) > 1;
   const totalDiscs = movie?.discCount ?? 1;
-  const isIOS = typeof navigator !== "undefined" && /iPad|iPhone|iPod/.test(navigator.userAgent);
+  const isIOS = useIsIOS();
 
   // Compute startAt from URL or saved progress
   let startAt = 0;

@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { bookmarkIcons } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { v4 as uuidv4 } from "uuid";
-import { getBookmarkIconsDir } from "@/lib/paths";
+import { getBookmarkIconsDir, toRelativeDataPath } from "@/lib/paths";
 import path from "path";
 import fs from "fs/promises";
 
@@ -92,13 +92,14 @@ export async function POST(req: Request) {
     const filePath = path.join(userDir, `${iconId}.png`);
     await fs.writeFile(filePath, outputBuffer);
 
-    // Store absolute path in DB (matches pattern used by bookmark thumbnails)
+    // Stored relative to the data dir so moving the data dir keeps it valid.
+    const imagePath = toRelativeDataPath(filePath);
     db.insert(bookmarkIcons)
       .values({
         id: iconId,
         userId: session.user.id,
         label: label.trim(),
-        imagePath: filePath,
+        imagePath,
         dotColor,
       })
       .run();
@@ -107,7 +108,7 @@ export async function POST(req: Request) {
       id: iconId,
       userId: session.user.id,
       label: label.trim(),
-      imagePath: filePath,
+      imagePath,
       dotColor,
     });
   } catch (err) {

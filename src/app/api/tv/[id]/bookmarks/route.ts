@@ -61,7 +61,7 @@ export async function GET(
           iconType: row.iconType,
           tags: row.tags ? JSON.parse(row.tags) : [],
           note: row.note,
-          // thumbnailPath is stored as an absolute path; the client resolves it.
+          // thumbnailPath is data-dir-relative (or legacy absolute); /api/images resolves it.
           thumbnailPath: row.thumbnailPath,
           thumbnailAspect: row.thumbnailAspect,
           viewState: row.viewState ? JSON.parse(row.viewState) : null,

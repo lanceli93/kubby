@@ -130,7 +130,7 @@ they don't touch real media.
   `data/metadata/people/<L>/<Name>/gallery/NNN.jpg`; GET reconciles `order.json`.
 - **Bookmarks:** rows in `movie_bookmarks` (icon_type ∈ bookmark/star/action/music/
   dialogue/funny/emotion/visual/suspense; `tags` = JSON array; `note`; timestamps).
-  `thumbnail_path` is an ABSOLUTE path `{bookmarksDir}/{userId}/{movieId}/{id}.jpg`
+  `thumbnail_path` is data-dir-relative: `metadata/bookmarks/{userId}/{movieId}/{id}.jpg`
   and the thumbnail file must be named `{bookmarkId}.jpg`.
 - **Bookmark Mode frame scrubber** starts BLACK; the frame only loads after a seek.
   Use the "Jump to Time" input + "Go" (or drag the seek bar) to trigger

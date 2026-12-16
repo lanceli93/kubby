@@ -13,7 +13,7 @@ import {
 } from "@/lib/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { parseFolderPaths } from "@/lib/folder-paths";
-import { getMusicArtDir } from "@/lib/paths";
+import { getMusicArtDir, toRelativeDataPath } from "@/lib/paths";
 import { generateBlurDataURL } from "@/lib/blur-utils";
 import { extractLyricsFromCommon, readLrcSidecar } from "@/lib/music/lyrics";
 import { splitArtistNames } from "@/lib/music/artist-split";
@@ -183,8 +183,9 @@ function findFolderCover(dir: string): string | null {
 /**
  * Resolve a cover for an album and persist coverPath + coverBlur.
  * Priority: album-folder image > embedded picture > none.
- * coverPath is stored as an ABSOLUTE filesystem path for both cases so
- * `/api/images` (which reads by absolute path) serves it uniformly.
+ * A folder cover is stored as its absolute library path; an extracted embedded
+ * cover lives under the data dir and is stored relative to it (so moving the
+ * data dir keeps it valid). `/api/images` resolves both forms.
  */
 async function resolveAlbumCover(
   libraryId: string,
@@ -193,10 +194,12 @@ async function resolveAlbumCover(
   picture: { format: string; data: Uint8Array } | undefined,
 ): Promise<void> {
   let coverAbsPath: string | null = null;
+  let storedPath: string | null = null;
 
   const folderCover = findFolderCover(folderDir);
   if (folderCover) {
     coverAbsPath = folderCover;
+    storedPath = folderCover;
   } else if (picture) {
     const ext = PICTURE_EXT_BY_FORMAT[picture.format.toLowerCase()] ?? ".jpg";
     const artDir = path.join(getMusicArtDir(), libraryId);
@@ -205,6 +208,7 @@ async function resolveAlbumCover(
       const dest = path.join(artDir, albumId + ext);
       fs.writeFileSync(dest, Buffer.from(picture.data));
       coverAbsPath = dest;
+      storedPath = toRelativeDataPath(dest);
     } catch (e) {
       console.warn(`Failed to write embedded cover for album ${albumId}:`, (e as Error).message);
     }
@@ -214,7 +218,7 @@ async function resolveAlbumCover(
 
   const coverBlur = await generateBlurDataURL(coverAbsPath);
   db.update(musicAlbums)
-    .set({ coverPath: coverAbsPath, coverBlur })
+    .set({ coverPath: storedPath, coverBlur })
     .where(eq(musicAlbums.id, albumId))
     .run();
 }

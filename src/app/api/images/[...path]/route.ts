@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
-import { getImageCacheDir, getDataDir } from "@/lib/paths";
+import { getImageCacheDir, getDataDir, resolveDataPath } from "@/lib/paths";
 import { db } from "@/lib/db";
 import { mediaLibraries } from "@/lib/db/schema";
 import { parseFolderPaths } from "@/lib/folder-paths";
@@ -14,6 +14,7 @@ const MIME_TYPES: Record<string, string> = {
   ".webp": "image/webp",
   ".bmp": "image/bmp",
   ".gif": "image/gif",
+  ".avif": "image/avif",
 };
 
 let sharpModule: typeof import("sharp") | null = null;
@@ -46,15 +47,19 @@ export async function GET(
   { params }: { params: Promise<{ path: string[] }> }
 ) {
   const { path: pathSegments } = await params;
-  const imagePath = decodeURIComponent(pathSegments.join("/"));
+  const requestedPath = decodeURIComponent(pathSegments.join("/"));
 
   // Security: prevent path traversal
   // Check that no segment is literally ".." (allows filenames containing ".." like "A...B")
-  const normalizedPath = path.normalize(imagePath);
+  const normalizedPath = path.normalize(requestedPath);
   const segments = normalizedPath.split(path.sep);
   if (segments.some((s) => s === "..")) {
     return NextResponse.json({ error: "Invalid path" }, { status: 400 });
   }
+
+  // Data-dir artifacts (people photos, bookmark thumbnails/icons, extracted
+  // music art) are stored relative to the data dir; library images are absolute.
+  const imagePath = resolveDataPath(requestedPath);
 
   // Security: confine the resolved path to an allowlist of roots. Legitimate
   // images only ever live inside a configured library folder (movie posters/
@@ -80,7 +85,9 @@ export async function GET(
     const rootNorm = norm(root);
     return resolvedNorm === rootNorm || resolvedNorm.startsWith(rootNorm + path.sep);
   });
-  if (!isAllowed) {
+  // Roots like the data dir also hold non-image files (kubby.db, config), so
+  // only ever serve image extensions.
+  if (!isAllowed || !(path.extname(resolved).toLowerCase() in MIME_TYPES)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -168,7 +175,7 @@ export async function GET(
     // Fallback: serve original file (no width requested, or sharp unavailable).
     const data = await fs.promises.readFile(imagePath);
     const ext = path.extname(imagePath).toLowerCase();
-    const contentType = MIME_TYPES[ext] || "application/octet-stream";
+    const contentType = MIME_TYPES[ext];
     return new Response(new Uint8Array(data), {
       headers: {
         "Content-Type": contentType,

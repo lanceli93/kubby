@@ -8,6 +8,7 @@ import { useRef, useEffect, useCallback, useState, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { useUserPreferences, type UserPreferences } from "@/hooks/use-user-preferences";
 import { usePlaybackSession } from "@/hooks/use-playback-session";
+import { useIsIOS } from "@/hooks/use-is-ios";
 import { useProgressSave } from "@/hooks/use-progress-save";
 import { PlayerTopBar } from "@/components/player/player-top-bar";
 import { PlayerControls, formatTime, type BookmarkData } from "@/components/player/player-controls";
@@ -175,7 +176,7 @@ export default function EpisodePlayerPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userPrefs]);
 
-  const isIOS = typeof navigator !== "undefined" && /iPad|iPhone|iPod/.test(navigator.userAgent);
+  const isIOS = useIsIOS();
 
   // Compute startAt from URL or saved progress
   let startAt = 0;

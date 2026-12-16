@@ -44,7 +44,7 @@ into 4 groups (Bookmarks | Mode | Playback | System) separated by
 `w-px h-4 bg-white/20` dividers. Text buttons (360°, speed, resolution) use unified
 chip style (`bg-white/10 rounded`, active `bg-primary/25 text-primary`). Mobile uses
 smaller icons (`h-4 w-4`) and tighter gaps (`gap-1 md:gap-1.5`) to prevent overflow.
-Fullscreen hidden on iOS (WebKit doesn't support Fullscreen API).
+Fullscreen hidden on iOS (WebKit doesn't support Fullscreen API) — detect with `useIsIOS()` (`hooks/use-is-ios.ts`, server snapshot `false`), never a render-time `navigator` check, or hydration mismatches.
 
 **Mobile skip**: no skip buttons — double-tap left/right half of screen to skip
 (YouTube-style), logic in `play/page.tsx`. Single tap delayed 300ms to distinguish
@@ -1007,8 +1007,8 @@ draw ~45ms, filters < 1ms; ~400ms before the snapshot).
    community rating, same meaning as on movie cards). **Wildcard:** mixed draws send
    `clipWildcard`; with p ≈ 0.3 and ≥ 3 fresh clips one movie slot becomes a clip
    (never forces a repeat). Mixed piles carry ≤ 6 clip items; mix `clips` (preset
-   `clipRewind` 片段重温, watched "any") is all clips. Bookmark thumbnails are absolute
-   paths under the data dir served by `/api/images` unstamped (written once per id).
+   `clipRewind` 片段重温, watched "any") is all clips. Bookmark thumbnails are data-dir-relative
+   paths served by `/api/images` unstamped (written once per id).
 
 **Page shell vs scene** (`components/recommend/scene-types.ts` is the contract —
 read its header). The shell (`recommend-page.tsx`) owns all data and decisions:

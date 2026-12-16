@@ -14,10 +14,15 @@ type Config struct {
 
 const defaultPort = 8665
 
+// configPath is the fixed location of config.json: the OS-default data
+// directory, even when the data itself is stored elsewhere (cfg.DataDir).
+func configPath() string {
+	return filepath.Join(getDataDir(), "config.json")
+}
+
 // loadConfig reads config.json from the default data directory (fixed location).
-// Config always lives at the OS-default location even if data is stored elsewhere.
 func loadConfig() (*Config, error) {
-	cfgPath := filepath.Join(getDataDir(), "config.json")
+	cfgPath := configPath()
 
 	data, err := os.ReadFile(cfgPath)
 	if err != nil {
@@ -47,7 +52,7 @@ func saveConfig(cfg *Config) error {
 	if err := ensureDir(configDir); err != nil {
 		return err
 	}
-	cfgPath := filepath.Join(configDir, "config.json")
+	cfgPath := configPath()
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err
