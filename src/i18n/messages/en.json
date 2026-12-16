@@ -487,7 +487,10 @@
     "viewFanart": "View fanart",
     "director": "Director",
     "studio": "Studio",
-    "country": "Country"
+    "country": "Country",
+    "writer": "Writer",
+    "producer": "Producer",
+    "links": "Links"
   },
   "search": {
     "search": "Search",

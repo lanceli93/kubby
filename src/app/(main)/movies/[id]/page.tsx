@@ -16,7 +16,7 @@ import { POSTER_VT_ATTR } from "@/lib/view-transition";
 import { TiltCard } from "@/components/ui/tilt-card";
 import { TierFx, TierFxSurface } from "@/components/ui/tier-fx";
 import { useHeroParallax } from "@/hooks/use-hero-parallax";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -61,6 +61,7 @@ interface MovieDetail {
   title: string;
   originalTitle?: string;
   overview?: string;
+  tagline?: string;
   year?: number;
   runtimeMinutes?: number;
   runtimeSeconds?: number;
@@ -81,11 +82,14 @@ interface MovieDetail {
   container?: string | null;
   tags?: string[];
   premiereDate?: string;
+  fileSize?: number | null;
+  dateAdded?: string;
   mediaLibraryId?: string;
   discCount?: number;
   discs?: DiscInfo[];
   cast: { id: string; name: string; role?: string; photoPath?: string | null; photoBlur?: string | null; personalRating?: number | null; isFavorite?: boolean | null; ageAtRelease?: number | null }[];
   directors: { id: string; name: string }[];
+  allPeople?: { id: string; name: string; type: "actor" | "director" | "writer" | "producer" }[];
   userData?: {
     isPlayed: boolean;
     isFavorite: boolean;
@@ -145,6 +149,32 @@ function getResolutionLabel(width?: number | null): string | null {
   return null;
 }
 
+/** Short runtime for the meta line, e.g. "2h 22m". */
+function formatRuntimeShort(totalSeconds?: number, minutes?: number) {
+  const secs = totalSeconds || (minutes ? minutes * 60 : 0);
+  if (secs <= 0) return null;
+  const h = Math.floor(secs / 3600);
+  const m = Math.round((secs % 3600) / 60);
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+/** Format a "YYYY-MM-DD[...]" date in the UI locale; date-only so no TZ shift. */
+function formatDate(value: string | undefined | null, locale: string): string | null {
+  if (!value) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (!m) return value;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  if (isNaN(d.getTime())) return value;
+  return d.toLocaleDateString(locale, { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+}
+
+function formatFileSize(bytes?: number | null): string | null {
+  if (!bytes || bytes <= 0) return null;
+  const gb = bytes / 1024 ** 3;
+  if (gb >= 1) return `${gb.toFixed(2)} GB`;
+  return `${(bytes / 1024 ** 2).toFixed(0)} MB`;
+}
+
 function formatChannels(channels?: number | null): string | null {
   if (!channels) return null;
   if (channels === 8) return "7.1";
@@ -163,6 +193,8 @@ export default function MovieDetailPage() {
   const tMeta = useTranslations("metadata");
   const tCommon = useTranslations("common");
   const tSettings = useTranslations("settings");
+  const locale = useLocale();
+  const [overviewExpanded, setOverviewExpanded] = useState(false);
   const [metadataOpen, setMetadataOpen] = useState(false);
   const [mediaInfoOpen, setMediaInfoOpen] = useState(false);
   const [imageEditorOpen, setImageEditorOpen] = useState(false);
@@ -374,6 +406,12 @@ export default function MovieDetailPage() {
     typeof movie.tags === "string"
       ? JSON.parse(movie.tags)
       : movie.tags || [];
+  const releaseDate = formatDate(movie.premiereDate, locale);
+  const runtimeShort = formatRuntimeShort(movie.runtimeSeconds, movie.runtimeMinutes);
+  const writers = (movie.allPeople ?? []).filter((p) => p.type === "writer");
+  const producers = (movie.allPeople ?? []).filter((p) => p.type === "producer");
+  const fileSize = formatFileSize(movie.fileSize);
+  const dateAdded = formatDate(movie.dateAdded, locale);
 
   return (
     <div ref={scrollRef} className="h-full overflow-y-scroll scrollbar-hide">
@@ -470,13 +508,21 @@ export default function MovieDetailPage() {
               <p className="text-sm text-white/60">{movie.originalTitle}</p>
             )}
 
-            {/* Meta line: Year · Runtime · Rating · ★ Score */}
-            <div className="flex items-center gap-2.5 text-sm text-white/70">
-              {movie.year && <span>{movie.year}</span>}
+            {/* Meta line: Release date · Runtime · Rating · ★ Score */}
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-white/70">
+              {(releaseDate || movie.year) && (
+                <span title={releaseDate ? t("releaseDate") : undefined}>{releaseDate ?? movie.year}</span>
+              )}
+              {runtimeShort && (
+                <>
+                  <span className="text-white/40">&middot;</span>
+                  <span title={t("runtime")}>{runtimeShort}</span>
+                </>
+              )}
               {movie.officialRating && (
                 <>
                   <span className="text-white/40">&middot;</span>
-                  <span>{movie.officialRating}</span>
+                  <span className="rounded border border-white/30 px-1.5 text-xs leading-5 text-white/80">{movie.officialRating}</span>
                 </>
               )}
               {movie.communityRating != null && movie.communityRating > 0 && (
@@ -508,7 +554,7 @@ export default function MovieDetailPage() {
             </div>
 
             {/* Video info badges — glass pills */}
-            {(movie.videoCodec || movie.audioCodec || movie.videoWidth || movie.container || movie.runtimeSeconds || movie.runtimeMinutes) && (
+            {(movie.videoCodec || movie.audioCodec || movie.videoWidth || movie.container) && (
               <div className="flex flex-wrap items-center gap-2">
                 {getResolutionLabel(movie.videoWidth) && (
                   <span className="glass-badge rounded-md px-2.5 py-1 text-xs font-semibold uppercase text-white/90">
@@ -538,11 +584,6 @@ export default function MovieDetailPage() {
                 {movie.container && (
                   <span className="glass-badge rounded-md px-2.5 py-1 text-xs font-semibold uppercase text-white/90">
                     {movie.container}
-                  </span>
-                )}
-                {(movie.runtimeSeconds || movie.runtimeMinutes) && (
-                  <span className="glass-badge rounded-md px-2.5 py-1 text-xs font-semibold uppercase text-white/90">
-                    {formatRuntime(movie.runtimeSeconds, movie.runtimeMinutes)}
                   </span>
                 )}
               </div>
@@ -685,9 +726,20 @@ export default function MovieDetailPage() {
               </DropdownMenu>
             </div>
 
-            {/* Overview */}
+            {/* Tagline */}
+            {movie.tagline && (
+              <p className="max-w-full md:max-w-[80%] text-[0.9375rem] italic text-white/60">
+                {movie.tagline}
+              </p>
+            )}
+
+            {/* Overview — click to expand when clamped */}
             {movie.overview && (
-              <p className="max-w-full md:max-w-[80%] text-[0.9375rem] leading-relaxed text-white/80 line-clamp-5">
+              <p
+                onClick={() => setOverviewExpanded((v) => !v)}
+                aria-expanded={overviewExpanded}
+                className={`max-w-full md:max-w-[80%] cursor-pointer text-[0.9375rem] leading-relaxed text-white/80 ${overviewExpanded ? "" : "line-clamp-5"}`}
+              >
                 {movie.overview}
               </p>
             )}
@@ -730,11 +782,26 @@ export default function MovieDetailPage() {
                   </span>
                 </div>
               )}
-              {movie.directors.length > 0 && (
-                <div>
-                  <span className="text-white/50">{t("director")}: </span>
-                  <span className="text-white/90">{movie.directors.map((d) => d.name).join(", ")}</span>
-                </div>
+              {([
+                [t("director"), movie.directors],
+                [t("writer"), writers],
+                [t("producer"), producers],
+              ] as const).map(([label, list]) =>
+                list.length > 0 && (
+                  <div key={label}>
+                    <span className="text-white/50">{label}: </span>
+                    <span className="text-white/90">
+                      {list.map((p, i) => (
+                        <span key={p.id}>
+                          {i > 0 && ", "}
+                          <Link href={`/people/${p.id}`} className="hover:text-white hover:underline transition-colors">
+                            {p.name}
+                          </Link>
+                        </span>
+                      ))}
+                    </span>
+                  </div>
+                )
               )}
               {studios.length > 0 && (
                 <div>
@@ -758,6 +825,38 @@ export default function MovieDetailPage() {
                 <div>
                   <span className="text-white/50">{t("country")}: </span>
                   <span className="text-white/90">{movie.country}</span>
+                </div>
+              )}
+              {(fileSize || dateAdded) && (
+                <div className="text-white/50">
+                  {fileSize && <span>{t("fileSize")}: <span className="text-white/90">{fileSize}</span></span>}
+                  {fileSize && dateAdded && <span className="mx-2 text-white/30">|</span>}
+                  {dateAdded && <span>{t("dateAdded")}: <span className="text-white/90">{dateAdded}</span></span>}
+                </div>
+              )}
+              {(movie.imdbId || movie.tmdbId) && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <span className="text-white/50">{t("links")}: </span>
+                  {movie.imdbId && (
+                    <a
+                      href={`https://www.imdb.com/title/${encodeURIComponent(movie.imdbId)}/`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="glass-badge rounded-md px-2 py-0.5 text-xs font-semibold text-white/80 hover:text-white transition-colors"
+                    >
+                      IMDb
+                    </a>
+                  )}
+                  {movie.tmdbId && (
+                    <a
+                      href={`https://www.themoviedb.org/movie/${encodeURIComponent(movie.tmdbId)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="glass-badge rounded-md px-2 py-0.5 text-xs font-semibold text-white/80 hover:text-white transition-colors"
+                    >
+                      TMDB
+                    </a>
+                  )}
                 </div>
               )}
             </div>

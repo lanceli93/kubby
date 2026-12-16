@@ -487,7 +487,10 @@
     "viewFanart": "查看背景图",
     "director": "导演",
     "studio": "制片公司",
-    "country": "国家/地区"
+    "country": "国家/地区",
+    "writer": "编剧",
+    "producer": "制片人",
+    "links": "链接"
   },
   "search": {
     "search": "搜索",
