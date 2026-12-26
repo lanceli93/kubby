@@ -1,8 +1,8 @@
 ---
 name: kubby
 description: >
-  Kubby project reference: architecture, conventions, release workflow, and the
-  multi-model subagent workflow for this repo. Use this WHENEVER working on the
+  Kubby project reference: architecture, conventions, and release workflow
+  for this repo. Use this WHENEVER working on the
   Kubby codebase — implementing a feature, fixing a bug, understanding project
   structure, touching the DB schema, or packaging/releasing — even if the request
   doesn't name "Kubby". Read it before planning any non-trivial change.
@@ -55,29 +55,6 @@ destructive/global side-effect on the library's own `type` server-side, cleaning
 that domain's `metadata/…/{libraryId}/` artifacts on delete. Full detail +
 the three real bugs this came from: `references/feature-patterns.md` → Cross-domain
 safety.
-
-## Working on this repo: delegate to subagents
-
-For any feature or bug fix beyond a trivial one-liner, **orchestrate rather than do
-everything yourself**. This is faster (parallel work) and cheaper (expensive
-planning/review model isn't spent on routine coding). The pattern:
-
-1. **Plan it yourself.** Break the work into small, independently-verifiable tasks.
-   Write them as a checklist (`docs/feature-request.md` or a working task file),
-   each with a one-line acceptance criterion.
-2. **Delegate each task to the `executor` subagent** (`.claude/agents/executor.md`).
-   Give it just that task + the context/files it needs + the checklist path.
-   - Simple/mechanical task → let it default to **sonnet**.
-   - Complex/risky task (tricky logic, cross-cutting, perf-sensitive) → spawn the
-     executor with **`model: opus`**.
-   - Independent tasks → delegate in parallel (multiple Agent calls in one turn).
-3. **Verify each result yourself.** Read the executor's report and the actual diff;
-   re-run build/typecheck/tests as needed. Accept only if it meets the criterion,
-   else send it back with specific feedback.
-4. **Record & commit.** You own commits and doc updates (see Doc Maintenance below).
-
-Full playbook: `docs/multi-model-workflow.md`. When the whole repo runs a Fable
-orchestrator with opus/sonnet executors, this is the intended loop.
 
 ## Tech Stack
 
@@ -203,5 +180,4 @@ manual edits. Release flow: push `v0.x.y` tag → CI extracts version → passes
 | `references/feature-patterns.md` | How a specific feature is built — 360° player, player controls, navigation, domain switcher, photos timeline/albums/lightbox, music library + global player, 今晚看什么 recommendations (engine + swappable 3D scenes), tier rarity card FX, GlassToast, metadata browser/editor, people body metadata, dimension management, UI design system. Read the one section matching your task. |
 | `references/release-workflow.md` | Packaging, testing builds, creating and publishing releases. |
 | `references/readme-media-capture.md` | (Re)generating README screenshots + animated demos: ffmpeg ddagrab recording, mp4→animated-WebP, chrome-devtools MCP screenshots, seeding demo data (ratings/bookmarks/gallery) via API, prod-build-on-8665 setup. Read when updating `docs/screenshots/`. |
-| `docs/multi-model-workflow.md` | The Fable-orchestrates / opus-sonnet-executes workflow in full. |
 | `docs/architecture-v0.x-mvp.md` | Historical architecture snapshot — **no longer maintained**; keep this skill current instead. Read only for background on how earlier versions were structured. |
