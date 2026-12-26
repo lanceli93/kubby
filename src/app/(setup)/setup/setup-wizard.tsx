@@ -4,16 +4,12 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { setLocale } from "@/i18n/locale";
-import { Eye, EyeOff, FolderOpen, Check, X, Plus, Folder, Sparkles, Settings2, Loader2 } from "lucide-react";
+import { Eye, EyeOff, FolderOpen, Check, X, Plus, Sparkles, Settings2, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Field, ConfirmDialog } from "@/liquid/settings/kit";
+import { AuthPanel, StepDots } from "@/liquid/settings/auth";
 import { FolderPicker } from "@/components/library/folder-picker";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 
@@ -206,620 +202,438 @@ export function SetupWizard() {
     setLoading(false);
   }
 
-  function ProgressSteps({ current }: { current: number }) {
-    return (
-      <div className="flex items-center gap-0">
-        {[1, 2, 3, 4].map((i) => (
-          <div key={i} className="flex items-center">
-            <div
-              className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold transition-fluid ${
-                i === current
-                  ? "bg-primary text-primary-foreground shadow-[0_0_12px_rgba(59,130,246,0.4)]"
-                  : i < current
-                    ? "bg-primary/20 text-primary"
-                    : "bg-[#222238] text-[#555568]"
-              }`}
-            >
-              {i < current ? (
-                <Check className="h-3.5 w-3.5" />
-              ) : (
-                i
-              )}
-            </div>
-            {i < 4 && (
-              <div
-                className={`h-px w-8 transition-colors duration-300 ${
-                  i < current ? "bg-primary/30" : "bg-[#222238]"
-                }`}
-              />
-            )}
-          </div>
-        ))}
+  const enter = `animate-in fade-in-0 duration-150 ${slideDir === "right" ? "slide-in-from-right-2" : "slide-in-from-left-2"}`;
+
+  const PasswordField = ({
+    label,
+    value,
+    onChange,
+    placeholder,
+    shown,
+    onToggle,
+    autoComplete,
+  }: {
+    label: string;
+    value: string;
+    onChange: (v: string) => void;
+    placeholder: string;
+    shown: boolean;
+    onToggle: () => void;
+    autoComplete: string;
+  }) => (
+    <Field label={label}>
+      <div className="relative">
+        <Input
+          type={shown ? "text" : "password"}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          autoComplete={autoComplete}
+          className="h-11 pr-11"
+        />
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label={label}
+          aria-pressed={shown}
+          className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-[var(--lq-text-3)] transition-colors hover:text-foreground"
+        >
+          {shown ? <EyeOff className="h-[1.1rem] w-[1.1rem]" /> : <Eye className="h-[1.1rem] w-[1.1rem]" />}
+        </button>
       </div>
+    </Field>
+  );
+
+  const choice = (selected: boolean) =>
+    `flex cursor-pointer rounded-[1.1rem] text-left transition-colors ${
+      selected ? "bg-white/[0.15] text-white" : "bg-white/[0.06] text-[var(--lq-text-2)] hover:bg-white/[0.1] hover:text-foreground"
+    }`;
+
+  const errorLine = error && (
+    <p className="text-[0.9rem] text-destructive" role="alert">
+      {error}
+    </p>
+  );
+
+  const addPath = (p: string) => {
+    if (p.trim()) setFolderPaths((prev) => [...prev, p.trim()]);
+    setNewFolderPath("");
+  };
+
+  // Step 1: language
+  if (screen === "wizard" && step === 1) {
+    return (
+      <AuthPanel wide className={enter}>
+        <div className="flex flex-col items-center gap-1.5 text-center">
+          <h2 className="text-[1.25rem] font-semibold">{t("welcomeToKubby")}</h2>
+          <p className="text-[0.93rem] text-[var(--lq-text-2)]">{t("selectYourLanguage")}</p>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          {[
+            { value: "en", mark: "EN", name: "English" },
+            { value: "zh", mark: "中", name: "中文" },
+          ].map((l) => (
+            <button
+              key={l.value}
+              type="button"
+              aria-pressed={selectedLocale === l.value}
+              onClick={() => handleLanguageSelect(l.value)}
+              className={`${choice(selectedLocale === l.value)} flex-col items-center justify-center gap-1.5 py-7`}
+            >
+              <span className="text-[1.6rem] font-bold leading-none">{l.mark}</span>
+              <span className="text-[0.93rem]">{l.name}</span>
+            </button>
+          ))}
+        </div>
+        <Button type="button" onClick={handleLanguageNext} className="h-11 w-full text-[0.95rem]">
+          {tc("next")}
+        </Button>
+        <StepDots current={1} />
+      </AuthPanel>
     );
   }
 
-  return (
-    <div className="flex h-full items-center justify-center bg-[radial-gradient(ellipse_at_center,#111128,#0a0a0f)]">
-      {/* Step 1: Language Selection */}
-      {screen === "wizard" && step === 1 && (
-        <div key="step1" className={`flex w-[32.5rem] flex-col items-center gap-7 rounded-2xl border border-white/[0.06] glass-cinema px-10 py-12 ${slideDir === "right" ? "animate-slide-in-right" : "animate-slide-in-left"}`}>
-          <h1 className="brand-glow text-4xl font-bold tracking-tight text-primary">Kubby</h1>
-          <h2 className="text-xl font-semibold text-foreground">
-            {t("welcomeToKubby")}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {t("selectYourLanguage")}
-          </p>
-
-          <div className="flex w-full gap-4">
-            <button
-              onClick={() => handleLanguageSelect("en")}
-              className={`flex flex-1 flex-col items-center justify-center gap-2.5 rounded-xl border-2 py-8 transition-fluid cursor-pointer ${
-                selectedLocale === "en"
-                  ? "border-primary/50 bg-[#0f0f1a]"
-                  : "border-white/[0.06] bg-[#0f0f1a] hover:border-white/[0.12]"
-              }`}
-            >
-              <span className={`text-2xl font-bold ${selectedLocale === "en" ? "text-primary" : "text-muted-foreground"}`}>EN</span>
-              <span className={`text-[0.9375rem] ${selectedLocale === "en" ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
-                English
-              </span>
-            </button>
-            <button
-              onClick={() => handleLanguageSelect("zh")}
-              className={`flex flex-1 flex-col items-center justify-center gap-2.5 rounded-xl border-2 py-8 transition-fluid cursor-pointer ${
-                selectedLocale === "zh"
-                  ? "border-primary/50 bg-[#0f0f1a]"
-                  : "border-white/[0.06] bg-[#0f0f1a] hover:border-white/[0.12]"
-              }`}
-            >
-              <span className={`text-2xl font-bold ${selectedLocale === "zh" ? "text-primary" : "text-muted-foreground"}`}>中</span>
-              <span className={`text-[0.9375rem] ${selectedLocale === "zh" ? "font-semibold text-foreground" : "text-muted-foreground"}`}>中文</span>
-            </button>
-          </div>
-
-          <button
-            onClick={handleLanguageNext}
-            className="flex h-11 w-full items-center justify-center rounded-lg bg-primary text-[0.9375rem] font-semibold text-primary-foreground transition-fluid hover:bg-primary/90 active:scale-95 cursor-pointer"
-          >
+  // Step 2: admin account
+  if (screen === "wizard" && step === 2) {
+    return (
+      <AuthPanel className={enter}>
+        <h2 className="text-center text-[1.25rem] font-semibold">{t("createAdminAccount")}</h2>
+        <div className="flex flex-col gap-4">
+          <Field label={tAuth("username")}>
+            <Input
+              type="text"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder={t("enterAdminUsername")}
+              autoComplete="username"
+              className="h-11"
+              autoFocus
+            />
+          </Field>
+          {PasswordField({
+            label: tAuth("password"),
+            value: password,
+            onChange: setPassword,
+            placeholder: t("enterPassword"),
+            shown: showPassword,
+            onToggle: () => setShowPassword(!showPassword),
+            autoComplete: "new-password",
+          })}
+          {PasswordField({
+            label: tAuth("confirmPassword"),
+            value: confirmPassword,
+            onChange: setConfirmPassword,
+            placeholder: t("confirmYourPassword"),
+            shown: showConfirm,
+            onToggle: () => setShowConfirm(!showConfirm),
+            autoComplete: "new-password",
+          })}
+        </div>
+        {errorLine}
+        <div className="flex gap-3">
+          <Button type="button" variant="ghost" onClick={() => { setSlideDir("left"); setStep(1); }} className="h-11 flex-1">
+            {tc("back")}
+          </Button>
+          <Button type="button" onClick={handleAdminNext} className="h-11 flex-[2] text-[0.95rem]">
             {tc("next")}
-          </button>
-
-          <ProgressSteps current={1} />
+          </Button>
         </div>
-      )}
+        <StepDots current={2} />
+      </AuthPanel>
+    );
+  }
 
-      {/* Step 2: Create Admin */}
-      {screen === "wizard" && step === 2 && (
-        <div key="step2" className={`flex w-[30rem] flex-col items-center gap-6 rounded-2xl border border-white/[0.06] glass-cinema px-10 py-12 ${slideDir === "right" ? "animate-slide-in-right" : "animate-slide-in-left"}`}>
-          <h1 className="brand-glow text-4xl font-bold tracking-tight text-primary">Kubby</h1>
-          <h2 className="text-xl font-semibold text-foreground">
-            {t("createAdminAccount")}
-          </h2>
+  // Step 3: first library
+  if (screen === "wizard" && step === 3) {
+    const scrapes = libraryType === "movie" || libraryType === "tvshow";
+    return (
+      <AuthPanel wide className={enter}>
+        <h2 className="text-center text-[1.25rem] font-semibold">{t("addMediaLibrary")}</h2>
 
-          <div className="flex w-full flex-col gap-5">
-            {/* Username */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[0.8125rem] font-medium text-muted-foreground">
-                {tAuth("username")}
-              </label>
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder={t("enterAdminUsername")}
-                className="h-11 rounded-md border border-white/[0.06] bg-white/[0.05] px-3.5 text-sm text-foreground placeholder:text-[#555568] focus:border-primary focus:outline-none"
-              />
-            </div>
+        <div className="-mx-1 flex max-h-[min(30rem,calc(100dvh-24rem))] flex-col gap-4 overflow-y-auto px-1 py-1">
+          <Field label={t("libraryName")}>
+            <Input
+              type="text"
+              value={libraryName}
+              onChange={(e) => setLibraryName(e.target.value)}
+              placeholder={t("libraryNamePlaceholder")}
+              className="h-11"
+            />
+          </Field>
 
-            {/* Password */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[0.8125rem] font-medium text-muted-foreground">
-                {tAuth("password")}
-              </label>
-              <div className="relative">
-                <input
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={t("enterPassword")}
-                  className="h-11 w-full rounded-md border border-white/[0.06] bg-white/[0.05] px-3.5 pr-10 text-sm text-foreground placeholder:text-[#555568] focus:border-primary focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#555568] hover:text-muted-foreground cursor-pointer"
-                >
-                  {showPassword ? (
-                    <EyeOff className="h-[1.125rem] w-[1.125rem]" />
-                  ) : (
-                    <Eye className="h-[1.125rem] w-[1.125rem]" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* Confirm Password */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[0.8125rem] font-medium text-muted-foreground">
-                {tAuth("confirmPassword")}
-              </label>
-              <div className="relative">
-                <input
-                  type={showConfirm ? "text" : "password"}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder={t("confirmYourPassword")}
-                  className="h-11 w-full rounded-md border border-white/[0.06] bg-white/[0.05] px-3.5 pr-10 text-sm text-foreground placeholder:text-[#555568] focus:border-primary focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowConfirm(!showConfirm)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#555568] hover:text-muted-foreground cursor-pointer"
-                >
-                  {showConfirm ? (
-                    <EyeOff className="h-[1.125rem] w-[1.125rem]" />
-                  ) : (
-                    <Eye className="h-[1.125rem] w-[1.125rem]" />
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
-
-          <div className="flex w-full gap-3">
-            <button
-              onClick={() => { setSlideDir("left"); setStep(1); }}
-              className="flex h-11 flex-1 items-center justify-center rounded-lg border border-white/[0.06] text-[0.9375rem] font-semibold text-muted-foreground transition-fluid hover:text-foreground cursor-pointer"
+          <Field label={t("libraryType")}>
+            <Select
+              value={libraryType}
+              onValueChange={(value) => {
+                setLibraryType(value);
+                // Photo/music have no scraper/NFO concept: drop any state carried over from a
+                // movie/tvshow selection so it can't be silently sent to the server.
+                if (value === "photo" || value === "music") {
+                  setScraperEnabled(false);
+                  setJellyfinCompat(false);
+                  setTmdbApiKey("");
+                  setTmdbApiKeyError("");
+                }
+              }}
             >
-              {tc("back")}
-            </button>
-            <button
-              onClick={handleAdminNext}
-              className="flex h-11 flex-[2] items-center justify-center rounded-lg bg-primary text-[0.9375rem] font-semibold text-primary-foreground transition-fluid hover:bg-primary/90 active:scale-95 cursor-pointer"
-            >
-              {tc("next")}
-            </button>
-          </div>
+              <SelectTrigger className="h-11 w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="movie">{t("libraryTypeMovie")}</SelectItem>
+                <SelectItem value="tvshow">{t("libraryTypeTv")}</SelectItem>
+                <SelectItem value="photo">{t("libraryTypePhoto")}</SelectItem>
+                <SelectItem value="music">{t("libraryTypeMusic")}</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
 
-          <ProgressSteps current={2} />
-        </div>
-      )}
-
-      {/* Step 3: Add Media Library */}
-      {screen === "wizard" && step === 3 && (
-        <div key="step3" className={`flex max-h-[90vh] w-[30rem] flex-col items-center gap-6 rounded-2xl border border-white/[0.06] glass-cinema px-10 py-12 ${slideDir === "right" ? "animate-slide-in-right" : "animate-slide-in-left"}`}>
-          <h1 className="shrink-0 brand-glow text-4xl font-bold tracking-tight text-primary">Kubby</h1>
-          <h2 className="shrink-0 text-xl font-semibold text-foreground">
-            {t("addMediaLibrary")}
-          </h2>
-
-          <div className="flex w-full flex-col gap-5 overflow-y-auto pr-1">
-            {/* Library Name */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[0.8125rem] font-medium text-muted-foreground">
-                {t("libraryName")}
-              </label>
-              <input
-                type="text"
-                value={libraryName}
-                onChange={(e) => setLibraryName(e.target.value)}
-                placeholder={t("libraryNamePlaceholder")}
-                className="h-11 rounded-md border border-white/[0.06] bg-white/[0.05] px-3.5 text-sm text-foreground placeholder:text-[#555568] focus:border-primary focus:outline-none"
-              />
-            </div>
-
-            {/* Library Type */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[0.8125rem] font-medium text-muted-foreground">
-                {t("libraryType")}
-              </label>
-              <Select
-                value={libraryType}
-                onValueChange={(value) => {
-                  setLibraryType(value);
-                  // Photo/music have no scraper/NFO concept — drop any
-                  // state carried over from a movie/tvshow selection so it
-                  // can't be silently sent to the server.
-                  if (value === "photo" || value === "music") {
-                    setScraperEnabled(false);
-                    setJellyfinCompat(false);
-                    setTmdbApiKey("");
-                    setTmdbApiKeyError("");
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[0.84rem] font-medium text-[var(--lq-text-2)]">{t("folderPath")}</span>
+            {folderPaths.map((p, idx) => (
+              <div key={idx} className="flex min-w-0 items-center gap-1.5">
+                <Input
+                  value={p}
+                  onChange={(e) => setFolderPaths(folderPaths.map((x, i) => (i === idx ? e.target.value : x)))}
+                  className="h-11 min-w-0 flex-1 font-mono text-[0.84rem]"
+                  aria-label={t("folderPath")}
+                />
+                <Button type="button" variant="ghost" size="icon" aria-label={tc("cancel")} onClick={() => setFolderPaths(folderPaths.filter((_, i) => i !== idx))}>
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            ))}
+            <div className="flex min-w-0 items-center gap-1.5">
+              <Input
+                value={newFolderPath}
+                onChange={(e) => setNewFolderPath(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && newFolderPath.trim()) {
+                    e.preventDefault();
+                    addPath(newFolderPath);
                   }
                 }}
-              >
-                <SelectTrigger className="h-11 w-full rounded-md border border-white/[0.06] bg-white/[0.05] px-3.5 text-sm text-foreground">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="movie">{t("libraryTypeMovie")}</SelectItem>
-                  <SelectItem value="tvshow">{t("libraryTypeTv")}</SelectItem>
-                  <SelectItem value="photo">{t("libraryTypePhoto")}</SelectItem>
-                  <SelectItem value="music">{t("libraryTypeMusic")}</SelectItem>
-                </SelectContent>
-              </Select>
+                placeholder={t("folderPathPlaceholder")}
+                className="h-11 min-w-0 flex-1 font-mono text-[0.84rem]"
+              />
+              <Button type="button" variant="outline" size="icon" aria-label={t("selectFolder")} title={t("selectFolder")} onClick={() => setFolderPickerOpen(true)}>
+                <FolderOpen className="h-4 w-4" />
+              </Button>
+              <Button type="button" variant="outline" size="icon" aria-label="+" disabled={!newFolderPath.trim()} onClick={() => addPath(newFolderPath)}>
+                <Plus className="h-4 w-4" />
+              </Button>
             </div>
+          </div>
 
-            {/* Folder Paths (multi-folder) */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[0.8125rem] font-medium text-muted-foreground">
-                {t("folderPath")}
-              </label>
-              <div className="flex flex-col gap-2">
-                {folderPaths.map((p, idx) => (
-                  <div key={idx} className="flex items-center gap-2 min-w-0">
-                    <input
-                      type="text"
-                      value={p}
-                      onChange={(e) => {
-                        const updated = [...folderPaths];
-                        updated[idx] = e.target.value;
-                        setFolderPaths(updated);
-                      }}
-                      className="min-w-0 flex-1 rounded-md border border-white/[0.06] bg-white/[0.05] px-3.5 py-2.5 font-mono text-sm text-foreground focus:border-primary focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setFolderPaths(folderPaths.filter((_, i) => i !== idx))}
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.06] hover:text-foreground cursor-pointer"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))}
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={newFolderPath}
-                    onChange={(e) => setNewFolderPath(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && newFolderPath.trim()) {
-                        e.preventDefault();
-                        setFolderPaths([...folderPaths, newFolderPath.trim()]);
-                        setNewFolderPath("");
-                      }
-                    }}
-                    placeholder={t("folderPathPlaceholder")}
-                    className="h-11 flex-1 rounded-md border border-white/[0.06] bg-white/[0.05] px-3.5 text-sm font-mono text-foreground placeholder:text-[#555568] focus:border-primary focus:outline-none"
-                  />
-                  <button
-                    onClick={() => setFolderPickerOpen(true)}
-                    className="flex h-11 w-11 items-center justify-center rounded-md border border-white/[0.06] bg-white/[0.05] text-primary hover:bg-white/[0.04] cursor-pointer"
-                  >
-                    <FolderOpen className="h-5 w-5" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!newFolderPath.trim()}
-                    onClick={() => {
-                      if (newFolderPath.trim()) {
-                        setFolderPaths([...folderPaths, newFolderPath.trim()]);
-                        setNewFolderPath("");
-                      }
-                    }}
-                    className="flex h-11 items-center gap-1.5 rounded-lg border border-white/[0.06] px-3.5 text-sm text-muted-foreground hover:bg-white/[0.04] hover:text-foreground cursor-pointer disabled:opacity-30"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
+          {scrapes && (
+            <div className="flex flex-col divide-y divide-[var(--lq-hair)]">
+              <div className="flex items-center justify-between gap-4 pb-3.5">
+                <div className="min-w-0">
+                  <p className="text-[0.93rem] font-medium">{t("metadataDownloaders")}</p>
+                  <p className="mt-0.5 text-[0.84rem] leading-snug text-[var(--lq-text-2)]">TheMovieDb · {t("metadataDownloadersDesc")}</p>
                 </div>
+                <Switch checked={scraperEnabled} onCheckedChange={setScraperEnabled} aria-label="TheMovieDb" />
               </div>
-            </div>
-
-            {/* TMDB Scraper + Jellyfin Compatibility — movie/tvshow only;
-                photo/music libraries have no scraper/NFO concept. */}
-            {(libraryType === "movie" || libraryType === "tvshow") && (
-              <>
-            <div className="flex flex-col gap-2">
-              <label className="text-[0.8125rem] font-medium text-muted-foreground">
-                {t("metadataDownloaders")}
-              </label>
-              <div className="flex items-center justify-between rounded-md border border-white/[0.06] bg-white/[0.05] px-3.5 py-2.5">
-                <span className="text-sm text-foreground">TheMovieDb</span>
-                <Switch checked={scraperEnabled} onCheckedChange={setScraperEnabled} />
-              </div>
-              <p className="text-xs text-[#555568]">
-                {t("metadataDownloadersDesc")}
-              </p>
-            </div>
-            {scraperEnabled && (
-              <div className="flex flex-col gap-2">
-                <label className="text-[0.8125rem] font-medium text-muted-foreground">
-                  {t("tmdbApiKey")}
-                </label>
-                <input
-                  type="text"
-                  value={tmdbApiKey}
-                  onChange={(e) => { setTmdbApiKey(e.target.value); setTmdbApiKeyError(""); }}
-                  placeholder={t("tmdbApiKeyPlaceholder")}
-                  className="h-11 rounded-md border border-white/[0.06] bg-white/[0.05] px-3.5 font-mono text-sm text-foreground placeholder:text-[#555568] focus:border-primary focus:outline-none"
-                />
-                {tmdbApiKeyError && <p className="text-xs text-destructive" role="alert">{tmdbApiKeyError}</p>}
-                <p className="text-xs text-[#555568]">
-                  <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+              {scraperEnabled && (
+                <div className="py-3.5">
+                  <Field label={t("tmdbApiKey")}>
+                    <Input
+                      type="text"
+                      value={tmdbApiKey}
+                      onChange={(e) => { setTmdbApiKey(e.target.value); setTmdbApiKeyError(""); }}
+                      placeholder={t("tmdbApiKeyPlaceholder")}
+                      className="h-11 font-mono text-[0.84rem]"
+                    />
+                  </Field>
+                  {tmdbApiKeyError && <p className="mt-1.5 text-[0.84rem] text-destructive" role="alert">{tmdbApiKeyError}</p>}
+                  <a
+                    href="https://www.themoviedb.org/settings/api"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-1.5 inline-block text-[0.84rem] text-primary hover:underline"
+                  >
                     {t("getTmdbApiKey")}
                   </a>
-                </p>
-              </div>
-            )}
-
-            {/* Jellyfin Compatibility Mode */}
-            <div className="flex flex-col gap-2">
-              <label className="text-[0.8125rem] font-medium text-muted-foreground">
-                {t("jellyfinCompatMode")}
-              </label>
-              <div className="flex items-center justify-between rounded-md border border-white/[0.06] bg-white/[0.05] px-3.5 py-2.5">
-                <span className="text-sm text-foreground">{t("jellyfinCompatMode")}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-4 pt-3.5">
+                <div className="min-w-0">
+                  <p className="text-[0.93rem] font-medium">{t("jellyfinCompatMode")}</p>
+                  <p className="mt-0.5 text-[0.84rem] leading-snug text-[var(--lq-text-2)]">{t("jellyfinCompatDesc")}</p>
+                </div>
                 <Switch
                   checked={jellyfinCompat}
+                  aria-label={t("jellyfinCompatMode")}
                   onCheckedChange={(checked) => {
-                    if (checked) {
-                      setJellyfinCompatConfirmOpen(true);
-                    } else {
-                      setJellyfinCompat(false);
-                    }
+                    if (checked) setJellyfinCompatConfirmOpen(true);
+                    else setJellyfinCompat(false);
                   }}
                 />
               </div>
-              <p className="text-xs text-[#555568]">{t("jellyfinCompatDesc")}</p>
             </div>
-
-            {/* Jellyfin compat confirmation dialog */}
-            <Dialog open={jellyfinCompatConfirmOpen} onOpenChange={setJellyfinCompatConfirmOpen}>
-              <DialogContent className="!bg-black/40 border-white/[0.06] backdrop-blur-xl sm:max-w-[25rem]">
-                <DialogHeader>
-                  <DialogTitle>{t("jellyfinCompatConfirmTitle")}</DialogTitle>
-                  <DialogDescription>{t("jellyfinCompatConfirmDesc")}</DialogDescription>
-                </DialogHeader>
-                <DialogFooter>
-                  <button
-                    type="button"
-                    onClick={() => setJellyfinCompatConfirmOpen(false)}
-                    className="rounded-lg px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    {tc("cancel")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setJellyfinCompat(true);
-                      setJellyfinCompatConfirmOpen(false);
-                    }}
-                    className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
-                  >
-                    {tc("enable")}
-                  </button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
-              </>
-            )}
-          </div>
-
-          {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
-
-          <div className="flex w-full gap-3">
-            <button
-              onClick={() => { setSlideDir("left"); setStep(2); }}
-              disabled={loading}
-              className="flex h-11 flex-1 items-center justify-center rounded-lg border border-white/[0.06] text-[0.9375rem] font-semibold text-muted-foreground transition-fluid hover:text-foreground cursor-pointer disabled:opacity-50"
-            >
-              {tc("back")}
-            </button>
-            <button
-              onClick={() => handleComplete(false)}
-              disabled={loading}
-              className="flex h-11 flex-[2] items-center justify-center rounded-lg bg-primary text-[0.9375rem] font-semibold text-primary-foreground transition-fluid hover:bg-primary/90 active:scale-95 cursor-pointer disabled:opacity-50"
-            >
-              {loading ? tc("loading") : tc("next")}
-            </button>
-          </div>
-
-          <button
-            onClick={() => handleComplete(true)}
-            disabled={loading}
-            className="text-[0.8125rem] text-muted-foreground hover:text-foreground transition-fluid cursor-pointer"
-          >
-            {t("skipForNow")}
-          </button>
-
-          <ProgressSteps current={3} />
-
-          <FolderPicker
-            open={folderPickerOpen}
-            onOpenChange={setFolderPickerOpen}
-            onSelect={(p) => setFolderPaths([...folderPaths, p])}
-          />
+          )}
         </div>
-      )}
 
-      {/* Step 4: Complete */}
-      {screen === "wizard" && step === 4 && (
-        <div key="step4" className="flex w-[30rem] flex-col items-center gap-7 rounded-2xl border border-white/[0.06] glass-cinema px-10 py-12 animate-slide-in-right">
-          <h1 className="brand-glow text-4xl font-bold tracking-tight text-primary">Kubby</h1>
+        {errorLine}
 
-          <div className="flex h-[4.5rem] w-[4.5rem] items-center justify-center rounded-full bg-green-500/10">
-            <Check className="h-9 w-9 text-green-500" />
-          </div>
-
-          <h2 className="text-2xl font-bold text-foreground">
-            {t("youreAllSet")}
-          </h2>
-          <p className="w-[20rem] text-center text-sm text-muted-foreground">
-            {t("setupCompleteDesc")}
-          </p>
-
-          <button
-            onClick={() => router.push("/login")}
-            className="flex h-11 w-full items-center justify-center rounded-lg bg-primary text-[0.9375rem] font-semibold text-primary-foreground transition-fluid hover:bg-primary/90 active:scale-95 cursor-pointer"
-          >
-            {t("goToSignIn")}
-          </button>
-
-          <ProgressSteps current={4} />
-        </div>
-      )}
-
-      {/* Fork: Choose setup path */}
-      {screen === "choose" && (
-        <div key="choose" className={`flex w-[32.5rem] flex-col items-center gap-7 rounded-2xl border border-white/[0.06] glass-cinema px-10 py-12 ${slideDir === "right" ? "animate-slide-in-right" : "animate-slide-in-left"}`}>
-          <h1 className="brand-glow text-4xl font-bold tracking-tight text-primary">Kubby</h1>
-          <h2 className="text-xl font-semibold text-foreground">
-            {t("chooseSetupTitle")}
-          </h2>
-
-          <div className="flex w-full flex-col gap-4">
-            {/* Manual setup */}
-            <button
-              onClick={handleChooseManual}
-              className="flex w-full items-start gap-4 rounded-xl border-2 border-primary/50 bg-[#0f0f1a] p-5 text-left transition-fluid hover:border-primary/70 cursor-pointer"
-            >
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
-                <Settings2 className="h-5 w-5" />
-              </div>
-              <div className="flex flex-col gap-1">
-                <span className="text-[0.9375rem] font-semibold text-foreground">{t("manualSetupTitle")}</span>
-                <span className="text-[0.8125rem] leading-relaxed text-muted-foreground">{t("manualSetupDesc")}</span>
-              </div>
-            </button>
-
-            {/* Demo setup */}
-            <button
-              onClick={() => setDemoConfirmOpen(true)}
-              className="flex w-full items-start gap-4 rounded-xl border-2 border-white/[0.06] bg-[#0f0f1a] p-5 text-left transition-fluid hover:border-white/[0.12] cursor-pointer"
-            >
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white/[0.06] text-muted-foreground">
-                <Sparkles className="h-5 w-5" />
-              </div>
-              <div className="flex flex-col gap-1">
-                <span className="text-[0.9375rem] font-semibold text-foreground">{t("demoSetupTitle")}</span>
-                <span className="text-[0.8125rem] leading-relaxed text-muted-foreground">{t("demoSetupDesc")}</span>
-              </div>
-            </button>
-          </div>
-
-          <button
-            onClick={() => { setSlideDir("left"); setScreen("wizard"); setStep(1); }}
-            className="text-[0.8125rem] text-muted-foreground hover:text-foreground transition-fluid cursor-pointer"
-          >
+        <div className="flex gap-3">
+          <Button type="button" variant="ghost" disabled={loading} onClick={() => { setSlideDir("left"); setStep(2); }} className="h-11 flex-1">
             {tc("back")}
+          </Button>
+          <Button type="button" disabled={loading} onClick={() => handleComplete(false)} className="h-11 flex-[2] text-[0.95rem]">
+            {loading ? tc("loading") : tc("next")}
+          </Button>
+        </div>
+        <button
+          type="button"
+          onClick={() => handleComplete(true)}
+          disabled={loading}
+          className="cursor-pointer text-center text-[0.86rem] text-[var(--lq-text-2)] transition-colors hover:text-foreground disabled:opacity-50"
+        >
+          {t("skipForNow")}
+        </button>
+        <StepDots current={3} />
+
+        <FolderPicker open={folderPickerOpen} onOpenChange={setFolderPickerOpen} onSelect={(p) => addPath(p)} />
+        <ConfirmDialog
+          open={jellyfinCompatConfirmOpen}
+          onOpenChange={setJellyfinCompatConfirmOpen}
+          title={t("jellyfinCompatConfirmTitle")}
+          desc={t("jellyfinCompatConfirmDesc")}
+          confirmLabel={tc("enable")}
+          onConfirm={() => {
+            setJellyfinCompat(true);
+            setJellyfinCompatConfirmOpen(false);
+          }}
+        />
+      </AuthPanel>
+    );
+  }
+
+  // Step 4: done
+  if (screen === "wizard" && step === 4) {
+    return (
+      <AuthPanel className={`items-center text-center ${enter}`}>
+        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.1]">
+          <Check className="h-7 w-7" />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <h2 className="text-[1.4rem] font-semibold">{t("youreAllSet")}</h2>
+          <p className="text-[0.93rem] text-[var(--lq-text-2)]">{t("setupCompleteDesc")}</p>
+        </div>
+        <Button type="button" onClick={() => router.push("/login")} className="h-11 w-full text-[0.95rem]">
+          {t("goToSignIn")}
+        </Button>
+        <StepDots current={4} />
+      </AuthPanel>
+    );
+  }
+
+  // Fork: manual or demo
+  if (screen === "choose") {
+    return (
+      <AuthPanel wide className={enter}>
+        <h2 className="text-center text-[1.25rem] font-semibold">{t("chooseSetupTitle")}</h2>
+        <div className="flex flex-col gap-3">
+          <button type="button" onClick={handleChooseManual} className={`${choice(false)} items-start gap-4 p-5`}>
+            <Settings2 className="mt-0.5 h-5 w-5 shrink-0" />
+            <span className="flex flex-col gap-1">
+              <span className="text-[0.95rem] font-semibold text-foreground">{t("manualSetupTitle")}</span>
+              <span className="text-[0.84rem] leading-relaxed">{t("manualSetupDesc")}</span>
+            </span>
           </button>
-
-          {/* Demo confirmation dialog */}
-          <Dialog open={demoConfirmOpen} onOpenChange={setDemoConfirmOpen}>
-            <DialogContent className="!bg-black/40 border-white/[0.06] backdrop-blur-xl sm:max-w-[25rem]">
-              <DialogHeader>
-                <DialogTitle>{t("demoConfirmTitle")}</DialogTitle>
-                <DialogDescription>{t("demoConfirmDesc")}</DialogDescription>
-              </DialogHeader>
-              <DialogFooter>
-                <button
-                  type="button"
-                  onClick={() => setDemoConfirmOpen(false)}
-                  className="rounded-lg px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  {tc("cancel")}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleStartDemo}
-                  className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
-                >
-                  {t("startDemo")}
-                </button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        </div>
-      )}
-
-      {/* Demo seeding progress */}
-      {screen === "seeding" && (
-        <div key="seeding" className="flex w-[30rem] flex-col items-center gap-7 rounded-2xl border border-white/[0.06] glass-cinema px-10 py-12 animate-slide-in-right">
-          <h1 className="brand-glow text-4xl font-bold tracking-tight text-primary">Kubby</h1>
-
-          <div className="flex h-[4.5rem] w-[4.5rem] items-center justify-center rounded-full bg-primary/10">
-            <Loader2 className="h-9 w-9 animate-spin text-primary" />
-          </div>
-
-          <h2 className="text-2xl font-bold text-foreground">
-            {t("demoSeedingTitle")}
-          </h2>
-          <p className="text-center text-sm text-muted-foreground">
-            {demoPhaseLabel[demoPhase]}
-          </p>
-
-          {demoTotal > 0 && (
-            <div className="flex w-full flex-col gap-2">
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#222238]">
-                <div
-                  className="h-full rounded-full bg-primary transition-all duration-300"
-                  style={{ width: `${Math.min(100, Math.round((demoCurrent / demoTotal) * 100))}%` }}
-                />
-              </div>
-              <span className="text-center text-xs text-[#555568]">
-                {isDownloadPhase
-                  ? `${(demoCurrent / 1024 / 1024).toFixed(1)} / ${(demoTotal / 1024 / 1024).toFixed(1)} MB`
-                  : `${demoCurrent} / ${demoTotal}`}
-              </span>
-            </div>
-          )}
-          {isDownloadPhase && demoTotal === 0 && !error && (
-            <span className="text-center text-xs text-[#555568]">{t("demoDownloadHint")}</span>
-          )}
-
-          {error && (
-            <div className="flex w-full flex-col items-center gap-4">
-              <p className="text-sm text-destructive" role="alert">{error}</p>
-              <button
-                onClick={() => { setSlideDir("left"); setError(""); setScreen("choose"); }}
-                className="flex h-11 w-full items-center justify-center rounded-lg border border-white/[0.06] text-[0.9375rem] font-semibold text-muted-foreground transition-fluid hover:text-foreground cursor-pointer"
-              >
-                {tc("back")}
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Demo ready */}
-      {screen === "ready" && (
-        <div key="ready" className="flex w-[30rem] flex-col items-center gap-7 rounded-2xl border border-white/[0.06] glass-cinema px-10 py-12 animate-slide-in-right">
-          <h1 className="brand-glow text-4xl font-bold tracking-tight text-primary">Kubby</h1>
-
-          <div className="flex h-[4.5rem] w-[4.5rem] items-center justify-center rounded-full bg-green-500/10">
-            <Check className="h-9 w-9 text-green-500" />
-          </div>
-
-          <h2 className="text-2xl font-bold text-foreground">
-            {t("demoReadyTitle")}
-          </h2>
-          <p className="w-[20rem] text-center text-sm text-muted-foreground">
-            {t("demoReadyDesc")}
-          </p>
-
-          <div className="flex w-full flex-col gap-2.5">
-            <div className="flex items-center justify-between rounded-md border border-white/[0.06] bg-white/[0.05] px-3.5 py-2.5">
-              <span className="text-[0.8125rem] font-medium text-muted-foreground">{t("demoUsername")}</span>
-              <span className="rounded-md bg-white/[0.06] px-2.5 py-1 font-mono text-sm text-foreground">{demoCreds.username}</span>
-            </div>
-            <div className="flex items-center justify-between rounded-md border border-white/[0.06] bg-white/[0.05] px-3.5 py-2.5">
-              <span className="text-[0.8125rem] font-medium text-muted-foreground">{t("demoPassword")}</span>
-              <span className="rounded-md bg-white/[0.06] px-2.5 py-1 font-mono text-sm text-foreground">{demoCreds.password}</span>
-            </div>
-          </div>
-
-          <button
-            onClick={() => router.push("/login")}
-            className="flex h-11 w-full items-center justify-center rounded-lg bg-primary text-[0.9375rem] font-semibold text-primary-foreground transition-fluid hover:bg-primary/90 active:scale-95 cursor-pointer"
-          >
-            {t("goToSignIn")}
+          <button type="button" onClick={() => setDemoConfirmOpen(true)} className={`${choice(false)} items-start gap-4 p-5`}>
+            <Sparkles className="mt-0.5 h-5 w-5 shrink-0" />
+            <span className="flex flex-col gap-1">
+              <span className="text-[0.95rem] font-semibold text-foreground">{t("demoSetupTitle")}</span>
+              <span className="text-[0.84rem] leading-relaxed">{t("demoSetupDesc")}</span>
+            </span>
           </button>
         </div>
-      )}
-    </div>
+        <button
+          type="button"
+          onClick={() => { setSlideDir("left"); setScreen("wizard"); setStep(1); }}
+          className="cursor-pointer text-center text-[0.86rem] text-[var(--lq-text-2)] transition-colors hover:text-foreground"
+        >
+          {tc("back")}
+        </button>
+        <ConfirmDialog
+          open={demoConfirmOpen}
+          onOpenChange={setDemoConfirmOpen}
+          title={t("demoConfirmTitle")}
+          desc={t("demoConfirmDesc")}
+          confirmLabel={t("startDemo")}
+          onConfirm={handleStartDemo}
+        />
+      </AuthPanel>
+    );
+  }
+
+  // Demo data is being set up
+  if (screen === "seeding") {
+    return (
+      <AuthPanel className={`items-center text-center ${enter}`}>
+        <Loader2 className="h-8 w-8 animate-spin text-[var(--lq-text-2)]" />
+        <div className="flex flex-col gap-1.5">
+          <h2 className="text-[1.4rem] font-semibold">{t("demoSeedingTitle")}</h2>
+          <p className="text-[0.93rem] text-[var(--lq-text-2)]">{demoPhaseLabel[demoPhase]}</p>
+        </div>
+
+        {demoTotal > 0 && (
+          <div className="flex w-full flex-col gap-2">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
+              <div
+                className="h-full rounded-full bg-[#aab3ff] transition-all duration-300"
+                style={{ width: `${Math.min(100, Math.round((demoCurrent / demoTotal) * 100))}%` }}
+              />
+            </div>
+            <span className="text-[0.82rem] text-[var(--lq-text-3)]">
+              {isDownloadPhase
+                ? `${(demoCurrent / 1024 / 1024).toFixed(1)} / ${(demoTotal / 1024 / 1024).toFixed(1)} MB`
+                : `${demoCurrent} / ${demoTotal}`}
+            </span>
+          </div>
+        )}
+        {isDownloadPhase && demoTotal === 0 && !error && (
+          <span className="text-[0.82rem] text-[var(--lq-text-3)]">{t("demoDownloadHint")}</span>
+        )}
+
+        {error && (
+          <div className="flex w-full flex-col items-center gap-4">
+            {errorLine}
+            <Button type="button" variant="outline" className="h-11 w-full" onClick={() => { setSlideDir("left"); setError(""); setScreen("choose"); }}>
+              {tc("back")}
+            </Button>
+          </div>
+        )}
+      </AuthPanel>
+    );
+  }
+
+  // Demo ready
+  return (
+    <AuthPanel className={`items-center text-center ${enter}`}>
+      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.1]">
+        <Check className="h-7 w-7" />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <h2 className="text-[1.4rem] font-semibold">{t("demoReadyTitle")}</h2>
+        <p className="text-[0.93rem] text-[var(--lq-text-2)]">{t("demoReadyDesc")}</p>
+      </div>
+      <div className="flex w-full flex-col gap-1 text-left">
+        {[
+          { label: t("demoUsername"), value: demoCreds.username },
+          { label: t("demoPassword"), value: demoCreds.password },
+        ].map((r) => (
+          <div key={r.label} className="flex items-center justify-between gap-4 rounded-[0.8rem] bg-white/[0.055] px-3.5 py-2.5">
+            <span className="text-[0.86rem] text-[var(--lq-text-2)]">{r.label}</span>
+            <span className="truncate font-mono text-[0.9rem]">{r.value}</span>
+          </div>
+        ))}
+      </div>
+      <Button type="button" onClick={() => router.push("/login")} className="h-11 w-full text-[0.95rem]">
+        {t("goToSignIn")}
+      </Button>
+    </AuthPanel>
   );
 }

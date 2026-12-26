@@ -16,7 +16,7 @@ export function AdminSidebar() {
 
   return (
     <>
-      <aside className="hidden md:flex w-60 flex-col gap-1 border-r border-white/[0.06] bg-black/30 backdrop-blur-xl py-6 ring-1 ring-white/[0.06] lq-side liquid:border-0 liquid:bg-transparent liquid:pl-[calc(var(--lq-gutter)-1rem)] liquid:ring-0 liquid:backdrop-blur-none">
+      <aside className="hidden md:flex w-60 flex-col gap-1 border-r border-white/[0.06] bg-black/30 backdrop-blur-xl py-6 ring-1 ring-white/[0.06] lq-side liquid:border-0 liquid:bg-transparent liquid:pl-[calc(var(--lq-gutter)-1rem)] liquid:pt-[var(--lq-top)] liquid:ring-0 liquid:backdrop-blur-none">
         <span className="mb-2 px-5 text-[0.6875rem] font-semibold uppercase tracking-wider text-[#555568] liquid:hidden">
           {t("system")}
         </span>
@@ -50,7 +50,7 @@ export function AdminSidebar() {
         })}
       </aside>
       {/* Mobile horizontal nav */}
-      <nav className="flex md:hidden overflow-x-auto border-b border-white/[0.06] bg-black/30 backdrop-blur-xl px-2 py-2 gap-1 lq-side scrollbar-hide liquid:border-0 liquid:bg-transparent liquid:px-4 liquid:backdrop-blur-none">
+      <nav className="flex md:hidden overflow-x-auto border-b border-white/[0.06] bg-black/30 backdrop-blur-xl px-2 py-2 gap-1 lq-side scrollbar-hide liquid:border-0 liquid:bg-transparent liquid:px-4 liquid:pt-[var(--lq-top)] liquid:backdrop-blur-none">
         {sidebarItems.map((item) => {
           const isActive = item.href === "/dashboard"
             ? pathname === "/dashboard"

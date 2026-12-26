@@ -1,20 +1,15 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { useUserPreferences } from "@/hooks/use-user-preferences";
 import { useQueryClient } from "@tanstack/react-query";
-import { Monitor, RotateCcw } from "lucide-react";
-import { GlassToast } from "@/components/ui/glass-toast";
+import { Monitor } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { LiquidPage, LiquidSection } from "@/liquid/shell/liquid-page";
+import { ConfirmDialog, Field, ResetButton, Row, Rows, SaveRow, useSettingsToast } from "@/liquid/settings/kit";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog";
 
 const PLAYER_PRESETS: Record<string, { platform: "mac" | "win"; macPath?: string; winPath?: string; label: string; icon: string }> = {
   IINA: { platform: "mac", macPath: "/Applications/IINA.app", label: "macOS", icon: "/icons/iina.png" },
@@ -27,14 +22,8 @@ export default function PlaybackPreferencesPage() {
   const queryClient = useQueryClient();
   const { data: prefs } = useUserPreferences();
   const [playbackSaving, setPlaybackSaving] = useState(false);
-  const [playbackToast, setPlaybackToast] = useState<{ text: string; success: boolean } | null>(null);
-  const playbackToastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-  function showPlaybackToast(text: string, success: boolean) {
-    clearTimeout(playbackToastTimer.current);
-    setPlaybackToast({ text, success });
-    playbackToastTimer.current = setTimeout(() => setPlaybackToast(null), 2500);
-  }
+  const toast = useSettingsToast();
+  const showPlaybackToast = toast.show;
   const [playerName, setPlayerName] = useState<string>("");
   const [playerPath, setPlayerPath] = useState("");
   const [playerMode, setPlayerMode] = useState<string>("local");
@@ -157,150 +146,109 @@ export default function PlaybackPreferencesPage() {
   }
 
   return (
-    <div className="h-full overflow-y-scroll">
-    <div className="stagger-children flex flex-col items-center gap-6 px-4 md:px-0 py-8">
-      <div className="flex w-full max-w-[45rem] items-center justify-between">
-        <h1 className="text-3xl font-bold tracking-tight text-foreground">{t("playback")}</h1>
-        <button
-          type="button"
-          onClick={() => setResetConfirmOpen(true)}
-          className="flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs text-muted-foreground transition-fluid hover:bg-white/15 hover:text-foreground active:scale-95 cursor-pointer"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          {tCommon("resetToDefaults")}
-        </button>
-      </div>
-
-      <div className="flex w-full max-w-[45rem] flex-col gap-5 rounded-xl border border-white/[0.06] bg-white/[0.03] shadow-[0_2px_16px_rgba(0,0,0,0.15)] backdrop-blur-xl ring-1 ring-white/[0.06] p-7">
-        <p className="text-sm text-muted-foreground">{t("externalPlayerDesc")}</p>
-        <div className="flex flex-col gap-1.5">
-          <label className="text-[0.8125rem] font-medium text-muted-foreground">
-            {t("playerName")}
-          </label>
-          <div className="flex flex-col gap-1.5">
-            <button
-              type="button"
-              onClick={() => handlePlayerChange("")}
-              className={`flex h-11 w-80 items-center gap-3 rounded-lg border px-3.5 text-sm transition-fluid cursor-pointer ${
-                !playerName
-                  ? "border-primary bg-primary/10 text-foreground"
-                  : "border-white/[0.06] bg-white/[0.05] text-muted-foreground hover:bg-white/5"
-              }`}
-            >
-              <Monitor className="h-5 w-5 flex-shrink-0 opacity-50" />
-              <span>{t("playerNone")}</span>
-            </button>
-            {Object.entries(PLAYER_PRESETS).map(([name, preset]) => {
-              const disabled = !isPlayerCompatible(name, playerMode);
-              const selected = playerName === name;
-              return (
-                <button
+    <LiquidPage title={t("playback")} width="text" actions={<ResetButton onClick={() => setResetConfirmOpen(true)} />}>
+      <LiquidSection title={t("externalPlayer")} description={t("externalPlayerDesc")}>
+        <Rows>
+          <Row title={t("playerName")} stack>
+            <div className="flex flex-col gap-1.5">
+              <PlayerOption selected={!playerName} onClick={() => handlePlayerChange("")}>
+                <Monitor className="h-5 w-5 flex-shrink-0 opacity-60" />
+                <span>{t("playerNone")}</span>
+              </PlayerOption>
+              {Object.entries(PLAYER_PRESETS).map(([name, preset]) => (
+                <PlayerOption
                   key={name}
-                  type="button"
-                  disabled={disabled}
+                  selected={playerName === name}
+                  disabled={!isPlayerCompatible(name, playerMode)}
                   onClick={() => handlePlayerChange(name)}
-                  className={`flex h-11 w-80 items-center gap-3 rounded-lg border px-3.5 text-sm transition-fluid ${
-                    disabled
-                      ? "border-white/[0.03] bg-white/[0.02] text-muted-foreground/40 cursor-not-allowed opacity-40"
-                      : selected
-                        ? "border-primary bg-primary/10 text-foreground cursor-pointer"
-                        : "border-white/[0.06] bg-white/[0.05] text-foreground hover:bg-white/5 cursor-pointer"
-                  }`}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={preset.icon} alt={name} className="h-5 w-5 flex-shrink-0 rounded" />
+                  <img src={preset.icon} alt="" className="h-5 w-5 flex-shrink-0 rounded" />
                   <span>{name}</span>
-                  <span className="text-xs text-muted-foreground">({preset.label})</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+                  <span className="text-[0.8rem] text-[var(--lq-text-3)]">{preset.label}</span>
+                </PlayerOption>
+              ))}
+            </div>
+          </Row>
+          {playerName && (
+            <Row title={t("playerMode")} desc={playerMode === "local" ? t("playerModeLocalDesc") : t("playerModeStreamDesc")}>
+              <Select value={playerMode} onValueChange={handleModeChange}>
+                <SelectTrigger className="h-10 w-48">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="local" disabled={!isLocalhost}>{t("playerModeLocal")}</SelectItem>
+                  <SelectItem value="stream">{t("playerModeStream")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </Row>
+          )}
+          {playerName && playerMode === "local" && (
+            <div className="py-3.5 first:pt-0 last:pb-0">
+              <Field label={t("playerPath")}>
+                <Input
+                  type="text"
+                  value={playerPath}
+                  onChange={(e) => setPlayerPath(e.target.value)}
+                  className="h-10"
+                  placeholder="/Applications/IINA.app"
+                />
+              </Field>
+            </div>
+          )}
+        </Rows>
         {playerName && (
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[0.8125rem] font-medium text-muted-foreground">
-              {t("playerMode")}
-            </label>
-            <Select value={playerMode} onValueChange={handleModeChange}>
-              <SelectTrigger className="h-11 w-64 rounded-md border border-white/[0.06] bg-white/[0.05] px-3.5 text-sm text-foreground">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="local" disabled={!isLocalhost}>{t("playerModeLocal")}</SelectItem>
-                <SelectItem value="stream">{t("playerModeStream")}</SelectItem>
-              </SelectContent>
-            </Select>
-            <p className="text-xs text-muted-foreground">
-              {playerMode === "local" ? t("playerModeLocalDesc") : t("playerModeStreamDesc")}
-            </p>
+          <div className="flex flex-col gap-1">
+            <p className="text-[0.84rem] leading-snug text-amber-300/85">{t("externalPlayerWarning")}</p>
+            <p className="text-[0.84rem] leading-snug text-[var(--lq-text-2)]">{t("externalPlayerToggleHint")}</p>
           </div>
         )}
-        {playerName && playerMode === "local" && (
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[0.8125rem] font-medium text-muted-foreground">
-              {t("playerPath")}
-            </label>
-            <input
-              type="text"
-              value={playerPath}
-              onChange={(e) => setPlayerPath(e.target.value)}
-              className="h-11 rounded-md border border-white/[0.06] bg-white/[0.05] px-3.5 text-sm text-foreground focus:border-primary focus:outline-none"
-              placeholder="/Applications/IINA.app"
-            />
-          </div>
-        )}
-        {playerName && (
-          <>
-            <p className="text-xs text-yellow-500/80">
-              {t("externalPlayerWarning")}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {t("externalPlayerToggleHint")}
-            </p>
-          </>
-        )}
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={handlePlaybackSave}
-            disabled={playbackSaving}
-            className="rounded-lg bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground transition-fluid hover:bg-primary/90 active:scale-95 cursor-pointer disabled:opacity-50"
-          >
-            {tCommon("save")}
-          </button>
-        </div>
-      </div>
+      </LiquidSection>
+      <SaveRow>
+        <Button type="button" onClick={handlePlaybackSave} disabled={playbackSaving}>
+          {tCommon("save")}
+        </Button>
+      </SaveRow>
 
-      <GlassToast visible={!!playbackToast} success={playbackToast?.success}>
-        {playbackToast?.text}
-      </GlassToast>
+      {toast.node}
 
-      {/* Reset to Defaults Confirmation */}
-      <Dialog open={resetConfirmOpen} onOpenChange={setResetConfirmOpen}>
-        <DialogContent className="!bg-black/40 border-white/[0.06] backdrop-blur-xl sm:max-w-[26.25rem]">
-          <DialogHeader>
-            <DialogTitle>{t("resetDefaultsTitle")}</DialogTitle>
-            <DialogDescription>{t("resetDefaultsDesc")}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <button
-              type="button"
-              onClick={() => setResetConfirmOpen(false)}
-              className="rounded-lg px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
-            >
-              {tCommon("cancel")}
-            </button>
-            <button
-              type="button"
-              onClick={handleResetDefaults}
-              className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 cursor-pointer"
-            >
-              {tCommon("confirm")}
-            </button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
-    </div>
+      <ConfirmDialog
+        open={resetConfirmOpen}
+        onOpenChange={setResetConfirmOpen}
+        title={t("resetDefaultsTitle")}
+        desc={t("resetDefaultsDesc")}
+        onConfirm={handleResetDefaults}
+      />
+    </LiquidPage>
+  );
+}
+
+function PlayerOption({
+  selected,
+  disabled,
+  onClick,
+  children,
+}: {
+  selected: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-pressed={selected}
+      onClick={onClick}
+      className={`flex h-11 w-full items-center gap-3 rounded-[0.8rem] px-3.5 text-left text-[0.93rem] transition-colors ${
+        disabled
+          ? "cursor-not-allowed bg-white/[0.025] text-[var(--lq-text-3)] opacity-50"
+          : selected
+            ? "cursor-pointer bg-white/[0.15] font-medium text-white"
+            : "cursor-pointer bg-white/[0.055] text-[var(--lq-text-2)] hover:bg-white/[0.09] hover:text-foreground"
+      }`}
+    >
+      {children}
+    </button>
   );
 }

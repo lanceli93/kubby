@@ -1,22 +1,19 @@
 "use client";
 
-import { useState, useEffect, useRef, KeyboardEvent } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { X, Upload, Trash2, ChevronUp, ChevronDown, Pencil, Plus, Minus, RotateCcw } from "lucide-react";
-import { GlassToast } from "@/components/ui/glass-toast";
+import { X, Upload, Trash2, ChevronUp, ChevronDown, Pencil, Plus, Minus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
+import { LiquidPage, LiquidSection } from "@/liquid/shell/liquid-page";
+import { ConfirmDialog, Field, ResetButton, Row, SaveRow, useSettingsToast } from "@/liquid/settings/kit";
 import { useTranslations } from "next-intl";
 import { BUILTIN_BOOKMARK_ICONS } from "@/lib/bookmark-icons";
 import { resolveImageSrc } from "@/lib/image-utils";
 import { useCurrentDomain } from "@/hooks/use-current-domain";
 import type { UserPreferences } from "@/hooks/use-user-preferences";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog";
 
 interface CustomIcon {
   id: string;
@@ -69,8 +66,7 @@ export default function PersonalMetadataPage() {
   const [personInput, setPersonInput] = useState("");
   const [tvShowInput, setTvShowInput] = useState("");
   const [saving, setSaving] = useState(false);
-  const [toast, setToast] = useState<{ text: string; success: boolean } | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const toast = useSettingsToast();
 
   // Dimension management state
   const [movieRenames, setMovieRenames] = useState<Record<string, string>>({});
@@ -94,11 +90,7 @@ export default function PersonalMetadataPage() {
   const [deletingIcon, setDeletingIcon] = useState<{ id: string; label: string; count: number | null } | null>(null);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
-  const showToast = (text: string, success: boolean) => {
-    clearTimeout(toastTimer.current);
-    setToast({ text, success });
-    toastTimer.current = setTimeout(() => setToast(null), 2500);
-  };
+  const showToast = toast.show;
 
   useEffect(() => {
     if (prefs) {
@@ -403,581 +395,210 @@ export default function PersonalMetadataPage() {
     }
   };
 
-  return (
-    <div className="h-full overflow-y-scroll">
-    <div className="stagger-children flex flex-col items-center gap-6 px-4 md:px-0 py-8">
-      <div className="flex w-full max-w-[45rem] items-center justify-between">
-        <h1 className="text-3xl font-bold tracking-tight text-foreground">{t("title")}</h1>
-        <button
-          type="button"
-          onClick={() => setResetConfirmOpen(true)}
-          className="flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs text-muted-foreground transition-fluid hover:bg-white/15 hover:text-foreground active:scale-95 cursor-pointer"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          {tCommon("resetToDefaults")}
-        </button>
-      </div>
+  const renderDims = (type: DimType, title: string, desc: string) => {
+    const dims = dimsFor(type);
+    const weights = type === "movie" ? movieWeights : type === "tvshow" ? tvShowWeights : personWeights;
+    const setWeights = setWeightsFor(type);
+    const input = inputFor(type);
+    const setInput = setInputFor(type);
+    const nudge = (dim: string, delta: number) =>
+      setWeights((prev) => ({
+        ...prev,
+        [dim]: Math.round(Math.min(3, Math.max(0.1, (prev[dim] ?? 1) + delta)) * 10) / 10,
+      }));
+    return (
+      <LiquidSection title={title} description={desc}>
+        {dims.length > 0 && (
+          <div className="flex flex-col gap-1">
+            <div className="hidden items-center gap-2 px-3 pb-1 text-[0.78rem] text-[var(--lq-text-3)] sm:flex">
+              <span className="w-5" />
+              <span className="flex-1">{t("dimName")}</span>
+              <span className="ml-auto w-[6.2rem] text-center sm:ml-0">{t("dimWeight")}</span>
+              <span className="hidden w-[7.4rem] sm:block" />
+            </div>
+            {dims.map((dim, i) => {
+              const w = weights[dim] ?? 1;
+              const editing = editingDim?.type === type && editingDim.index === i;
+              return (
+                <div
+                  key={`${type}-${i}`}
+                  className="group flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[0.8rem] bg-white/[0.04] px-3 py-1.5 transition-colors hover:bg-white/[0.07] sm:flex-nowrap"
+                >
+                  <span className="w-5 text-center text-[0.78rem] tabular-nums text-[var(--lq-text-3)]">{i + 1}</span>
+                  {editing ? (
+                    <input
+                      ref={editInputRef}
+                      value={editValue}
+                      onChange={(e) => setEditValue(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") commitEdit();
+                        if (e.key === "Escape") { setEditingDim(null); setEditValue(""); }
+                      }}
+                      onBlur={commitEdit}
+                      maxLength={MAX_DIM_LENGTH}
+                      className="h-8 min-w-0 flex-1 basis-[calc(100%-2rem)] rounded-[0.6rem] bg-white/[0.08] sm:basis-auto px-2.5 text-[0.93rem] text-foreground outline-none ring-1 ring-white/25 focus:ring-white/50"
+                    />
+                  ) : (
+                    <span className="min-w-0 flex-1 basis-[calc(100%-2rem)] truncate text-[0.93rem] text-foreground sm:basis-auto" title={dim}>{dim}</span>
+                  )}
+                  <div className="ml-7 flex w-[6.2rem] items-center justify-center gap-0.5 rounded-full bg-white/[0.06] px-1 py-0.5 sm:ml-0">
+                    <button
+                      type="button"
+                      onClick={() => nudge(dim, -0.1)}
+                      disabled={w <= 0.1}
+                      aria-label="-"
+                      className="grid h-6 w-6 cursor-pointer place-items-center rounded-full text-[var(--lq-text-2)] transition-colors hover:bg-white/10 hover:text-foreground disabled:opacity-25"
+                    >
+                      <Minus className="h-3 w-3" />
+                    </button>
+                    <span className={`min-w-[2rem] text-center text-[0.8rem] tabular-nums ${w !== 1 ? "font-semibold text-foreground" : "text-[var(--lq-text-2)]"}`}>
+                      x{w.toFixed(1)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => nudge(dim, 0.1)}
+                      disabled={w >= 3}
+                      aria-label="+"
+                      className="grid h-6 w-6 cursor-pointer place-items-center rounded-full text-[var(--lq-text-2)] transition-colors hover:bg-white/10 hover:text-foreground disabled:opacity-25"
+                    >
+                      <Plus className="h-3 w-3" />
+                    </button>
+                  </div>
+                  <div className="ml-auto flex items-center sm:ml-0">
+                    <IconBtn label="Move up" disabled={i === 0} onClick={() => handleMoveDim(type, i, -1)}>
+                      <ChevronUp className="h-4 w-4" />
+                    </IconBtn>
+                    <IconBtn label="Move down" disabled={i === dims.length - 1} onClick={() => handleMoveDim(type, i, 1)}>
+                      <ChevronDown className="h-4 w-4" />
+                    </IconBtn>
+                    <IconBtn label="Rename" onClick={() => startEdit(type, i)}>
+                      <Pencil className="h-3.5 w-3.5" />
+                    </IconBtn>
+                    <IconBtn label="Delete" danger onClick={() => startDelete(type, i)}>
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </IconBtn>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <div className="flex gap-2">
+          <Input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleAddDim(type); } }}
+            placeholder={t("addDimensionPlaceholder")}
+            maxLength={MAX_DIM_LENGTH}
+            disabled={dims.length >= 10}
+            className="h-10 flex-1"
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label="Add"
+            onClick={() => handleAddDim(type)}
+            disabled={dims.length >= 10 || !input.trim()}
+          >
+            <Plus className="h-4 w-4" />
+          </Button>
+        </div>
+        {dims.length >= 10 && <p className="text-[0.84rem] text-[var(--lq-text-2)]">{t("maxDimensions")}</p>}
+      </LiquidSection>
+    );
+  };
 
-      {/* Cinema domain → Movie + Person Rating Dimensions only. */}
+  const toggleIcon = (id: string) =>
+    setDisabledIcons((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const MarkerSample = ({ subtle }: { subtle: boolean }) => (
+    <div className="relative flex h-11 w-full items-end justify-center rounded-[0.8rem] bg-white/[0.05]">
+      {[
+        { left: "33%", bi: BUILTIN_BOOKMARK_ICONS[0] },
+        { left: "66%", bi: BUILTIN_BOOKMARK_ICONS[2] },
+      ].map(({ left, bi }) => {
+        const Icon = bi.icon;
+        return (
+          <div key={left} className={`absolute bottom-1.5 flex -translate-x-1/2 flex-col items-center ${subtle ? "opacity-40" : ""}`} style={{ left }}>
+            <Icon className="h-4 w-4" style={{ color: subtle ? "#fff" : bi.hexColor }} />
+            <div className="mt-0.5 h-1.5 w-1.5 rounded-full" style={{ backgroundColor: subtle ? "#fff" : bi.hexColor }} />
+          </div>
+        );
+      })}
+      <div className="absolute bottom-0 h-[0.1875rem] w-full rounded-full bg-white/30" />
+    </div>
+  );
+
+  const chip = (selected: boolean, disabled = false) =>
+    `flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[0.84rem] transition-colors ${
+      selected
+        ? "bg-white/[0.18] font-medium text-white"
+        : disabled
+          ? "bg-white/[0.04] text-[var(--lq-text-3)] line-through opacity-60 hover:opacity-90"
+          : "bg-white/[0.07] text-[var(--lq-text-2)] hover:bg-white/[0.11] hover:text-foreground"
+    }`;
+
+  const deleteDimText = deletingDim
+    ? deletingDim.count === null
+      ? t("deleteDimensionLoading")
+      : deletingDim.count > 0
+        ? t("deleteDimensionConfirm", { name: deletingDim.name, count: deletingDim.count, type: deletingDim.type === "movie" ? t("movies") : deletingDim.type === "tvshow" ? t("tvShows") : t("people") })
+        : t("deleteDimensionNoData", { name: deletingDim.name })
+    : "";
+  const deleteIconText = deletingIcon
+    ? deletingIcon.count === null
+      ? t("deleteDimensionLoading")
+      : deletingIcon.count > 0
+        ? t("deleteIconConfirm", { label: deletingIcon.label, count: deletingIcon.count })
+        : t("deleteIconNoData", { label: deletingIcon.label })
+    : "";
+
+  return (
+    <LiquidPage title={t("title")} width="text" actions={<ResetButton onClick={() => setResetConfirmOpen(true)} />}>
       {domain !== "tv" && (
         <>
-      {/* Movie Rating Dimensions */}
-      <div className="flex w-full max-w-[45rem] flex-col gap-4 rounded-xl border border-white/[0.06] bg-white/[0.03] shadow-[0_2px_16px_rgba(0,0,0,0.15)] backdrop-blur-xl ring-1 ring-white/[0.06] p-7">
-        <h2 className="text-lg font-semibold text-foreground">
-          {t("movieRatingDimensions")}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {t("movieRatingDimensionsDesc")}
-        </p>
-        {movieDims.length > 0 && (
-          <div className="flex flex-col gap-1">
-            {/* Column headers */}
-            <div className="flex items-center gap-2 px-3 pb-1">
-              <span className="w-5" />
-              <span className="flex-1 text-[0.6875rem] text-muted-foreground/50">{t("dimName")}</span>
-              <span className="w-[5.5rem] text-center text-[0.6875rem] text-muted-foreground/50">{t("dimWeight")}</span>
-              <span className="w-[6.5rem]" />
-            </div>
-            {movieDims.map((dim, i) => (
-              <div
-                key={`movie-${i}`}
-                className="flex items-center gap-2 rounded-lg bg-white/[0.04] px-3 py-2 transition-fluid hover:bg-white/[0.07]"
-              >
-                <span className="w-5 text-center text-xs tabular-nums text-muted-foreground/50">{i + 1}</span>
-                {editingDim?.type === "movie" && editingDim.index === i ? (
-                  <input
-                    ref={editInputRef}
-                    value={editValue}
-                    onChange={(e) => setEditValue(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") commitEdit();
-                      if (e.key === "Escape") { setEditingDim(null); setEditValue(""); }
-                    }}
-                    onBlur={commitEdit}
-                    maxLength={MAX_DIM_LENGTH}
-                    className="h-7 flex-1 rounded-md border border-primary/50 bg-white/[0.05] px-2 text-sm text-foreground outline-none focus:border-primary"
-                  />
-                ) : (
-                  <span className="flex-1 text-sm text-foreground">{dim}</span>
-                )}
-                {/* Weight control */}
-                <div className="flex items-center gap-0.5 rounded-md bg-white/[0.06] px-1 py-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setMovieWeights((prev) => ({ ...prev, [dim]: Math.round(Math.max(0.1, (prev[dim] ?? 1) - 0.1) * 10) / 10 }))}
-                    disabled={(movieWeights[dim] ?? 1) <= 0.1}
-                    className="rounded p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-20 cursor-pointer transition-fluid"
-                  >
-                    <Minus className="h-3 w-3" />
-                  </button>
-                  <span className={`min-w-[2rem] text-center text-xs tabular-nums ${(movieWeights[dim] ?? 1) !== 1 ? "text-primary font-medium" : "text-muted-foreground"}`}>
-                    x{(movieWeights[dim] ?? 1).toFixed(1)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setMovieWeights((prev) => ({ ...prev, [dim]: Math.round(Math.min(3, (prev[dim] ?? 1) + 0.1) * 10) / 10 }))}
-                    disabled={(movieWeights[dim] ?? 1) >= 3}
-                    className="rounded p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-20 cursor-pointer transition-fluid"
-                  >
-                    <Plus className="h-3 w-3" />
-                  </button>
-                </div>
-                <div className="flex items-center gap-0.5">
-                  <button
-                    type="button"
-                    onClick={() => handleMoveDim("movie", i, -1)}
-                    disabled={i === 0}
-                    className="rounded p-1 text-muted-foreground/50 hover:bg-white/10 hover:text-foreground disabled:opacity-20 cursor-pointer transition-fluid"
-                    aria-label="Move up"
-                  >
-                    <ChevronUp className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleMoveDim("movie", i, 1)}
-                    disabled={i === movieDims.length - 1}
-                    className="rounded p-1 text-muted-foreground/50 hover:bg-white/10 hover:text-foreground disabled:opacity-20 cursor-pointer transition-fluid"
-                    aria-label="Move down"
-                  >
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => startEdit("movie", i)}
-                    className="rounded p-1 text-muted-foreground/50 hover:bg-white/10 hover:text-foreground cursor-pointer transition-fluid"
-                    aria-label="Rename"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => startDelete("movie", i)}
-                    className="rounded p-1 text-muted-foreground/50 hover:bg-red-500/20 hover:text-red-400 cursor-pointer transition-fluid"
-                    aria-label="Delete"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-        <div className="flex gap-2">
-          <input
-            value={movieInput}
-            onChange={(e) => setMovieInput(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleAddDim("movie"); } }}
-            placeholder={t("addDimensionPlaceholder")}
-            maxLength={MAX_DIM_LENGTH}
-            disabled={movieDims.length >= 10}
-            className="h-9 flex-1 rounded-md border border-white/[0.06] bg-white/[0.05] px-3 text-sm text-foreground focus:border-primary focus:outline-none disabled:opacity-50"
-          />
-          <button
-            type="button"
-            onClick={() => handleAddDim("movie")}
-            disabled={movieDims.length >= 10 || !movieInput.trim()}
-            className="flex h-9 items-center gap-1.5 rounded-lg bg-white/10 px-3 text-sm text-muted-foreground transition-fluid hover:bg-white/15 hover:text-foreground active:scale-95 cursor-pointer disabled:opacity-30"
-          >
-            <Plus className="h-3.5 w-3.5" />
-          </button>
-        </div>
-        {movieDims.length >= 10 && (
-          <p className="text-xs text-muted-foreground">{t("maxDimensions")}</p>
-        )}
-      </div>
-
-      {/* Person Rating Dimensions */}
-      <div className="flex w-full max-w-[45rem] flex-col gap-4 rounded-xl border border-white/[0.06] bg-white/[0.03] shadow-[0_2px_16px_rgba(0,0,0,0.15)] backdrop-blur-xl ring-1 ring-white/[0.06] p-7">
-        <h2 className="text-lg font-semibold text-foreground">
-          {t("personRatingDimensions")}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {t("personRatingDimensionsDesc")}
-        </p>
-        {personDims.length > 0 && (
-          <div className="flex flex-col gap-1">
-            {/* Column headers */}
-            <div className="flex items-center gap-2 px-3 pb-1">
-              <span className="w-5" />
-              <span className="flex-1 text-[0.6875rem] text-muted-foreground/50">{t("dimName")}</span>
-              <span className="w-[5.5rem] text-center text-[0.6875rem] text-muted-foreground/50">{t("dimWeight")}</span>
-              <span className="w-[6.5rem]" />
-            </div>
-            {personDims.map((dim, i) => (
-              <div
-                key={`person-${i}`}
-                className="flex items-center gap-2 rounded-lg bg-white/[0.04] px-3 py-2 transition-fluid hover:bg-white/[0.07]"
-              >
-                <span className="w-5 text-center text-xs tabular-nums text-muted-foreground/50">{i + 1}</span>
-                {editingDim?.type === "person" && editingDim.index === i ? (
-                  <input
-                    ref={editInputRef}
-                    value={editValue}
-                    onChange={(e) => setEditValue(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") commitEdit();
-                      if (e.key === "Escape") { setEditingDim(null); setEditValue(""); }
-                    }}
-                    onBlur={commitEdit}
-                    maxLength={MAX_DIM_LENGTH}
-                    className="h-7 flex-1 rounded-md border border-primary/50 bg-white/[0.05] px-2 text-sm text-foreground outline-none focus:border-primary"
-                  />
-                ) : (
-                  <span className="flex-1 text-sm text-foreground">{dim}</span>
-                )}
-                {/* Weight control */}
-                <div className="flex items-center gap-0.5 rounded-md bg-white/[0.06] px-1 py-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setPersonWeights((prev) => ({ ...prev, [dim]: Math.round(Math.max(0.1, (prev[dim] ?? 1) - 0.1) * 10) / 10 }))}
-                    disabled={(personWeights[dim] ?? 1) <= 0.1}
-                    className="rounded p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-20 cursor-pointer transition-fluid"
-                  >
-                    <Minus className="h-3 w-3" />
-                  </button>
-                  <span className={`min-w-[2rem] text-center text-xs tabular-nums ${(personWeights[dim] ?? 1) !== 1 ? "text-primary font-medium" : "text-muted-foreground"}`}>
-                    x{(personWeights[dim] ?? 1).toFixed(1)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setPersonWeights((prev) => ({ ...prev, [dim]: Math.round(Math.min(3, (prev[dim] ?? 1) + 0.1) * 10) / 10 }))}
-                    disabled={(personWeights[dim] ?? 1) >= 3}
-                    className="rounded p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-20 cursor-pointer transition-fluid"
-                  >
-                    <Plus className="h-3 w-3" />
-                  </button>
-                </div>
-                <div className="flex items-center gap-0.5">
-                  <button
-                    type="button"
-                    onClick={() => handleMoveDim("person", i, -1)}
-                    disabled={i === 0}
-                    className="rounded p-1 text-muted-foreground/50 hover:bg-white/10 hover:text-foreground disabled:opacity-20 cursor-pointer transition-fluid"
-                    aria-label="Move up"
-                  >
-                    <ChevronUp className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleMoveDim("person", i, 1)}
-                    disabled={i === personDims.length - 1}
-                    className="rounded p-1 text-muted-foreground/50 hover:bg-white/10 hover:text-foreground disabled:opacity-20 cursor-pointer transition-fluid"
-                    aria-label="Move down"
-                  >
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => startEdit("person", i)}
-                    className="rounded p-1 text-muted-foreground/50 hover:bg-white/10 hover:text-foreground cursor-pointer transition-fluid"
-                    aria-label="Rename"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => startDelete("person", i)}
-                    className="rounded p-1 text-muted-foreground/50 hover:bg-red-500/20 hover:text-red-400 cursor-pointer transition-fluid"
-                    aria-label="Delete"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-        <div className="flex gap-2">
-          <input
-            value={personInput}
-            onChange={(e) => setPersonInput(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleAddDim("person"); } }}
-            placeholder={t("addDimensionPlaceholder")}
-            maxLength={MAX_DIM_LENGTH}
-            disabled={personDims.length >= 10}
-            className="h-9 flex-1 rounded-md border border-white/[0.06] bg-white/[0.05] px-3 text-sm text-foreground focus:border-primary focus:outline-none disabled:opacity-50"
-          />
-          <button
-            type="button"
-            onClick={() => handleAddDim("person")}
-            disabled={personDims.length >= 10 || !personInput.trim()}
-            className="flex h-9 items-center gap-1.5 rounded-lg bg-white/10 px-3 text-sm text-muted-foreground transition-fluid hover:bg-white/15 hover:text-foreground active:scale-95 cursor-pointer disabled:opacity-30"
-          >
-            <Plus className="h-3.5 w-3.5" />
-          </button>
-        </div>
-        {personDims.length >= 10 && (
-          <p className="text-xs text-muted-foreground">{t("maxDimensions")}</p>
-        )}
-      </div>
+          {renderDims("movie", t("movieRatingDimensions"), t("movieRatingDimensionsDesc"))}
+          {renderDims("person", t("personRatingDimensions"), t("personRatingDimensionsDesc"))}
         </>
       )}
+      {domain === "tv" && renderDims("tvshow", t("tvShowRatingDimensions"), t("tvShowRatingDimensionsDesc"))}
 
-      {/* TV domain → TV Show Rating Dimensions only. */}
-      {domain === "tv" && (
-      <div className="flex w-full max-w-[45rem] flex-col gap-4 rounded-xl border border-white/[0.06] bg-white/[0.03] shadow-[0_2px_16px_rgba(0,0,0,0.15)] backdrop-blur-xl ring-1 ring-white/[0.06] p-7">
-        <h2 className="text-lg font-semibold text-foreground">
-          {t("tvShowRatingDimensions")}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {t("tvShowRatingDimensionsDesc")}
-        </p>
-        {tvShowDims.length > 0 && (
-          <div className="flex flex-col gap-1">
-            {/* Column headers */}
-            <div className="flex items-center gap-2 px-3 pb-1">
-              <span className="w-5" />
-              <span className="flex-1 text-[0.6875rem] text-muted-foreground/50">{t("dimName")}</span>
-              <span className="w-[5.5rem] text-center text-[0.6875rem] text-muted-foreground/50">{t("dimWeight")}</span>
-              <span className="w-[6.5rem]" />
-            </div>
-            {tvShowDims.map((dim, i) => (
-              <div
-                key={`tvshow-${i}`}
-                className="flex items-center gap-2 rounded-lg bg-white/[0.04] px-3 py-2 transition-fluid hover:bg-white/[0.07]"
-              >
-                <span className="w-5 text-center text-xs tabular-nums text-muted-foreground/50">{i + 1}</span>
-                {editingDim?.type === "tvshow" && editingDim.index === i ? (
-                  <input
-                    ref={editInputRef}
-                    value={editValue}
-                    onChange={(e) => setEditValue(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") commitEdit();
-                      if (e.key === "Escape") { setEditingDim(null); setEditValue(""); }
-                    }}
-                    onBlur={commitEdit}
-                    maxLength={MAX_DIM_LENGTH}
-                    className="h-7 flex-1 rounded-md border border-primary/50 bg-white/[0.05] px-2 text-sm text-foreground outline-none focus:border-primary"
-                  />
-                ) : (
-                  <span className="flex-1 text-sm text-foreground">{dim}</span>
-                )}
-                {/* Weight control */}
-                <div className="flex items-center gap-0.5 rounded-md bg-white/[0.06] px-1 py-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setTvShowWeights((prev) => ({ ...prev, [dim]: Math.round(Math.max(0.1, (prev[dim] ?? 1) - 0.1) * 10) / 10 }))}
-                    disabled={(tvShowWeights[dim] ?? 1) <= 0.1}
-                    className="rounded p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-20 cursor-pointer transition-fluid"
-                  >
-                    <Minus className="h-3 w-3" />
-                  </button>
-                  <span className={`min-w-[2rem] text-center text-xs tabular-nums ${(tvShowWeights[dim] ?? 1) !== 1 ? "text-primary font-medium" : "text-muted-foreground"}`}>
-                    x{(tvShowWeights[dim] ?? 1).toFixed(1)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setTvShowWeights((prev) => ({ ...prev, [dim]: Math.round(Math.min(3, (prev[dim] ?? 1) + 0.1) * 10) / 10 }))}
-                    disabled={(tvShowWeights[dim] ?? 1) >= 3}
-                    className="rounded p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-20 cursor-pointer transition-fluid"
-                  >
-                    <Plus className="h-3 w-3" />
-                  </button>
-                </div>
-                <div className="flex items-center gap-0.5">
-                  <button
-                    type="button"
-                    onClick={() => handleMoveDim("tvshow", i, -1)}
-                    disabled={i === 0}
-                    className="rounded p-1 text-muted-foreground/50 hover:bg-white/10 hover:text-foreground disabled:opacity-20 cursor-pointer transition-fluid"
-                    aria-label="Move up"
-                  >
-                    <ChevronUp className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleMoveDim("tvshow", i, 1)}
-                    disabled={i === tvShowDims.length - 1}
-                    className="rounded p-1 text-muted-foreground/50 hover:bg-white/10 hover:text-foreground disabled:opacity-20 cursor-pointer transition-fluid"
-                    aria-label="Move down"
-                  >
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => startEdit("tvshow", i)}
-                    className="rounded p-1 text-muted-foreground/50 hover:bg-white/10 hover:text-foreground cursor-pointer transition-fluid"
-                    aria-label="Rename"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => startDelete("tvshow", i)}
-                    className="rounded p-1 text-muted-foreground/50 hover:bg-red-500/20 hover:text-red-400 cursor-pointer transition-fluid"
-                    aria-label="Delete"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-        <div className="flex gap-2">
-          <input
-            value={tvShowInput}
-            onChange={(e) => setTvShowInput(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleAddDim("tvshow"); } }}
-            placeholder={t("addDimensionPlaceholder")}
-            maxLength={MAX_DIM_LENGTH}
-            disabled={tvShowDims.length >= 10}
-            className="h-9 flex-1 rounded-md border border-white/[0.06] bg-white/[0.05] px-3 text-sm text-foreground focus:border-primary focus:outline-none disabled:opacity-50"
-          />
-          <button
-            type="button"
-            onClick={() => handleAddDim("tvshow")}
-            disabled={tvShowDims.length >= 10 || !tvShowInput.trim()}
-            className="flex h-9 items-center gap-1.5 rounded-lg bg-white/10 px-3 text-sm text-muted-foreground transition-fluid hover:bg-white/15 hover:text-foreground active:scale-95 cursor-pointer disabled:opacity-30"
-          >
-            <Plus className="h-3.5 w-3.5" />
-          </button>
-        </div>
-        {tvShowDims.length >= 10 && (
-          <p className="text-xs text-muted-foreground">{t("maxDimensions")}</p>
-        )}
-      </div>
-      )}
-
-      {/* Delete Dimension Confirmation */}
-      {deletingDim && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-          <div className="mx-4 w-full max-w-sm rounded-xl border border-white/[0.08] bg-[#0a0a0f]/90 p-6 shadow-2xl backdrop-blur-2xl ring-1 ring-white/[0.06]">
-            <h3 className="text-base font-semibold text-foreground">{t("deleteDimensionTitle")}</h3>
-            <p className="mt-2 text-sm text-muted-foreground">
-              {deletingDim.count === null
-                ? t("deleteDimensionLoading")
-                : deletingDim.count > 0
-                  ? t("deleteDimensionConfirm", { name: deletingDim.name, count: deletingDim.count, type: deletingDim.type === "movie" ? t("movies") : deletingDim.type === "tvshow" ? t("tvShows") : t("people") })
-                  : t("deleteDimensionNoData", { name: deletingDim.name })}
-            </p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setDeletingDim(null)}
-                className="rounded-lg bg-white/10 px-4 py-2 text-sm text-muted-foreground transition-fluid hover:bg-white/15 hover:text-foreground cursor-pointer"
-              >
-                {tCommon("cancel")}
-              </button>
-              <button
-                type="button"
-                onClick={confirmDelete}
-                disabled={deletingDim.count === null}
-                className="rounded-lg bg-red-500/20 px-4 py-2 text-sm font-medium text-red-400 transition-fluid hover:bg-red-500/30 active:scale-95 cursor-pointer disabled:opacity-50"
-              >
-                {tCommon("delete")}
-              </button>
-            </div>
+      <LiquidSection title={t("bookmarkIcons")} description={t("iconEnabledHint")}>
+        <div className="flex flex-col gap-2.5">
+          <p className="text-[0.8rem] text-[var(--lq-text-3)]">{t("builtinIcons")}</p>
+          <div className="flex flex-wrap gap-2">
+            {BUILTIN_BOOKMARK_ICONS.map((bi) => {
+              const Icon = bi.icon;
+              const isDisabled = disabledIcons.has(bi.id);
+              return (
+                <button key={bi.id} type="button" aria-pressed={!isDisabled} onClick={() => toggleIcon(bi.id)} className={chip(false, isDisabled)}>
+                  <Icon className={`h-4 w-4 ${isDisabled ? "" : bi.color}`} />
+                  {t(`builtinIcon_${bi.id}`)}
+                </button>
+              );
+            })}
           </div>
         </div>
-      )}
 
-      {/* Delete Custom Icon Confirmation — same fixed-overlay style as the
-          rating-dimension delete confirm above. */}
-      {deletingIcon && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-          <div className="mx-4 w-full max-w-sm rounded-xl border border-white/[0.08] bg-[#0a0a0f]/90 p-6 shadow-2xl backdrop-blur-2xl ring-1 ring-white/[0.06]">
-            <h3 className="text-base font-semibold text-foreground">{t("deleteIconTitle")}</h3>
-            <p className="mt-2 text-sm text-muted-foreground">
-              {deletingIcon.count === null
-                ? t("deleteDimensionLoading")
-                : deletingIcon.count > 0
-                  ? t("deleteIconConfirm", { label: deletingIcon.label, count: deletingIcon.count })
-                  : t("deleteIconNoData", { label: deletingIcon.label })}
-            </p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setDeletingIcon(null)}
-                className="rounded-lg bg-white/10 px-4 py-2 text-sm text-muted-foreground transition-fluid hover:bg-white/15 hover:text-foreground cursor-pointer"
-              >
-                {tCommon("cancel")}
-              </button>
-              <button
-                type="button"
-                onClick={confirmDeleteIcon}
-                disabled={deletingIcon.count === null}
-                className="rounded-lg bg-red-500/20 px-4 py-2 text-sm font-medium text-red-400 transition-fluid hover:bg-red-500/30 active:scale-95 cursor-pointer disabled:opacity-50"
-              >
-                {tCommon("delete")}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Reset to Defaults Confirmation */}
-      <Dialog open={resetConfirmOpen} onOpenChange={setResetConfirmOpen}>
-        <DialogContent className="!bg-black/40 border-white/[0.06] backdrop-blur-xl sm:max-w-[26.25rem]">
-          <DialogHeader>
-            <DialogTitle>{t("resetDefaultsTitle")}</DialogTitle>
-            <DialogDescription>{t("resetDefaultsDesc")}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <button
-              type="button"
-              onClick={() => setResetConfirmOpen(false)}
-              className="rounded-lg px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
-            >
-              {tCommon("cancel")}
-            </button>
-            <button
-              type="button"
-              onClick={handleResetDefaults}
-              className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 cursor-pointer"
-            >
-              {tCommon("confirm")}
-            </button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Bookmark Icons */}
-      <div className="flex w-full max-w-[45rem] flex-col gap-4 rounded-xl border border-white/[0.06] bg-white/[0.03] shadow-[0_2px_16px_rgba(0,0,0,0.15)] backdrop-blur-xl ring-1 ring-white/[0.06] p-7">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">
-            {t("bookmarkIcons")}
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t("iconEnabledHint")}
-          </p>
-        </div>
-
-        {/* Built-in icons */}
-        <div className="flex items-center gap-3">
-          <div className="flex-1 border-t border-white/[0.06]" />
-          <span className="text-[0.6875rem] text-muted-foreground/50">{t("builtinIcons")}</span>
-          <div className="flex-1 border-t border-white/[0.06]" />
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {BUILTIN_BOOKMARK_ICONS.map((bi) => {
-            const Icon = bi.icon;
-            const isDisabled = disabledIcons.has(bi.id);
-            return (
-              <button
-                key={bi.id}
-                type="button"
-                onClick={() => {
-                  setDisabledIcons((prev) => {
-                    const next = new Set(prev);
-                    if (next.has(bi.id)) next.delete(bi.id);
-                    else next.add(bi.id);
-                    return next;
-                  });
-                }}
-                className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs transition-fluid cursor-pointer ${
-                  isDisabled
-                    ? "bg-white/5 opacity-30 line-through text-muted-foreground"
-                    : "bg-white/5 text-muted-foreground hover:bg-white/10"
-                }`}
-              >
-                <Icon className={`h-4 w-4 ${isDisabled ? "text-muted-foreground" : bi.color}`} />
-                {t(`builtinIcon_${bi.id}`)}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Custom icons — separated by labeled divider */}
         {customIcons.length > 0 && (
-          <>
-            <div className="flex items-center gap-3">
-              <div className="flex-1 border-t border-white/[0.06]" />
-              <span className="text-[0.6875rem] text-muted-foreground/50">{t("customIcons")}</span>
-              <div className="flex-1 border-t border-white/[0.06]" />
-            </div>
+          <div className="flex flex-col gap-2.5">
+            <p className="text-[0.8rem] text-[var(--lq-text-3)]">{t("customIcons")}</p>
             <div className="flex flex-wrap gap-2">
               {customIcons.map((ci) => {
                 const isDisabled = disabledIcons.has(ci.id);
                 return (
-                  <div
-                    key={ci.id}
-                    className={`group/icon flex items-center gap-1.5 rounded-md bg-white/5 px-2.5 py-1.5 text-xs text-muted-foreground transition-all ${
-                      isDisabled ? "opacity-30 line-through" : "hover:bg-white/10"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDisabledIcons((prev) => {
-                          const next = new Set(prev);
-                          if (next.has(ci.id)) next.delete(ci.id);
-                          else next.add(ci.id);
-                          return next;
-                        });
-                      }}
-                      className="flex items-center gap-1.5 cursor-pointer"
-                    >
+                  <div key={ci.id} className={`group/icon flex items-center gap-2 rounded-full py-1.5 pl-3 pr-2.5 text-[0.84rem] transition-colors ${isDisabled ? "bg-white/[0.04] text-[var(--lq-text-3)] line-through opacity-60" : "bg-white/[0.07] text-[var(--lq-text-2)] hover:bg-white/[0.11]"}`}>
+                    <button type="button" aria-pressed={!isDisabled} onClick={() => toggleIcon(ci.id)} className="flex cursor-pointer items-center gap-1.5">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={resolveImageSrc(ci.imagePath)}
-                        alt={ci.label}
-                        className="h-4 w-4 object-contain"
-                      />
+                      <img src={resolveImageSrc(ci.imagePath)} alt="" className="h-4 w-4 object-contain" />
                       {ci.label}
                     </button>
-                    {/* Dot color cycler */}
                     <button
                       type="button"
                       onClick={() => {
@@ -985,80 +606,74 @@ export default function PersonalMetadataPage() {
                         const next = DOT_COLOR_OPTIONS[(idx + 1) % DOT_COLOR_OPTIONS.length];
                         updateIconColor.mutate({ iconId: ci.id, dotColor: next.value });
                       }}
-                      className="h-3 w-3 rounded-full cursor-pointer ring-1 ring-white/20 hover:ring-white/50 transition-all"
+                      className="h-3.5 w-3.5 cursor-pointer rounded-full ring-1 ring-white/25 transition-shadow hover:ring-white/60"
                       style={{ backgroundColor: ci.dotColor || "#ffffff" }}
                       title={t("dotColor")}
                     />
                     <button
                       type="button"
                       onClick={() => startDeleteIcon(ci.id, ci.label)}
-                      className="text-red-400/0 group-hover/icon:text-red-400 hover:text-red-300 transition-colors cursor-pointer"
+                      className="cursor-pointer text-[var(--lq-text-3)] transition-colors hover:text-red-400"
                       title="Delete"
+                      aria-label="Delete"
                     >
-                      <Trash2 className="h-3 w-3" />
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 );
               })}
             </div>
-          </>
+          </div>
         )}
 
-        {/* Upload custom icon */}
         {customIcons.length < 20 && (
-          <div className="flex flex-col gap-4">
-            <div className="flex items-end gap-3">
-              <div className="flex-1">
-                <label className="mb-1 block text-xs text-muted-foreground">
-                  {t("iconLabel")}
-                </label>
-                <input
+          <div className="flex flex-col gap-3.5">
+            <div className="flex flex-wrap items-end gap-3">
+              <Field label={t("iconLabel")} className="min-w-[10rem] flex-1">
+                <Input
                   value={iconLabel}
                   onChange={(e) => setIconLabel(e.target.value)}
                   placeholder={t("iconLabelPlaceholder")}
                   maxLength={20}
-                  className="h-9 w-full rounded-md border border-white/[0.06] bg-white/[0.05] px-3 text-sm text-foreground focus:border-primary focus:outline-none"
+                  className="h-10"
                 />
-              </div>
-              <div className="flex h-9 flex-1 items-center">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".png,.webp"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0] || null;
-                    setIconFile(file);
-                    if (file && !iconLabel.trim()) {
-                      const name = file.name.replace(/\.[^.]+$/, "");
-                      setIconLabel(name);
-                    }
-                  }}
-                  className="w-full text-xs text-muted-foreground file:mr-2 file:h-9 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:text-xs file:text-foreground file:cursor-pointer"
-                />
-              </div>
-              <button
+              </Field>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".png,.webp"
+                onChange={(e) => {
+                  const file = e.target.files?.[0] || null;
+                  setIconFile(file);
+                  if (file && !iconLabel.trim()) setIconLabel(file.name.replace(/\.[^.]+$/, ""));
+                }}
+                className="h-10 min-w-0 flex-1 basis-[12rem] self-end py-2 text-[0.8rem] text-[var(--lq-text-2)] file:mr-2 file:h-6 file:cursor-pointer file:rounded-full file:border-0 file:bg-white/10 file:px-3 file:text-[0.8rem] file:text-foreground"
+              />
+              <Button
+                type="button"
+                variant="outline"
                 onClick={() => {
                   if (iconLabel.trim() && iconFile) {
                     uploadIcon.mutate({ label: iconLabel.trim(), file: iconFile, dotColor: iconDotColor });
                   }
                 }}
                 disabled={!iconLabel.trim() || !iconFile || uploadIcon.isPending}
-                className="flex h-9 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-fluid hover:bg-primary/90 active:scale-95 cursor-pointer disabled:opacity-50"
               >
                 <Upload className="h-3.5 w-3.5" />
                 {t("uploadIcon")}
-              </button>
+              </Button>
             </div>
-            {/* Dot color picker */}
             <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">{t("dotColor")}</span>
+              <span className="mr-1 text-[0.84rem] text-[var(--lq-text-2)]">{t("dotColor")}</span>
               {DOT_COLOR_OPTIONS.map((opt) => (
                 <button
                   key={opt.value}
                   type="button"
+                  aria-label={opt.label}
+                  aria-pressed={iconDotColor === opt.value}
                   onClick={() => setIconDotColor(opt.value)}
-                  className={`h-5 w-5 rounded-full cursor-pointer transition-all ${
-                    iconDotColor === opt.value ? "ring-2 ring-white/70 ring-offset-1 ring-offset-black" : "hover:ring-1 hover:ring-white/30"
+                  className={`h-5 w-5 cursor-pointer rounded-full transition-shadow ${
+                    iconDotColor === opt.value ? "ring-2 ring-white/80 ring-offset-2 ring-offset-[#14141b]" : "hover:ring-1 hover:ring-white/40"
                   }`}
                   style={{ backgroundColor: opt.value }}
                   title={opt.label}
@@ -1067,184 +682,158 @@ export default function PersonalMetadataPage() {
             </div>
           </div>
         )}
-        <p className="text-xs text-muted-foreground">
+        <p className="text-[0.8rem] text-[var(--lq-text-3)]">
           {t("iconFormatHint")} · {t("maxCustomIcons", { max: 20 })}
         </p>
 
-        {/* Subtle bookmark markers toggle + preview */}
-        <div className="border-t border-white/[0.06] pt-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-foreground">{t("subtleMarkers")}</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">{t("subtleMarkersDesc")}</p>
+        <div className="flex flex-col gap-3 border-t border-[var(--lq-hair)] pt-4">
+          <Row title={t("subtleMarkers")} desc={t("subtleMarkersDesc")} className="!py-0">
+            <Switch checked={subtleMarkers} onCheckedChange={setSubtleMarkers} aria-label={t("subtleMarkers")} />
+          </Row>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="flex flex-col gap-1.5">
+              <span className="text-center text-[0.78rem] text-[var(--lq-text-3)]">{t("subtleMarkersOff")}</span>
+              <MarkerSample subtle={false} />
             </div>
-            <button
-              type="button"
-              onClick={() => setSubtleMarkers((v) => !v)}
-              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-fluid cursor-pointer ${
-                subtleMarkers ? "bg-primary" : "bg-white/20"
-              }`}
-            >
-              <span
-                className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
-                  subtleMarkers ? "translate-x-6" : "translate-x-1"
-                }`}
-              />
-            </button>
-          </div>
-
-          {/* Preview */}
-          <div className="mt-3 grid grid-cols-2 gap-4">
-            {/* Normal preview */}
-            <div className="flex flex-col items-center gap-1">
-              <span className="text-[0.625rem] text-muted-foreground/60">{t("subtleMarkersOff")}</span>
-              <div className="relative flex h-10 w-full items-end justify-center rounded bg-zinc-800">
-                <div className="absolute bottom-1 left-1/3 flex flex-col items-center">
-                  {(() => { const Icon = BUILTIN_BOOKMARK_ICONS[0].icon; return <Icon className="h-4 w-4" style={{ color: BUILTIN_BOOKMARK_ICONS[0].hexColor }} />; })()}
-                  <div className="mt-0.5 h-1.5 w-1.5 rounded-full" style={{ backgroundColor: BUILTIN_BOOKMARK_ICONS[0].hexColor }} />
-                </div>
-                <div className="absolute bottom-1 left-2/3 flex flex-col items-center">
-                  {(() => { const Icon = BUILTIN_BOOKMARK_ICONS[2].icon; return <Icon className="h-4 w-4" style={{ color: BUILTIN_BOOKMARK_ICONS[2].hexColor }} />; })()}
-                  <div className="mt-0.5 h-1.5 w-1.5 rounded-full" style={{ backgroundColor: BUILTIN_BOOKMARK_ICONS[2].hexColor }} />
-                </div>
-                <div className="absolute bottom-0 h-[0.1875rem] w-full rounded-full bg-white/30" />
-              </div>
-            </div>
-            {/* Subtle preview */}
-            <div className="flex flex-col items-center gap-1">
-              <span className="text-[0.625rem] text-muted-foreground/60">{t("subtleMarkersOn")}</span>
-              <div className="relative flex h-10 w-full items-end justify-center rounded bg-zinc-800">
-                <div className="absolute bottom-1 left-1/3 flex flex-col items-center opacity-40">
-                  {(() => { const Icon = BUILTIN_BOOKMARK_ICONS[0].icon; return <Icon className="h-4 w-4 text-white" />; })()}
-                  <div className="mt-0.5 h-1.5 w-1.5 rounded-full bg-white" />
-                </div>
-                <div className="absolute bottom-1 left-2/3 flex flex-col items-center opacity-40">
-                  {(() => { const Icon = BUILTIN_BOOKMARK_ICONS[2].icon; return <Icon className="h-4 w-4 text-white" />; })()}
-                  <div className="mt-0.5 h-1.5 w-1.5 rounded-full bg-white" />
-                </div>
-                <div className="absolute bottom-0 h-[0.1875rem] w-full rounded-full bg-white/30" />
-              </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-center text-[0.78rem] text-[var(--lq-text-3)]">{t("subtleMarkersOn")}</span>
+              <MarkerSample subtle />
             </div>
           </div>
         </div>
-      </div>
+      </LiquidSection>
 
-      {/* Quick Bookmark Template */}
-      <div className="flex w-full max-w-[45rem] flex-col gap-4 rounded-xl border border-white/[0.06] bg-white/[0.03] shadow-[0_2px_16px_rgba(0,0,0,0.15)] backdrop-blur-xl ring-1 ring-white/[0.06] p-7">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">
-            {t("quickBookmarkTemplate")}
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t("quickBookmarkTemplateDesc")}
-          </p>
-        </div>
-
-        {/* Icon type */}
-        <div>
-          <label className="mb-1.5 block text-sm text-muted-foreground">{t("templateType")}</label>
-          <div className="flex flex-wrap gap-2 max-h-[10rem] overflow-y-auto p-0.5">
+      <LiquidSection title={t("quickBookmarkTemplate")} description={t("quickBookmarkTemplateDesc")}>
+        <Field label={t("templateType")}>
+          <div className="flex max-h-[10rem] flex-wrap gap-2 overflow-y-auto p-0.5">
             {BUILTIN_BOOKMARK_ICONS.filter((bi) => !disabledIcons.has(bi.id)).map((bi) => {
               const BiIcon = bi.icon;
               return (
-                <button
-                  key={bi.id}
-                  type="button"
-                  onClick={() => setQbIconType(bi.id)}
-                  className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
-                    qbIconType === bi.id
-                      ? `${bi.bgSelected} ${bi.color} ring-1 ${bi.ringSelected}`
-                      : "bg-white/10 text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <BiIcon className="h-3.5 w-3.5" />
+                <button key={bi.id} type="button" aria-pressed={qbIconType === bi.id} onClick={() => setQbIconType(bi.id)} className={chip(qbIconType === bi.id)}>
+                  <BiIcon className={`h-3.5 w-3.5 ${qbIconType === bi.id ? "" : bi.color}`} />
                   {t(`builtinIcon_${bi.id}`)}
                 </button>
               );
             })}
             {customIcons.filter((ci) => !disabledIcons.has(ci.id)).map((ci) => (
-              <button
-                key={ci.id}
-                type="button"
-                onClick={() => setQbIconType(ci.id)}
-                className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
-                  qbIconType === ci.id
-                    ? "bg-white/20 text-foreground ring-1 ring-white/50"
-                    : "bg-white/10 text-muted-foreground hover:text-foreground"
-                }`}
-              >
+              <button key={ci.id} type="button" aria-pressed={qbIconType === ci.id} onClick={() => setQbIconType(ci.id)} className={chip(qbIconType === ci.id)}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={resolveImageSrc(ci.imagePath)} alt={ci.label} className="h-3.5 w-3.5 object-contain" />
+                <img src={resolveImageSrc(ci.imagePath)} alt="" className="h-3.5 w-3.5 object-contain" />
                 {ci.label}
               </button>
             ))}
           </div>
-        </div>
+        </Field>
 
-        {/* Tags */}
-        <div>
-          <label className="mb-1.5 block text-sm text-muted-foreground">{t("templateTags")}</label>
-          <div className="flex flex-wrap gap-1.5 mb-2">
-            {qbTags.map((tag) => (
-              <span
-                key={tag}
-                className="flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-xs text-foreground"
-              >
-                {tag}
-                <button
-                  type="button"
-                  onClick={() => setQbTags(qbTags.filter((t2) => t2 !== tag))}
-                  className="text-muted-foreground hover:text-foreground cursor-pointer"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            ))}
-          </div>
-          <input
+        <Field label={t("templateTags")}>
+          {qbTags.length > 0 && (
+            <div className="mb-1 flex flex-wrap gap-1.5">
+              {qbTags.map((tag) => (
+                <span key={tag} className="flex items-center gap-1 rounded-full bg-white/[0.12] py-1 pl-3 pr-2 text-[0.84rem] text-foreground">
+                  {tag}
+                  <button
+                    type="button"
+                    aria-label="Remove"
+                    onClick={() => setQbTags(qbTags.filter((t2) => t2 !== tag))}
+                    className="grid h-5 w-5 cursor-pointer place-items-center rounded-full text-[var(--lq-text-2)] hover:bg-white/10 hover:text-foreground"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          <Input
             type="text"
             value={qbTagInput}
             onChange={(e) => setQbTagInput(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && qbTagInput.trim()) {
                 e.preventDefault();
-                if (!qbTags.includes(qbTagInput.trim())) {
-                  setQbTags([...qbTags, qbTagInput.trim()]);
-                }
+                if (!qbTags.includes(qbTagInput.trim())) setQbTags([...qbTags, qbTagInput.trim()]);
                 setQbTagInput("");
               }
             }}
             placeholder={t("addDimensionPlaceholder")}
-            className="w-full rounded-md border border-white/[0.06] bg-white/[0.05] px-3 py-2 text-sm text-foreground placeholder-muted-foreground outline-none focus:border-primary"
+            className="h-10"
           />
-        </div>
+        </Field>
 
-        {/* Note */}
-        <div>
-          <label className="mb-1.5 block text-sm text-muted-foreground">{t("templateNote")}</label>
-          <textarea
+        <Field label={t("templateNote")}>
+          <Textarea
             value={qbNote}
             onChange={(e) => setQbNote(e.target.value)}
             placeholder={t("templateNotePlaceholder")}
             rows={2}
-            className="w-full resize-none rounded-md border border-white/[0.06] bg-white/[0.05] px-3 py-2 text-sm text-foreground placeholder-muted-foreground outline-none focus:border-primary"
+            className="resize-none"
           />
-        </div>
-      </div>
+        </Field>
+      </LiquidSection>
 
-      {/* Save button */}
-      <button
-        onClick={handleSave}
-        disabled={saving}
-        className="w-full max-w-[45rem] rounded-lg bg-primary py-2.5 text-sm font-semibold text-primary-foreground transition-fluid hover:bg-primary/90 active:scale-95 cursor-pointer disabled:opacity-50"
-      >
-        {saving ? tCommon("loading") : tCommon("save")}
-      </button>
+      <SaveRow>
+        <Button type="button" onClick={handleSave} disabled={saving}>
+          {saving ? tCommon("loading") : tCommon("save")}
+        </Button>
+      </SaveRow>
 
-      <GlassToast visible={!!toast} success={toast?.success}>
-        {toast?.text}
-      </GlassToast>
-    </div>
-    </div>
+      {toast.node}
+
+      <ConfirmDialog
+        open={!!deletingDim}
+        onOpenChange={(o) => { if (!o) setDeletingDim(null); }}
+        title={t("deleteDimensionTitle")}
+        desc={deleteDimText}
+        onConfirm={confirmDelete}
+        confirmLabel={tCommon("delete")}
+        confirmDisabled={deletingDim?.count === null}
+        destructive
+      />
+      <ConfirmDialog
+        open={!!deletingIcon}
+        onOpenChange={(o) => { if (!o) setDeletingIcon(null); }}
+        title={t("deleteIconTitle")}
+        desc={deleteIconText}
+        onConfirm={confirmDeleteIcon}
+        confirmLabel={tCommon("delete")}
+        confirmDisabled={deletingIcon?.count === null}
+        destructive
+      />
+      <ConfirmDialog
+        open={resetConfirmOpen}
+        onOpenChange={setResetConfirmOpen}
+        title={t("resetDefaultsTitle")}
+        desc={t("resetDefaultsDesc")}
+        onConfirm={handleResetDefaults}
+      />
+    </LiquidPage>
+  );
+}
+
+function IconBtn({
+  label,
+  onClick,
+  disabled,
+  danger,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  danger?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      disabled={disabled}
+      className={`grid h-7 w-7 cursor-pointer place-items-center rounded-full text-[var(--lq-text-3)] transition-colors disabled:cursor-default disabled:opacity-25 ${
+        danger ? "hover:bg-red-500/20 hover:text-red-400" : "hover:bg-white/10 hover:text-foreground"
+      }`}
+    >
+      {children}
+    </button>
   );
 }

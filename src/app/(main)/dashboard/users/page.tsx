@@ -4,8 +4,11 @@ import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { Shield, User, Plus, Trash2, KeyRound, Pencil } from "lucide-react";
-import { GlassToast } from "@/components/ui/glass-toast";
+import { Plus, Trash2, KeyRound, Pencil } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { LiquidPage, LiquidSection } from "@/liquid/shell/liquid-page";
+import { ConfirmDialog, Field, useSettingsToast } from "@/liquid/settings/kit";
 import { useTranslations } from "next-intl";
 import {
   Dialog,
@@ -45,13 +48,8 @@ export default function UsersPage() {
   const adminCount = users.filter((u) => u.isAdmin).length;
   const currentUserId = session?.user?.id;
 
-  // Toast state
-  const [toast, setToast] = useState<{ text: string; success: boolean } | null>(null);
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 3000);
-    return () => clearTimeout(timer);
-  }, [toast]);
+  const toast = useSettingsToast();
+  const setToast = (v: { text: string; success: boolean }) => toast.show(v.text, v.success);
 
   // Add User dialog
   const [addOpen, setAddOpen] = useState(false);
@@ -202,337 +200,208 @@ export default function UsersPage() {
   const editTargetIsLastAdmin = !!editTarget?.isAdmin && adminCount <= 1;
   const canChangeEditTargetRole = !editTargetIsSelf && !editTargetIsLastAdmin;
 
-  const rowBtn =
-    "flex h-8 items-center gap-1.5 rounded-md border border-white/[0.08] px-2.5 text-xs text-muted-foreground transition-fluid hover:bg-white/[0.06] hover:text-foreground cursor-pointer";
-
   return (
-    <div className="h-full overflow-y-scroll">
-    <div className="stagger-children flex flex-col gap-6 p-8 px-10">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold tracking-tight text-foreground">{t("users")}</h1>
-        <button
-          onClick={() => setAddOpen(true)}
-          className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-fluid hover:bg-primary/90 cursor-pointer active:scale-95"
-        >
-          <Plus className="h-4 w-4" />
+    <LiquidPage
+      title={t("users")}
+      width="wide"
+      actions={
+        <Button onClick={() => setAddOpen(true)}>
+          <Plus />
           {t("addUser")}
-        </button>
-      </div>
-
-      <div className="rounded-xl border border-white/[0.06] bg-white/[0.03] shadow-[0_2px_16px_rgba(0,0,0,0.15)] backdrop-blur-xl">
-        {users.map((user) => {
-          const isSelf = user.id === currentUserId;
-          const isLastAdmin = user.isAdmin && adminCount <= 1;
-          const canDelete = !isSelf && !(user.isAdmin && adminCount <= 1);
-
-          const deleteDisabledReason = isSelf
-            ? t("cannotDeleteSelf")
-            : isLastAdmin
-              ? t("cannotDeleteLastAdmin")
-              : null;
-
-          return (
-            <div
-              key={user.id}
-              role="button"
-              tabIndex={0}
-              onClick={() => openEditDialog(user)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") openEditDialog(user);
-              }}
-              className="flex items-center justify-between border-b border-white/[0.06] px-6 py-4 last:border-b-0 transition-colors hover:bg-white/[0.02] cursor-pointer"
-            >
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">
-                  {user.isAdmin ? (
-                    <Shield className="h-5 w-5 text-primary" />
-                  ) : (
-                    <User className="h-5 w-5 text-muted-foreground" />
-                  )}
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-foreground">
-                    {user.displayName || user.username}
-                    {isSelf && <span className="ml-2 text-xs font-normal text-muted-foreground">({t("you")})</span>}
-                  </p>
-                  {user.displayName && user.displayName !== user.username && (
-                    <p className="text-xs text-muted-foreground">{user.username}</p>
-                  )}
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
-                {/* Role badge — read-only, no hidden click */}
-                <span
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium ${
-                    user.isAdmin
-                      ? "bg-primary/10 text-primary"
-                      : "bg-white/5 text-muted-foreground"
-                  }`}
+        </Button>
+      }
+    >
+      {users.length > 0 && (
+        <LiquidSection className="!gap-0 !py-2">
+          <div className="flex flex-col divide-y divide-[var(--lq-hair)]">
+            {users.map((user) => {
+              const isSelf = user.id === currentUserId;
+              const isLastAdmin = user.isAdmin && adminCount <= 1;
+              const canDelete = !isSelf && !isLastAdmin;
+              const deleteDisabledReason = isSelf ? t("cannotDeleteSelf") : isLastAdmin ? t("cannotDeleteLastAdmin") : null;
+              const label = user.displayName || user.username;
+              return (
+                <div
+                  key={user.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openEditDialog(user)}
+                  onKeyDown={(e) => {
+                    if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) openEditDialog(user);
+                  }}
+                  className="-mx-2 flex cursor-pointer items-center gap-3 rounded-[0.9rem] px-2 py-3 outline-none transition-colors hover:bg-white/[0.04] focus-visible:bg-white/[0.06]"
                 >
-                  {user.isAdmin ? t("admin") : t("userRole")}
-                </span>
-
-                <span className="text-xs text-muted-foreground">
-                  {formatDate(user.createdAt)}
-                </span>
-
-                {/* Row actions — labeled inline buttons so delete/reset are
-                    discoverable without opening a menu. */}
-                <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    onClick={() => openEditDialog(user)}
-                    className={rowBtn}
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/[0.09] text-[0.95rem] font-semibold uppercase">
+                    {label.slice(0, 1)}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[0.95rem] font-medium">
+                      {label}
+                      {isSelf && <span className="ml-2 text-[0.8rem] font-normal text-[var(--lq-text-3)]">({t("you")})</span>}
+                    </p>
+                    {user.displayName && user.displayName !== user.username && (
+                      <p className="truncate text-[0.82rem] text-[var(--lq-text-2)]">{user.username}</p>
+                    )}
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[0.78rem] ${
+                      user.isAdmin ? "bg-white/[0.14] font-medium text-white" : "bg-white/[0.06] text-[var(--lq-text-2)]"
+                    }`}
                   >
-                    <Pencil className="h-3.5 w-3.5" />
-                    <span className="hidden md:inline">{t("edit")}</span>
-                  </button>
-                  <button
-                    onClick={() => { setResetTarget(user); setResetPw(""); }}
-                    className={rowBtn}
-                  >
-                    <KeyRound className="h-3.5 w-3.5" />
-                    <span className="hidden md:inline">{t("resetPassword")}</span>
-                  </button>
-                  <button
-                    onClick={() => canDelete && setDeleteTarget(user)}
-                    disabled={!canDelete}
-                    title={deleteDisabledReason ?? t("deleteUser")}
-                    className={`${rowBtn} ${canDelete ? "hover:!border-destructive/40 hover:!bg-destructive/10 hover:!text-destructive" : "!cursor-not-allowed opacity-40"}`}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span className="hidden md:inline">{t("deleteUser")}</span>
-                  </button>
+                    {user.isAdmin ? t("admin") : t("userRole")}
+                  </span>
+                  <span className="hidden w-28 shrink-0 text-right text-[0.82rem] text-[var(--lq-text-3)] md:block">
+                    {formatDate(user.createdAt)}
+                  </span>
+                  <div className="flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
+                    <Button variant="ghost" size="icon" aria-label={t("edit")} title={t("edit")} onClick={() => openEditDialog(user)}>
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={t("resetPassword")}
+                      title={t("resetPassword")}
+                      onClick={() => { setResetTarget(user); setResetPw(""); }}
+                    >
+                      <KeyRound className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={t("deleteUser")}
+                      title={deleteDisabledReason ?? t("deleteUser")}
+                      disabled={!canDelete}
+                      onClick={() => setDeleteTarget(user)}
+                      className="hover:!bg-destructive/15 hover:!text-red-400"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {users.length === 0 && (
-        <div className="flex h-48 items-center justify-center text-muted-foreground">
-          {t("noUsers")}
-        </div>
+              );
+            })}
+          </div>
+        </LiquidSection>
       )}
 
-      {/* Add User Dialog */}
+      {users.length === 0 && <p className="py-16 text-center text-[var(--lq-text-2)]">{t("noUsers")}</p>}
+
+      {/* Add user */}
       <Dialog open={addOpen} onOpenChange={(v) => { setAddOpen(v); if (!v) resetAddForm(); }}>
-        <DialogContent className="!bg-black/40 border-white/[0.06] backdrop-blur-xl sm:max-w-[27.5rem]">
+        <DialogContent className="sm:max-w-[27rem]">
           <DialogHeader>
             <DialogTitle>{t("addUserTitle")}</DialogTitle>
           </DialogHeader>
-          <form
-            onSubmit={(e) => { e.preventDefault(); createUser.mutate(); }}
-            className="flex flex-col gap-4 pt-2"
-          >
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[0.8125rem] font-medium text-muted-foreground">{t("username")}</label>
-              <input
-                type="text"
-                value={newUsername}
-                onChange={(e) => setNewUsername(e.target.value)}
-                className="h-11 rounded-md border border-white/[0.06] bg-white/[0.05] px-3.5 text-sm text-foreground focus:border-primary focus:outline-none"
-                required
-                autoFocus
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[0.8125rem] font-medium text-muted-foreground">{t("password")}</label>
-              <input
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="h-11 rounded-md border border-white/[0.06] bg-white/[0.05] px-3.5 text-sm text-foreground focus:border-primary focus:outline-none"
-                required
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[0.8125rem] font-medium text-muted-foreground">{t("displayName")}</label>
-              <input
-                type="text"
-                value={newDisplayName}
-                onChange={(e) => setNewDisplayName(e.target.value)}
-                className="h-11 rounded-md border border-white/[0.06] bg-white/[0.05] px-3.5 text-sm text-foreground focus:border-primary focus:outline-none"
-              />
-            </div>
-            <label className="flex items-center gap-2.5 px-1 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={newIsAdmin}
-                onChange={(e) => setNewIsAdmin(e.target.checked)}
-                className="h-4 w-4 rounded border-white/[0.06] bg-white/[0.05] accent-primary"
-              />
-              <span className="text-sm text-muted-foreground">{t("makeAdmin")}</span>
+          <form onSubmit={(e) => { e.preventDefault(); createUser.mutate(); }} className="flex flex-col gap-4">
+            <Field label={t("username")}>
+              <Input type="text" value={newUsername} onChange={(e) => setNewUsername(e.target.value)} className="h-10" required autoFocus autoComplete="off" />
+            </Field>
+            <Field label={t("password")}>
+              <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="h-10" required autoComplete="new-password" />
+            </Field>
+            <Field label={t("displayName")}>
+              <Input type="text" value={newDisplayName} onChange={(e) => setNewDisplayName(e.target.value)} className="h-10" />
+            </Field>
+            <label className="flex cursor-pointer items-center gap-2.5">
+              <input type="checkbox" checked={newIsAdmin} onChange={(e) => setNewIsAdmin(e.target.checked)} className="h-4 w-4 rounded accent-primary" />
+              <span className="text-[0.9rem] text-[var(--lq-text-2)]">{t("makeAdmin")}</span>
             </label>
-            <div className="flex justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setAddOpen(false)}
-                className="rounded-lg px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-              >
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={() => setAddOpen(false)}>
                 {tCommon("cancel")}
-              </button>
-              <button
-                type="submit"
-                disabled={createUser.isPending}
-                className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
-              >
+              </Button>
+              <Button type="submit" disabled={createUser.isPending}>
                 {createUser.isPending ? tCommon("loading") : tCommon("confirm")}
-              </button>
-            </div>
+              </Button>
+            </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      {/* Edit User Dialog */}
+      {/* Edit user */}
       <Dialog open={!!editTarget} onOpenChange={(v) => { if (!v) setEditTarget(null); }}>
-        <DialogContent className="!bg-black/40 border-white/[0.06] backdrop-blur-xl sm:max-w-[27.5rem]">
+        <DialogContent className="sm:max-w-[27rem]">
           <DialogHeader>
             <DialogTitle>{t("editUserTitle")}</DialogTitle>
           </DialogHeader>
-          <form
-            onSubmit={(e) => { e.preventDefault(); editUser.mutate(); }}
-            className="flex flex-col gap-4 pt-2"
-          >
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[0.8125rem] font-medium text-muted-foreground">{t("displayName")}</label>
-              <input
-                type="text"
-                value={editDisplayName}
-                onChange={(e) => setEditDisplayName(e.target.value)}
-                className="h-11 rounded-md border border-white/[0.06] bg-white/[0.05] px-3.5 text-sm text-foreground focus:border-primary focus:outline-none"
-                autoFocus
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[0.8125rem] font-medium text-muted-foreground">{t("username")}</label>
-              <input
-                type="text"
-                value={editUsername}
-                onChange={(e) => setEditUsername(e.target.value)}
-                className="h-11 rounded-md border border-white/[0.06] bg-white/[0.05] px-3.5 text-sm text-foreground focus:border-primary focus:outline-none"
-                required
-              />
-            </div>
+          <form onSubmit={(e) => { e.preventDefault(); editUser.mutate(); }} className="flex flex-col gap-4">
+            <Field label={t("displayName")}>
+              <Input type="text" value={editDisplayName} onChange={(e) => setEditDisplayName(e.target.value)} className="h-10" autoFocus />
+            </Field>
+            <Field label={t("username")}>
+              <Input type="text" value={editUsername} onChange={(e) => setEditUsername(e.target.value)} className="h-10" required />
+            </Field>
             <div className="flex flex-col gap-1">
-              <label
-                className={`flex items-center gap-2.5 px-1 ${canChangeEditTargetRole ? "cursor-pointer" : "cursor-default"}`}
-              >
+              <label className={`flex items-center gap-2.5 ${canChangeEditTargetRole ? "cursor-pointer" : "cursor-default"}`}>
                 <input
                   type="checkbox"
                   checked={editIsAdmin}
                   disabled={!canChangeEditTargetRole}
                   onChange={(e) => setEditIsAdmin(e.target.checked)}
-                  className="h-4 w-4 rounded border-white/[0.06] bg-white/[0.05] accent-primary disabled:opacity-50"
+                  className="h-4 w-4 rounded accent-primary disabled:opacity-50"
                 />
-                <span className={`text-sm ${canChangeEditTargetRole ? "text-muted-foreground" : "text-muted-foreground/60"}`}>
-                  {t("makeAdmin")}
-                </span>
+                <span className={`text-[0.9rem] ${canChangeEditTargetRole ? "text-[var(--lq-text-2)]" : "text-[var(--lq-text-3)]"}`}>{t("makeAdmin")}</span>
               </label>
               {!canChangeEditTargetRole && (
-                <p className="px-1 text-xs text-muted-foreground">
+                <p className="text-[0.8rem] text-[var(--lq-text-3)]">
                   {editTargetIsSelf ? t("cannotChangeOwnRole") : t("cannotDeleteLastAdmin")}
                 </p>
               )}
             </div>
-            <div className="flex justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setEditTarget(null)}
-                className="rounded-lg px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-              >
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={() => setEditTarget(null)}>
                 {tCommon("cancel")}
-              </button>
-              <button
-                type="submit"
-                disabled={editUser.isPending}
-                className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
-              >
+              </Button>
+              <Button type="submit" disabled={editUser.isPending}>
                 {editUser.isPending ? tCommon("loading") : tCommon("save")}
-              </button>
-            </div>
+              </Button>
+            </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      {/* Delete User Dialog */}
-      <Dialog open={!!deleteTarget} onOpenChange={(v) => { if (!v) setDeleteTarget(null); }}>
-        <DialogContent className="!bg-black/40 border-white/[0.06] backdrop-blur-xl sm:max-w-[25rem]">
-          <DialogHeader>
-            <DialogTitle>{t("deleteUser")}</DialogTitle>
-            <DialogDescription>
-              {t("deleteUserConfirm", { name: deleteTarget?.displayName || deleteTarget?.username || "" })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <button
-              onClick={() => setDeleteTarget(null)}
-              className="rounded-lg px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-            >
-              {tCommon("cancel")}
-            </button>
-            <button
-              onClick={() => deleteTarget && deleteUser.mutate(deleteTarget.id)}
-              disabled={deleteUser.isPending}
-              className="rounded-lg bg-destructive px-4 py-2.5 text-sm font-semibold text-destructive-foreground transition-colors hover:bg-destructive/90 disabled:opacity-50"
-            >
-              {deleteUser.isPending ? tCommon("loading") : tCommon("confirm")}
-            </button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(v) => { if (!v) setDeleteTarget(null); }}
+        title={t("deleteUser")}
+        desc={t("deleteUserConfirm", { name: deleteTarget?.displayName || deleteTarget?.username || "" })}
+        onConfirm={() => deleteTarget && deleteUser.mutate(deleteTarget.id)}
+        confirmLabel={deleteUser.isPending ? tCommon("loading") : tCommon("confirm")}
+        confirmDisabled={deleteUser.isPending}
+        destructive
+      />
 
-      {/* Reset Password Dialog */}
+      {/* Reset password */}
       <Dialog open={!!resetTarget} onOpenChange={(v) => { if (!v) { setResetTarget(null); setResetPw(""); } }}>
-        <DialogContent className="!bg-black/40 border-white/[0.06] backdrop-blur-xl sm:max-w-[25rem]">
+        <DialogContent className="sm:max-w-[25rem]">
           <DialogHeader>
             <DialogTitle>{t("resetPassword")}</DialogTitle>
-            <DialogDescription>
-              {resetTarget?.displayName || resetTarget?.username}
-            </DialogDescription>
+            <DialogDescription>{resetTarget?.displayName || resetTarget?.username}</DialogDescription>
           </DialogHeader>
           <form
             onSubmit={(e) => {
               e.preventDefault();
               if (resetTarget) resetPassword.mutate({ id: resetTarget.id, password: resetPw });
             }}
-            className="flex flex-col gap-4 pt-2"
+            className="flex flex-col gap-4"
           >
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[0.8125rem] font-medium text-muted-foreground">{t("newPassword")}</label>
-              <input
-                type="password"
-                value={resetPw}
-                onChange={(e) => setResetPw(e.target.value)}
-                className="h-11 rounded-md border border-white/[0.06] bg-white/[0.05] px-3.5 text-sm text-foreground focus:border-primary focus:outline-none"
-                required
-                autoFocus
-              />
-            </div>
-            <div className="flex justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => { setResetTarget(null); setResetPw(""); }}
-                className="rounded-lg px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-              >
+            <Field label={t("newPassword")}>
+              <Input type="password" value={resetPw} onChange={(e) => setResetPw(e.target.value)} className="h-10" required autoFocus autoComplete="new-password" />
+            </Field>
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={() => { setResetTarget(null); setResetPw(""); }}>
                 {tCommon("cancel")}
-              </button>
-              <button
-                type="submit"
-                disabled={resetPassword.isPending}
-                className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
-              >
+              </Button>
+              <Button type="submit" disabled={resetPassword.isPending}>
                 {resetPassword.isPending ? tCommon("loading") : tCommon("confirm")}
-              </button>
-            </div>
+              </Button>
+            </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      <GlassToast visible={!!toast} success={toast?.success}>
-        {toast?.text}
-      </GlassToast>
-    </div>
-    </div>
+      {toast.node}
+    </LiquidPage>
   );
 }

@@ -2,33 +2,15 @@
 
 import { useState, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Film,
-  Folder,
-  Users,
-  HardDrive,
-  RefreshCw,
-  Plus,
-  UserPlus,
-  UserX,
-  Database,
-  Trash2,
-  AlertTriangle,
-  ShieldAlert,
-} from "lucide-react";
+import { RefreshCw, Plus, UserPlus, UserX, Trash2, AlertTriangle, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { useLocale, useTranslations } from "next-intl";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { GlassToast } from "@/components/ui/glass-toast";
+import { Button } from "@/components/ui/button";
+import { LiquidPage, LiquidSection } from "@/liquid/shell/liquid-page";
+import { ConfirmDialog, Row, Rows, useSettingsToast } from "@/liquid/settings/kit";
+import { formatRelative } from "@/liquid/settings/time";
 import { useAllScans, useScanActions } from "@/providers/scan-provider";
 
 interface LibraryUsage {
@@ -81,55 +63,17 @@ interface LibraryRef {
   id: string;
 }
 
-function StatCard({
-  label,
-  value,
-  icon: Icon,
-}: {
-  label: string;
-  value: string | number;
-  icon: React.ComponentType<{ className?: string }>;
-}) {
+function Stat({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="card-hover flex flex-1 flex-col gap-2 rounded-xl border border-white/[0.06] bg-white/[0.03] backdrop-blur-xl p-6 shadow-[0_2px_16px_rgba(0,0,0,0.15)] transition-fluid">
-      <div className="flex items-center justify-between">
-        <span className="text-sm text-muted-foreground">{label}</span>
-        <Icon className="h-5 w-5 text-muted-foreground/40" />
-      </div>
-      <span className="text-3xl font-bold tracking-tight tabular-nums text-foreground">{value}</span>
+    <div className="flex min-w-0 flex-col gap-1">
+      <span className="text-[0.84rem] text-[var(--lq-text-2)]">{label}</span>
+      <span className="truncate text-[1.9rem] font-semibold leading-tight tracking-tight tabular-nums">{value}</span>
     </div>
   );
 }
 
-// Consistent color palette for library bars
-const BAR_COLORS = [
-  "bg-indigo-400",
-  "bg-emerald-500",
-  "bg-amber-500",
-  "bg-purple-500",
-  "bg-rose-500",
-  "bg-cyan-500",
-  "bg-orange-500",
-  "bg-indigo-500",
-];
-
-// "3 minutes ago" for the last week, then a locale date.
-function formatRelative(iso: string, locale: string): string {
-  const ms = Date.parse(iso);
-  if (Number.isNaN(ms)) return "";
-  const diffSec = (ms - Date.now()) / 1000;
-  const abs = Math.abs(diffSec);
-  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
-  if (abs < 60) return rtf.format(Math.round(diffSec), "second");
-  if (abs < 3600) return rtf.format(Math.round(diffSec / 60), "minute");
-  if (abs < 86400) return rtf.format(Math.round(diffSec / 3600), "hour");
-  if (abs < 7 * 86400) return rtf.format(Math.round(diffSec / 86400), "day");
-  return new Date(ms).toLocaleDateString(locale, { dateStyle: "medium" });
-}
-
 export default function DashboardPage() {
   const t = useTranslations("dashboard");
-  const tc = useTranslations("common");
   const locale = useLocale();
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -172,12 +116,8 @@ export default function DashboardPage() {
   const [clearing, setClearing] = useState(false);
   const [removingAccount, setRemovingAccount] = useState(false);
   const [resetting, setResetting] = useState(false);
-  const [toast, setToast] = useState<{ text: string; success: boolean } | null>(null);
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 3000);
-    return () => clearTimeout(timer);
-  }, [toast]);
+  const toast = useSettingsToast();
+  const setToast = (v: { text: string; success: boolean }) => toast.show(v.text, v.success);
 
   const hasDemo = !!demoStatus?.hasDemo;
   const hasDemoUser = !!demoStatus?.hasDemoUser;
@@ -302,10 +242,6 @@ export default function DashboardPage() {
     }
   };
 
-  // Shared look for the Demo Data row buttons.
-  const rowButton =
-    "flex shrink-0 items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.02] px-4 py-2.5 text-sm text-foreground cursor-pointer transition-fluid hover:bg-white/[0.04] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white/[0.02] disabled:active:scale-100";
-
   const factoryResetDesc = otherUserCount > 0
     ? t("factoryResetDescKeepUsers", { count: otherUserCount })
     : t("factoryResetDesc");
@@ -314,329 +250,193 @@ export default function DashboardPage() {
     : t("factoryResetConfirmDesc");
 
   return (
-    <div className="stagger-children flex flex-col gap-8 p-8 px-10">
-      {/* Demo Data — first, since it's the most actionable thing when present.
-          Shown while demo libraries OR the demo account remain. */}
+    <LiquidPage
+      title={t("overview")}
+      actions={
+        <>
+          <Button variant="outline" onClick={scanAll} disabled={anyScanning || libraries.length === 0}>
+            <RefreshCw className={anyScanning ? "animate-spin" : ""} />
+            {anyScanning ? t("scanningAll") : t("scanAllLibraries")}
+          </Button>
+          <Button variant="outline" asChild>
+            <Link href="/dashboard/libraries?add=1">
+              <Plus />
+              {t("addLibrary")}
+            </Link>
+          </Button>
+          <Button variant="outline" asChild>
+            <Link href="/dashboard/users?add=1">
+              <UserPlus />
+              {t("addUser")}
+            </Link>
+          </Button>
+        </>
+      }
+    >
+      {/* Demo data first: it is the most actionable thing while it exists. */}
       {showDemoPanel && (
-        <div id="demo-data" className="flex scroll-mt-4 flex-col gap-4">
-          <div className="flex items-center gap-3">
-            <Database className="h-4 w-4 text-amber-300/70" />
-            <h2 className="text-lg font-semibold tracking-tight text-foreground">
-              {t("demoData")}
-            </h2>
-            <div className="h-px flex-1 bg-gradient-to-r from-amber-300/15 to-transparent" />
-          </div>
-          <div className="flex flex-col gap-5 rounded-xl border border-amber-300/[0.12] bg-white/[0.03] backdrop-blur-xl p-6 shadow-[0_2px_16px_rgba(0,0,0,0.15)] transition-fluid">
-            <p className="text-sm text-muted-foreground">
-              {hasDemo ? t("demoDataDesc") : t("demoDataAccountOnlyDesc")}
-            </p>
-
-            {/* Signed in as the shared demo account */}
-            {isCurrentUserDemo && (
-              <div className="flex gap-3 rounded-lg border border-amber-300/25 bg-amber-300/[0.06] p-4">
-                <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
-                <div className="flex flex-col gap-2">
-                  <span className="text-sm font-medium text-amber-100">{t("demoSignedInTitle")}</span>
-                  <span className="text-xs leading-relaxed text-amber-100/70">{t("demoSignedInBody")}</span>
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    <Link
-                      href="/dashboard/users"
-                      className="rounded-md border border-amber-300/25 bg-amber-300/10 px-3 py-1.5 text-xs font-medium text-amber-100 transition-colors hover:bg-amber-300/20"
-                    >
-                      {t("demoGoUsers")}
-                    </Link>
-                    <Link
-                      href="/profile"
-                      className="rounded-md border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-white/[0.06]"
-                    >
-                      {t("demoGoProfile")}
-                    </Link>
-                  </div>
+        <div id="demo-data" className="scroll-mt-24">
+        <LiquidSection
+          title={t("demoData")}
+          description={hasDemo ? t("demoDataDesc") : t("demoDataAccountOnlyDesc")}
+        >
+          {isCurrentUserDemo && (
+            <div className="flex gap-3 rounded-[1.1rem] bg-amber-300/[0.08] p-4">
+              <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[0.93rem] font-medium text-amber-100">{t("demoSignedInTitle")}</span>
+                <span className="text-[0.84rem] leading-relaxed text-amber-100/75">{t("demoSignedInBody")}</span>
+                <div className="flex flex-wrap gap-2 pt-1.5">
+                  <Button variant="secondary" size="sm" asChild>
+                    <Link href="/dashboard/users">{t("demoGoUsers")}</Link>
+                  </Button>
+                  <Button variant="ghost" size="sm" asChild>
+                    <Link href="/profile">{t("demoGoProfile")}</Link>
+                  </Button>
                 </div>
               </div>
-            )}
-
-            {/* Clear demo libraries */}
-            {hasDemo && (
-              <div className="flex items-center justify-between gap-4 border-t border-white/[0.06] pt-5">
-                <div className="flex flex-col gap-1">
-                  <span className="text-sm font-medium text-foreground">{t("clearDemo")}</span>
-                  <span className="text-xs text-muted-foreground">{t("clearDemoDesc")}</span>
-                </div>
-                <button onClick={() => setClearOpen(true)} className={rowButton}>
-                  <Trash2 className="h-4 w-4 text-muted-foreground" />
-                  {t("clearDemo")}
-                </button>
-              </div>
-            )}
-
-            {/* Remove demo account */}
-            {hasDemoUser && (
-              <div className="flex items-center justify-between gap-4 border-t border-white/[0.06] pt-5">
-                <div className="flex flex-col gap-1">
-                  <span className="text-sm font-medium text-foreground">{t("removeDemoAccount")}</span>
-                  <span className="text-xs text-muted-foreground">{t("removeDemoAccountDesc")}</span>
-                  {(isCurrentUserDemo || demoIsLastAdmin) && (
-                    <span className="text-xs text-amber-200/80">
-                      {isCurrentUserDemo ? t("removeDemoAccountSelf") : t("removeDemoAccountLastAdmin")}
-                    </span>
-                  )}
-                </div>
-                <button
-                  onClick={() => setRemoveAccountOpen(true)}
-                  disabled={isCurrentUserDemo || demoIsLastAdmin}
-                  className={rowButton}
-                >
-                  <UserX className="h-4 w-4 text-muted-foreground" />
-                  {t("removeDemoAccount")}
-                </button>
-              </div>
-            )}
-
-            {/* Factory reset — demo libraries + demo account */}
-            {hasDemoUser && (
-              <div className="flex items-center justify-between gap-4 border-t border-white/[0.06] pt-5">
-                <div className="flex flex-col gap-1">
-                  <span className="text-sm font-medium text-foreground">{t("factoryReset")}</span>
-                  <span className="text-xs text-muted-foreground">{factoryResetDesc}</span>
-                  {demoIsLastAdmin && (
-                    <span className="text-xs text-amber-200/80">{t("factoryResetLastAdmin")}</span>
-                  )}
-                </div>
-                <button
-                  onClick={() => setResetOpen(true)}
-                  disabled={demoIsLastAdmin}
-                  className="flex shrink-0 items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-sm font-medium text-destructive cursor-pointer transition-fluid hover:bg-destructive/20 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-destructive/10 disabled:active:scale-100"
-                >
-                  <AlertTriangle className="h-4 w-4" />
-                  {t("factoryReset")}
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Stats */}
-      <div className="flex gap-4">
-        <StatCard
-          label={t("totalItems")}
-          value={stats?.totalItems ?? 0}
-          icon={Film}
-        />
-        <StatCard
-          label={t("mediaLibraries")}
-          value={stats?.totalLibraries ?? 0}
-          icon={Folder}
-        />
-        <StatCard
-          label={t("users")}
-          value={stats?.totalUsers ?? 0}
-          icon={Users}
-        />
-        <StatCard
-          label={t("diskUsage")}
-          value={stats?.diskUsage ?? "—"}
-          icon={HardDrive}
-        />
-      </div>
-
-      {/* Disk Usage per Library */}
-      {libraryUsage.length > 0 && (
-        <div className="flex flex-col gap-4">
-          <div className="flex items-center gap-3">
-            <HardDrive className="h-4 w-4 text-muted-foreground/60" />
-            <h2 className="text-lg font-semibold tracking-tight text-foreground">
-              {t("diskUsage")}
-            </h2>
-            <div className="h-px flex-1 bg-gradient-to-r from-white/[0.06] to-transparent" />
-          </div>
-          <div className="rounded-xl border border-white/[0.06] bg-black/50 p-6">
-            <div className="flex flex-col gap-4">
-              {libraryUsage.map((lib, i) => {
-                const pct = maxBytes > 0 ? (lib.bytes / maxBytes) * 100 : 0;
-                return (
-                  <div key={lib.libraryId} className="flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between text-sm">
-                      <div className="flex items-center gap-2">
-                        <Folder className="h-4 w-4 text-muted-foreground/60" />
-                        <span className="font-medium text-foreground">{lib.libraryName}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {itemCountLabel(lib.type, lib.itemCount)}
-                        </span>
-                      </div>
-                      <span className="font-mono text-sm text-muted-foreground">{lib.formatted}</span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.04]">
-                      <div
-                        className={`h-full rounded-full transition-all ${BAR_COLORS[i % BAR_COLORS.length]}`}
-                        style={{ width: `${Math.max(pct, 0.5)}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
             </div>
-          </div>
+          )}
+          <Rows>
+            {hasDemo && (
+              <Row title={t("clearDemo")} desc={t("clearDemoDesc")}>
+                <Button variant="outline" onClick={() => setClearOpen(true)}>
+                  <Trash2 />
+                  {t("clearDemo")}
+                </Button>
+              </Row>
+            )}
+            {hasDemoUser && (
+              <Row
+                title={t("removeDemoAccount")}
+                desc={
+                  <>
+                    {t("removeDemoAccountDesc")}
+                    {(isCurrentUserDemo || demoIsLastAdmin) && (
+                      <span className="mt-1 block text-amber-200/85">
+                        {isCurrentUserDemo ? t("removeDemoAccountSelf") : t("removeDemoAccountLastAdmin")}
+                      </span>
+                    )}
+                  </>
+                }
+              >
+                <Button variant="outline" onClick={() => setRemoveAccountOpen(true)} disabled={isCurrentUserDemo || demoIsLastAdmin}>
+                  <UserX />
+                  {t("removeDemoAccount")}
+                </Button>
+              </Row>
+            )}
+            {hasDemoUser && (
+              <Row
+                title={t("factoryReset")}
+                desc={
+                  <>
+                    {factoryResetDesc}
+                    {demoIsLastAdmin && <span className="mt-1 block text-amber-200/85">{t("factoryResetLastAdmin")}</span>}
+                  </>
+                }
+              >
+                <Button variant="destructive" onClick={() => setResetOpen(true)} disabled={demoIsLastAdmin}>
+                  <AlertTriangle />
+                  {t("factoryReset")}
+                </Button>
+              </Row>
+            )}
+          </Rows>
+        </LiquidSection>
         </div>
       )}
 
-      {/* Recent Activity */}
-      <div className="flex flex-col gap-4">
-        <div className="flex items-center gap-3">
-          <RefreshCw className="h-4 w-4 text-muted-foreground/60" />
-          <h2 className="text-lg font-semibold tracking-tight text-foreground">
-            {t("recentActivity")}
-          </h2>
-          <div className="h-px flex-1 bg-gradient-to-r from-white/[0.06] to-transparent" />
+      <LiquidSection>
+        <div className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
+          <Stat label={t("totalItems")} value={stats?.totalItems ?? 0} />
+          <Stat label={t("mediaLibraries")} value={stats?.totalLibraries ?? 0} />
+          <Stat label={t("users")} value={stats?.totalUsers ?? 0} />
+          <Stat label={t("diskUsage")} value={stats?.diskUsage ?? "—"} />
         </div>
-        <div className="rounded-xl border border-white/[0.06] bg-black/50">
-          {activities.length === 0 ? (
-            <p className="p-6 text-sm text-muted-foreground">
-              {t("noRecentActivity")}
-            </p>
-          ) : (
-            activities.map((activity) => (
-              <div
-                key={activity.id}
-                className="flex items-center justify-between gap-4 border-b border-white/[0.06] px-6 py-4 last:border-b-0 transition-colors hover:bg-white/[0.02]"
-              >
-                <p className="min-w-0 truncate text-sm text-foreground">{activityMessage(activity)}</p>
+      </LiquidSection>
+
+      {libraryUsage.length > 0 && (
+        <LiquidSection title={t("diskUsage")}>
+          <div className="flex flex-col gap-4">
+            {libraryUsage.map((lib) => {
+              const pct = maxBytes > 0 ? (lib.bytes / maxBytes) * 100 : 0;
+              return (
+                <div key={lib.libraryId} className="flex flex-col gap-1.5">
+                  <div className="flex items-baseline justify-between gap-4 text-[0.93rem]">
+                    <div className="flex min-w-0 items-baseline gap-2.5">
+                      <span className="truncate font-medium">{lib.libraryName}</span>
+                      <span className="shrink-0 text-[0.8rem] text-[var(--lq-text-3)]">{itemCountLabel(lib.type, lib.itemCount)}</span>
+                    </div>
+                    <span className="shrink-0 font-mono text-[0.88rem] tabular-nums text-[var(--lq-text-2)]">{lib.formatted}</span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                    <div className="h-full rounded-full bg-[#9aa3d8]/75" style={{ width: `${Math.max(pct, 0.5)}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </LiquidSection>
+      )}
+
+      <LiquidSection title={t("recentActivity")}>
+        {activities.length === 0 ? (
+          <p className="text-[0.93rem] text-[var(--lq-text-2)]">{t("noRecentActivity")}</p>
+        ) : (
+          <Rows>
+            {activities.map((activity) => (
+              <div key={activity.id} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
+                <p className="min-w-0 truncate text-[0.93rem]">{activityMessage(activity)}</p>
                 <time
                   dateTime={activity.timestamp}
                   title={new Date(activity.timestamp).toLocaleString(locale)}
-                  className="shrink-0 text-xs text-muted-foreground"
+                  className="shrink-0 text-[0.84rem] text-[var(--lq-text-3)]"
                 >
                   {formatRelative(activity.timestamp, locale)}
                 </time>
               </div>
-            ))
-          )}
-        </div>
-      </div>
+            ))}
+          </Rows>
+        )}
+      </LiquidSection>
 
-      {/* Quick Actions */}
-      <div className="flex flex-col gap-4">
-        <div className="flex items-center gap-3">
-          <Plus className="h-4 w-4 text-muted-foreground/60" />
-          <h2 className="text-lg font-semibold tracking-tight text-foreground">
-            {t("quickActions")}
-          </h2>
-          <div className="h-px flex-1 bg-gradient-to-r from-white/[0.06] to-transparent" />
-        </div>
-        <div className="flex gap-3">
-          <button
-            onClick={scanAll}
-            disabled={anyScanning || libraries.length === 0}
-            className="card-hover flex items-center gap-2.5 rounded-lg border border-white/[0.08] bg-white/[0.02] px-5 py-3 text-sm text-foreground cursor-pointer transition-fluid active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100"
-          >
-            <RefreshCw className={`h-4 w-4 text-muted-foreground ${anyScanning ? "animate-spin" : ""}`} />
-            {anyScanning ? t("scanningAll") : t("scanAllLibraries")}
-          </button>
-          <Link
-            href="/dashboard/libraries?add=1"
-            className="card-hover flex items-center gap-2.5 rounded-lg border border-white/[0.08] bg-white/[0.02] px-5 py-3 text-sm text-foreground cursor-pointer transition-fluid active:scale-95"
-          >
-            <Plus className="h-4 w-4 text-muted-foreground" />
-            {t("addLibrary")}
-          </Link>
-          <Link
-            href="/dashboard/users?add=1"
-            className="card-hover flex items-center gap-2.5 rounded-lg border border-white/[0.08] bg-white/[0.02] px-5 py-3 text-sm text-foreground cursor-pointer transition-fluid active:scale-95"
-          >
-            <UserPlus className="h-4 w-4 text-muted-foreground" />
-            {t("addUser")}
-          </Link>
-        </div>
-      </div>
+      <ConfirmDialog
+        open={clearOpen}
+        onOpenChange={setClearOpen}
+        title={t("clearDemoConfirmTitle")}
+        desc={t("clearDemoConfirmDesc")}
+        onConfirm={handleClearDemo}
+        confirmLabel={clearing ? t("clearingDemo") : t("clearDemo")}
+        confirmDisabled={clearing}
+      />
+      <ConfirmDialog
+        open={removeAccountOpen}
+        onOpenChange={setRemoveAccountOpen}
+        title={t("removeDemoAccountConfirmTitle")}
+        desc={t("removeDemoAccountConfirmDesc")}
+        onConfirm={handleRemoveDemoAccount}
+        confirmLabel={removingAccount ? t("removingDemoAccount") : t("removeDemoAccount")}
+        confirmDisabled={removingAccount}
+        destructive
+      />
+      <ConfirmDialog
+        open={resetOpen}
+        onOpenChange={setResetOpen}
+        title={t("factoryResetConfirmTitle")}
+        desc={
+          <>
+            {factoryResetConfirmDesc}
+            {isCurrentUserDemo && otherUserCount > 0 && <> {t("factoryResetSignOutNote")}</>}
+          </>
+        }
+        onConfirm={handleFactoryReset}
+        confirmLabel={resetting ? t("clearingDemo") : t("factoryReset")}
+        confirmDisabled={resetting}
+        destructive
+      />
 
-      {/* Clear demo libraries confirmation */}
-      <Dialog open={clearOpen} onOpenChange={setClearOpen}>
-        <DialogContent className="!bg-black/40 border-white/[0.06] backdrop-blur-xl sm:max-w-[25rem]">
-          <DialogHeader>
-            <DialogTitle>{t("clearDemoConfirmTitle")}</DialogTitle>
-            <DialogDescription>{t("clearDemoConfirmDesc")}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <button
-              type="button"
-              onClick={() => setClearOpen(false)}
-              className="rounded-lg px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-            >
-              {tc("cancel")}
-            </button>
-            <button
-              type="button"
-              onClick={handleClearDemo}
-              disabled={clearing}
-              className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
-            >
-              {clearing ? t("clearingDemo") : t("clearDemo")}
-            </button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Remove demo account confirmation */}
-      <Dialog open={removeAccountOpen} onOpenChange={setRemoveAccountOpen}>
-        <DialogContent className="!bg-black/40 border-white/[0.06] backdrop-blur-xl sm:max-w-[25rem]">
-          <DialogHeader>
-            <DialogTitle>{t("removeDemoAccountConfirmTitle")}</DialogTitle>
-            <DialogDescription>{t("removeDemoAccountConfirmDesc")}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <button
-              type="button"
-              onClick={() => setRemoveAccountOpen(false)}
-              className="rounded-lg px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-            >
-              {tc("cancel")}
-            </button>
-            <button
-              type="button"
-              onClick={handleRemoveDemoAccount}
-              disabled={removingAccount}
-              className="rounded-lg bg-destructive px-4 py-2.5 text-sm font-semibold text-destructive-foreground transition-colors hover:bg-destructive/90 disabled:opacity-50"
-            >
-              {removingAccount ? t("removingDemoAccount") : t("removeDemoAccount")}
-            </button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Factory reset confirmation */}
-      <Dialog open={resetOpen} onOpenChange={setResetOpen}>
-        <DialogContent className="!bg-black/40 border-white/[0.06] backdrop-blur-xl sm:max-w-[25rem]">
-          <DialogHeader>
-            <DialogTitle>{t("factoryResetConfirmTitle")}</DialogTitle>
-            <DialogDescription>
-              {factoryResetConfirmDesc}
-              {isCurrentUserDemo && otherUserCount > 0 && <> {t("factoryResetSignOutNote")}</>}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <button
-              type="button"
-              onClick={() => setResetOpen(false)}
-              className="rounded-lg px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-            >
-              {tc("cancel")}
-            </button>
-            <button
-              type="button"
-              onClick={handleFactoryReset}
-              disabled={resetting}
-              className="rounded-lg bg-destructive px-4 py-2.5 text-sm font-semibold text-destructive-foreground transition-colors hover:bg-destructive/90 disabled:opacity-50"
-            >
-              {resetting ? t("clearingDemo") : t("factoryReset")}
-            </button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <GlassToast visible={!!toast} success={toast?.success}>
-        {toast?.text}
-      </GlassToast>
-    </div>
+      {toast.node}
+    </LiquidPage>
   );
 }

@@ -7,6 +7,10 @@ import Link from "next/link";
 import { Eye, EyeOff } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { setLocale } from "@/i18n/locale";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Field } from "@/liquid/settings/kit";
+import { AuthPanel } from "@/liquid/settings/auth";
 
 export function LoginForm() {
   return (
@@ -80,85 +84,64 @@ function LoginFormInner() {
   }
 
   return (
-    <div className="flex h-full items-center justify-center bg-[radial-gradient(ellipse_at_center,#111128,#0a0a0f)]">
-      <div className="w-full max-w-[30rem] mx-4 md:mx-0 animate-fade-in-up rounded-2xl border border-white/[0.06] glass-cinema px-6 py-8 md:px-10 md:py-12">
-        <div className="flex flex-col items-center gap-6">
-          <h1 className="brand-glow text-4xl font-bold tracking-tight text-primary">Kubby</h1>
-          <p className="text-[0.9375rem] text-muted-foreground">
-            {t("signInToAccount")}
-          </p>
+    <AuthPanel>
+      <p className="-mt-2 text-center text-[0.93rem] text-[var(--lq-text-2)]">{t("signInToAccount")}</p>
 
-          <form onSubmit={handleSubmit} className="flex w-full flex-col gap-5">
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[0.8125rem] font-medium text-muted-foreground">
-                {t("username")}
-              </label>
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder={t("enterUsername")}
-                className="h-11 rounded-md border border-white/[0.06] bg-white/[0.05] px-3.5 text-sm text-foreground placeholder:text-[#555568] focus:border-primary focus:outline-none"
-                required
-              />
-            </div>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <Field label={t("username")}>
+          <Input
+            type="text"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            placeholder={t("enterUsername")}
+            className="h-11"
+            autoComplete="username"
+            autoFocus
+            required
+          />
+        </Field>
 
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[0.8125rem] font-medium text-muted-foreground">
-                {t("password")}
-              </label>
-              <div className="relative">
-                <input
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={t("enterPassword")}
-                  className="h-11 w-full rounded-md border border-white/[0.06] bg-white/[0.05] px-3.5 pr-10 text-sm text-foreground placeholder:text-[#555568] focus:border-primary focus:outline-none"
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#555568] hover:text-muted-foreground cursor-pointer"
-                >
-                  {showPassword ? (
-                    <Eye className="h-[1.125rem] w-[1.125rem]" />
-                  ) : (
-                    <EyeOff className="h-[1.125rem] w-[1.125rem]" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {error && (
-              <p className="text-sm text-destructive" role="alert">{error}</p>
-            )}
-
+        <Field label={t("password")}>
+          <div className="relative">
+            <Input
+              type={showPassword ? "text" : "password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder={t("enterPassword")}
+              className="h-11 pr-11"
+              autoComplete="current-password"
+              required
+            />
             <button
-              type="submit"
-              disabled={loading}
-              className="flex h-11 w-full items-center justify-center rounded-lg bg-primary text-[0.9375rem] font-semibold text-primary-foreground transition-fluid hover:bg-primary/90 active:scale-95 cursor-pointer disabled:opacity-50"
+              type="button"
+              onClick={() => setShowPassword(!showPassword)}
+              aria-label={t("password")}
+              aria-pressed={showPassword}
+              className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-[var(--lq-text-3)] transition-colors hover:text-foreground"
             >
-              {loading ? t("signingIn") : t("signIn")}
+              {showPassword ? <Eye className="h-[1.1rem] w-[1.1rem]" /> : <EyeOff className="h-[1.1rem] w-[1.1rem]" />}
             </button>
-          </form>
+          </div>
+        </Field>
 
-          {needsSetup === true ? (
-            <Link
-              href="/setup"
-              className="text-[0.8125rem] font-semibold text-primary hover:underline"
-            >
-              {t("goToSetup")}
-            </Link>
-          ) : needsSetup === false ? (
-            <span className="text-[0.8125rem] text-[#666680]">
-              {t("accountsCreatedByAdmin")}
-            </span>
-          ) : null}
+        {error && (
+          <p className="text-[0.9rem] text-destructive" role="alert">
+            {error}
+          </p>
+        )}
 
-          <p className="text-xs text-[#444460]">Kubby Media Server</p>
-        </div>
-      </div>
-    </div>
+        <Button type="submit" disabled={loading} className="mt-1 h-11 w-full text-[0.95rem]">
+          {loading ? t("signingIn") : t("signIn")}
+        </Button>
+      </form>
+
+      {needsSetup === true ? (
+        <Link href="/setup" className="text-center text-[0.88rem] font-medium text-primary hover:underline">
+          {t("goToSetup")}
+        </Link>
+      ) : needsSetup === false ? (
+        <p className="text-center text-[0.84rem] text-[var(--lq-text-3)]">{t("accountsCreatedByAdmin")}</p>
+      ) : null}
+    </AuthPanel>
   );
 }

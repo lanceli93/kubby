@@ -8,7 +8,7 @@ export default function PreferencesLayout({
   return (
     <div className="flex h-full flex-col md:flex-row">
       <PreferencesSidebar />
-      <div className="flex-1 overflow-y-scroll">{children}</div>
+      <div className="min-h-0 min-w-0 flex-1">{children}</div>
     </div>
   );
 }
