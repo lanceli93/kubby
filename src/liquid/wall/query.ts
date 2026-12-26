@@ -87,7 +87,10 @@ export function movieParams(q: WallQuery): URLSearchParams {
   const p = new URLSearchParams();
   if (q.libraryId) p.set("libraryId", q.libraryId);
   if (q.personId) p.set("personId", q.personId);
-  if (q.search) p.set("search", q.search);
+  if (q.search) {
+    p.set("search", q.search);
+    p.set("deep", "1"); // titles, plus everyone credited
+  }
   p.set("sort", q.sort);
   p.set("sortOrder", q.order);
   if (q.dimension) p.set("sortDimension", q.dimension);

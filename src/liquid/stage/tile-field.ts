@@ -205,7 +205,7 @@ export class TileField {
     if (item.wide) {
       const path = item.still ?? item.poster;
       if (path && parsePoster(path).kind === "file") return r.wide.want(path, () => resolveImageSrc(path, 640), priority);
-      return r.wide.want(`blank:${item.title}`, () => drawTypePoster(r.wide.width, r.wide.height, "", "", r.font), priority);
+      return r.wide.want(`blank:${item.title}`, () => drawTypePoster(r.wide.width, r.wide.height, "", "", r.font, item.title), priority);
     }
     const path = item.poster;
     return path ? r.poster(path, priority) : null;

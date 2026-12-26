@@ -24,7 +24,7 @@ export function parsePoster(p: string): PosterSource {
   return { kind: "file", path: p };
 }
 
-export function drawTypePoster(w: number, h: number, title: string, note: string, font: string): ImageBitmap {
+export function drawTypePoster(w: number, h: number, title: string, note: string, font: string, ghost = ""): ImageBitmap {
   const c = new OffscreenCanvas(w, h);
   const x = c.getContext("2d")!;
   // muted, cool to plum: related to the interface, different enough to tell neighbours apart
@@ -34,6 +34,17 @@ export function drawTypePoster(w: number, h: number, title: string, note: string
   g.addColorStop(1, `hsl(${hue + 14} 24% 8%)`);
   x.fillStyle = g;
   x.fillRect(0, 0, w, h);
+
+  // cards that carry their own caption only get a faint, cropped initial
+  const initial = Array.from(ghost.trim())[0];
+  if (initial) {
+    x.font = `740 ${h * 1.35}px ${font}`;
+    x.textAlign = "right";
+    x.textBaseline = "middle";
+    x.fillStyle = "rgba(230,230,240,.09)";
+    x.fillText(initial.toUpperCase(), w * 0.97, h * 0.54);
+    x.textAlign = "left";
+  }
 
   const pad = w * 0.092;
   const max = w - pad * 2;

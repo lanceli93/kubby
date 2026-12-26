@@ -12,12 +12,26 @@ const stampPath = (p: string | null, mtime?: number | null) => {
   return mtime ? `${p}|${mtime}` : p;
 };
 
+/**
+ * Title search. With `deep` it also covers the original title and the names of
+ * everyone credited on the film (cast, director, writer…) — the film wall uses it.
+ */
+const searchCondition = (search: string, deep: boolean) => {
+  const q = `%${search}%`;
+  if (!deep) return like(movies.title, q);
+  return sql`(${movies.title} LIKE ${q} OR ${movies.originalTitle} LIKE ${q} OR ${movies.id} IN (
+    SELECT ${moviePeople.movieId} FROM ${moviePeople}
+    INNER JOIN ${people} ON ${people.id} = ${moviePeople.personId}
+    WHERE ${people.name} LIKE ${q}))`;
+};
+
 // GET /api/movies
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const libraryId = searchParams.get("libraryId");
     const search = searchParams.get("search");
+    const deepSearch = searchParams.get("deep") === "1";
     const sort = searchParams.get("sort") || "dateAdded";
     const limitParam = searchParams.get("limit");
     const limit = parseInt(limitParam || "100", 10);
@@ -138,6 +152,7 @@ export async function GET(request: NextRequest) {
       const favConditions = [
         eq(userMovieData.isFavorite, true),
         ...(libraryId ? [eq(movies.mediaLibraryId, libraryId)] : []),
+        ...(search ? [searchCondition(search, deepSearch)] : []),
       ];
 
       const favPageLimit = offset !== null ? 50 : limit;
@@ -211,7 +226,7 @@ export async function GET(request: NextRequest) {
       conditions.push(eq(movies.mediaLibraryId, libraryId));
     }
     if (search) {
-      conditions.push(like(movies.title, `%${search}%`));
+      conditions.push(searchCondition(search, deepSearch));
     }
     const genre = searchParams.get("genre");
     if (genre) {
@@ -379,7 +394,7 @@ export async function GET(request: NextRequest) {
           : 50
         : limit;
 
-    let orderedQuery = rawOrderClause
+    const orderedQuery = rawOrderClause
       ? baseQuery.orderBy(rawOrderClause)
       : baseQuery.orderBy(orderClause!);
 

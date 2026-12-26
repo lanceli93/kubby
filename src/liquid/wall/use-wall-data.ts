@@ -93,10 +93,10 @@ export function useWallData(q: WallQuery, leadMax: number): WallDataState {
     enabled: wantLead,
   });
 
-  // ── favourites: the API returns them whole, sort and search happen here
+  // ── favourites: the API returns them whole and searches films (cast included); sorting happens here
   const favMovies = useQuery<WallMovie[]>({
-    queryKey: ["movies", "favorites", "wall", q.libraryId],
-    queryFn: () => getJson(`/api/movies?filter=favorites&limit=5000${q.libraryId ? `&libraryId=${q.libraryId}` : ""}`),
+    queryKey: ["movies", "favorites", "wall", q.libraryId, q.search],
+    queryFn: () => getJson(`/api/movies?filter=favorites&limit=5000${q.libraryId ? `&libraryId=${q.libraryId}` : ""}${q.search ? `&deep=1&search=${encodeURIComponent(q.search)}` : ""}`),
     enabled: q.tab === "favorites",
     placeholderData: keepPreviousData,
   });
@@ -178,7 +178,7 @@ export function useWallData(q: WallQuery, leadMax: number): WallDataState {
       const needle = q.search.trim().toLowerCase();
       const by = LOCAL_SORT[q.sort];
       const dir = q.order === "asc" ? 1 : -1;
-      let films = (favMovies.data ?? []).filter((m) => !needle || m.title.toLowerCase().includes(needle));
+      let films = favMovies.data ?? [];
       if (by) films = [...films].sort((a, b) => {
         const x = by(a);
         const y = by(b);
