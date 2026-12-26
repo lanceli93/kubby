@@ -1,0 +1,305 @@
+import { clamp, lerp, mixRect, Spring, unit, type Rect } from "./math";
+import { breath, phaseOf, tierIndex, TOP_TIER } from "./tiers";
+import { SRC_LARGE, SRC_POSTER, SRC_WIDE, type Renderer, type TileQuad } from "./renderer";
+import type { StageItem, WallSource } from "./types";
+import { resolveImageSrc } from "@/lib/image-utils";
+
+const FADE_MS = 200;
+
+export class Tile {
+  readonly x = new Spring(0, 150, 0.95);
+  readonly y = new Spring(0, 150, 0.95);
+  readonly w = new Spring(100, 150, 0.95);
+  readonly h = new Spring(150, 150, 0.95);
+  readonly alpha = unit(0, 120, 1);
+  /** Lifted onto the slab. */
+  readonly up = unit(0, 460, 0.82);
+  readonly phase: number;
+  tier: number;
+  leaving = false;
+
+  constructor(
+    readonly key: string,
+    public index: number,
+    public item: StageItem | null,
+  ) {
+    this.phase = phaseOf(item?.id ?? key);
+    this.tier = tierIndex(item?.rating);
+  }
+
+  place(r: Rect, jump: boolean) {
+    for (const k of ["x", "y", "w", "h"] as const) {
+      if (jump) this[k].set(r[k]);
+      else this[k].target = r[k];
+    }
+  }
+
+  step(dt: number): boolean {
+    let m = false;
+    for (const k of ["x", "y", "w", "h", "alpha", "up"] as const) m = this[k].step(dt) || m;
+    return m;
+  }
+
+  /** Current box in content px. */
+  box(): Rect {
+    return { x: this.x.x, y: this.y.x, w: this.w.x, h: this.h.x };
+  }
+
+  /** Where it is headed, in content px. */
+  home(): Rect {
+    return { x: this.x.target, y: this.y.target, w: this.w.target, h: this.h.target };
+  }
+}
+
+/** The tiles alive right now: the visible rows plus whatever is still fading out. */
+export class TileField {
+  readonly tiles = new Map<string, Tile>();
+  source: WallSource | null = null;
+  scroll = 0;
+  private lastRange = "";
+  /** Set while drawing when a picture is still sharpening over its blur. */
+  isFading = false;
+
+  constructor(private readonly r: Renderer) {}
+
+  setSource(next: WallSource, scroll: number, still: boolean) {
+    const prev = this.source;
+    const sameList = prev?.key === next.key;
+    // keep what is on screen where it is on screen
+    const dy = scroll - this.scroll;
+    if (dy && !sameList)
+      for (const t of this.tiles.values()) {
+        t.y.x += dy;
+        t.y.target += dy;
+      }
+    this.source = next;
+    this.scroll = scroll;
+    this.lastRange = "";
+    // same list, but something was added or removed: let the rest close the gap
+    const moved = sameList && next.layout.range(scroll, scroll + this.r.height).some((i) => {
+      const item = next.item(i);
+      const t = item && this.tiles.get(item.key);
+      return !!t && t.index !== i;
+    });
+    this.sync(!still && !!prev && (!sameList || moved));
+  }
+
+  /** Make tiles match the visible rows. `animate` = the order changed, let them glide. */
+  sync(animate: boolean) {
+    const s = this.source;
+    if (!s) return;
+    const H = this.r.height;
+    const idx = s.layout.range(this.scroll - 40, this.scroll + H + 40);
+    const sig = `${idx[0]}:${idx.length}`;
+    if (!animate && sig === this.lastRange) return;
+    this.lastRange = sig;
+    const seen = new Set<string>();
+    for (const i of idx) {
+      const item = s.item(i);
+      if (!item) s.request(i);
+      const key = item ? item.key : `ph:${i}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      let t = this.tiles.get(key);
+      const rect = s.layout.rect(i);
+      if (!t) {
+        t = new Tile(key, i, item);
+        t.place(rect, true);
+        if (animate) t.alpha.stiffness = 120;
+        else t.alpha.set(1);
+        this.tiles.set(key, t);
+      } else {
+        t.index = i;
+        if (item && item !== t.item) {
+          t.item = item;
+          t.tier = tierIndex(item.rating);
+        }
+        // a tile that was off to the side of the new order joins from where it is
+        t.place(rect, !animate);
+      }
+      t.leaving = false;
+      t.alpha.target = 1;
+    }
+    for (const [k, t] of this.tiles) {
+      if (seen.has(k) || t.leaving) continue;
+      if (animate && t.item) {
+        t.leaving = true;
+        t.alpha.target = 0;
+        t.alpha.stiffness = 420;
+      } else this.tiles.delete(k);
+    }
+  }
+
+  /** Data arrived or changed without a new order. */
+  refresh() {
+    this.lastRange = "";
+    this.sync(false);
+  }
+
+  setScroll(y: number): boolean {
+    if (y === this.scroll) return false;
+    this.scroll = y;
+    this.sync(false);
+    return true;
+  }
+
+  step(dt: number): boolean {
+    let moving = false;
+    for (const [k, t] of this.tiles) {
+      moving = t.step(dt) || moving;
+      if (t.leaving && t.alpha.x < 0.004) this.tiles.delete(k);
+    }
+    return moving;
+  }
+
+  byIndex(i: number): Tile | null {
+    const s = this.source;
+    if (!s || i < 0) return null;
+    const item = s.item(i);
+    return this.tiles.get(item ? item.key : `ph:${i}`) ?? null;
+  }
+
+  /** Tile box on screen, following the lift onto `dock`. */
+  screenBox(t: Tile, dock?: Rect): Rect {
+    const a = t.alpha.x;
+    const s = lerp(0.86, 1, a);
+    const b = t.box();
+    const r = { x: b.x + (b.w * (1 - s)) / 2, y: b.y - this.scroll + (b.h * (1 - s)) / 2, w: b.w * s, h: b.h * s };
+    return dock && t.up.x > 0.001 ? mixRect(r, dock, t.up.x) : r;
+  }
+
+  hasTopTier(except: Tile | null): boolean {
+    for (const t of this.tiles.values()) if (t.tier === TOP_TIER && t !== except && t.alpha.x > 0.5) return true;
+    return false;
+  }
+
+  /** Start loads: what is visible first, then the rows ahead. */
+  prefetch(direction: number) {
+    const s = this.source;
+    if (!s) return;
+    const H = this.r.height;
+    const a = this.scroll - H * (direction < 0 ? 1.1 : 0.5);
+    const b = this.scroll + H + H * (direction < 0 ? 0.5 : 1.1);
+    const list = s.layout.range(a, b);
+    // reading order on screen, then the rows ahead, then the ones behind
+    const rank = (i: number) => {
+      const r = s.layout.rect(i);
+      const y = r.y - this.scroll;
+      if (y + r.h > 0 && y < H) return y / H;
+      const off = y < 0 ? -y / H : y / H - 1;
+      return 2 + off + (y < 0 === direction < 0 ? 0 : 1);
+    };
+    list.sort((i, j) => rank(i) - rank(j));
+    let budget = this.r.posters.layers - 12;
+    for (const i of list) {
+      if (!budget--) break;
+      const item = s.item(i);
+      if (item) this.picture(item, 1 + rank(i));
+      else s.request(i);
+    }
+  }
+
+  private picture(item: StageItem, priority?: number) {
+    const { r } = this;
+    if (item.wide) {
+      const path = item.still ?? item.poster;
+      return path ? r.wide.want(path, () => resolveImageSrc(path, 640), priority) : null;
+    }
+    const path = item.poster;
+    return path ? r.posters.want(path, () => resolveImageSrc(path, r.posters.width <= 256 ? 360 : 480), priority) : null;
+  }
+
+  /** The sharper copy used by the slab and by the card when it opens. */
+  sharpen(item: StageItem) {
+    const path = item.poster;
+    if (item.wide || !path) return null;
+    return this.r.large.want(path, () => resolveImageSrc(path, 640), 0);
+  }
+
+  /** Texture for a tile's face: [layer, source, sharp 0..1]. */
+  face(item: StageItem, now: number): { layer: number; source: number; sharp: number } {
+    const e = this.picture(item); // always touched, so it is still there when the large copy goes
+    if (!item.wide && item.poster) {
+      const big = this.r.large.peek(item.poster);
+      if (big?.ready) return { layer: big.layer, source: SRC_LARGE, sharp: 1 };
+    }
+    if (!e?.ready) return { layer: -1, source: item.wide ? SRC_WIDE : SRC_POSTER, sharp: 0 };
+    const k = clamp((now - e.since) / FADE_MS);
+    if (k < 1) this.isFading = true;
+    return { layer: e.layer, source: item.wide ? SRC_WIDE : SRC_POSTER, sharp: k * k * (3 - 2 * k) };
+  }
+
+  quad(t: Tile, rect: Rect, o: { now: number; u: number; angle: number; slabRadius: number }): TileQuad {
+    const { item } = t;
+    const up = clamp(t.up.x);
+    const f = item ? this.face(item, o.now) : { layer: -1, source: SRC_POSTER, sharp: 0 };
+    let blurLayer = -1;
+    if (item?.blur && f.sharp < 1 && !item.wide) {
+      const b = this.r.blurs.want(item.blur, () => item.blur!, -1);
+      if (b?.ready) blurLayer = b.layer;
+    }
+    const label = item?.label;
+    return {
+      rect,
+      layer: f.layer,
+      source: f.source,
+      radius: lerp(9 * o.u, o.slabRadius, up),
+      luminance: 1,
+      alpha: t.alpha.x * (item ? 1 : 0.7),
+      mode: 0,
+      tier: t.tier,
+      angle: o.angle,
+      raised: up,
+      blurLayer,
+      sharp: f.sharp,
+      progress: item?.progress ?? -1,
+      labelLayer: label ? this.r.labels.want({ ...label, width: t.w.target }) : -1,
+      labelAlpha: label ? 1 - clamp(up * 2.2) : 0,
+    };
+  }
+
+  /** A very wide, very faint wash of one poster's colour, behind everything. */
+  glowQuad(t: Tile, size: number, alpha: number): TileQuad | null {
+    const path = t.item?.poster;
+    const e = path ? this.r.posters.peek(path) : null;
+    if (!e?.ready) return null;
+    const b = this.screenBox(t);
+    return {
+      rect: { x: b.x + b.w / 2 - size / 2, y: b.y + b.h / 2 - size * 0.35, w: size, h: size * 0.7 },
+      layer: e.layer, source: SRC_POSTER, radius: 0, luminance: 2, alpha, mode: 1, tier: 0, angle: 0, raised: 0, blurLayer: -1, sharp: 1, progress: -1, labelLayer: -1, labelAlpha: 0,
+    };
+  }
+
+  headingQuads(): TileQuad[] {
+    const { headings: cache, height } = this.r;
+    return (this.source?.headings ?? []).flatMap((h) => {
+      const y = h.y - this.scroll;
+      if (y > height || y + cache.h < 0) return [];
+      const layer = cache.want({ title: h.text, sub: h.sub, align: "left", lines: 1, width: cache.w });
+      return [{
+        rect: { x: h.x, y, w: cache.w, h: cache.h }, layer: 0, source: SRC_POSTER, radius: 0, luminance: 1, alpha: 1, mode: 2 as const, tier: 0,
+        angle: 0, raised: 0, blurLayer: -1, sharp: 0, progress: -1, labelLayer: layer, labelAlpha: 1,
+      }];
+    });
+  }
+
+  /** Ambient light first, then resting tiles, then whatever is lifted. */
+  quads(dockOf: (t: Tile) => Rect | undefined, o: { now: number; u: number; time: number; still: boolean; slabRadius: number }): TileQuad[] {
+    const glow: TileQuad[] = [];
+    const rest: TileQuad[] = [];
+    const out: TileQuad[] = [];
+    const top: TileQuad[] = [];
+    for (const t of this.tiles.values()) {
+      if (t.alpha.x < 0.004) continue;
+      const rect = this.screenBox(t, dockOf(t));
+      if (rect.y > this.r.height + 60 || rect.y + rect.h < -60) continue;
+      const angle = t.tier === TOP_TIER ? breath(o.time, t.phase, o.still).angle : 0;
+      const q = this.quad(t, rect, { now: o.now, u: o.u, angle, slabRadius: o.slabRadius });
+      const base = t.item?.poster && !t.item.wide ? this.r.posters.peek(t.item.poster) : null;
+      if (base?.ready) glow.push({ ...q, layer: base.layer, mode: 1 });
+      (t.up.x > 0.001 ? top : t.leaving ? out : rest).push(q);
+    }
+    top.sort((a, b) => a.raised - b.raised);
+    return [...glow, ...out, ...rest, ...top];
+  }
+}

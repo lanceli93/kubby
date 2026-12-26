@@ -1,0 +1,1051 @@
+/* Liquid glass UI. Rules are scoped to html[data-ui="liquid"]: the photo,
+   music and TV routes run as "classic" and must not see any of this.
+   Overview, tokens and usage rules: src/liquid/README.md */
+
+/* The one rule for the classic routes: even an idle, transparent stage canvas
+   adds a compositing layer that changes text antialiasing there. */
+html[data-ui="classic"] [data-stage-canvas] {
+  display: none;
+}
+
+/* ── Tokens ───────────────────────────────────────────── */
+
+html[data-ui="liquid"] {
+  color-scheme: dark;
+
+  /* shadcn tokens, neutral instead of indigo-tinted */
+  --radius: 0.75rem;
+  --foreground: #f0f0f5;
+  --surface: #17171d;
+  --header: transparent;
+  --input-bg: rgba(255, 255, 255, 0.055);
+  --card: #131318;
+  --popover: #1b1b22;
+  --muted: #1c1c23;
+  --muted-foreground: #a3a3b5;
+  --accent: rgba(255, 255, 255, 0.09);
+  --border: rgba(255, 255, 255, 0.075);
+  --input: rgba(255, 255, 255, 0.11);
+  --ring: #a5b0ff;
+  --sidebar: transparent;
+
+  /* glass */
+  --lq-text: #f0f0f5;
+  --lq-text-2: rgba(240, 240, 248, 0.74);
+  --lq-text-3: rgba(240, 240, 248, 0.5);
+  --lq-accent: #6366f1;
+  --lq-accent-2: #818cf8;
+  --lq-fill: rgba(255, 255, 255, 0.055);
+  --lq-fill-2: rgba(255, 255, 255, 0.1);
+  --lq-fill-3: rgba(255, 255, 255, 0.15);
+  --lq-hair: rgba(255, 255, 255, 0.075);
+  --lq-r-panel: 1.6rem;
+  --lq-r-card: 1.1rem;
+  --lq-r-field: 0.8rem;
+  --lq-shadow:
+    0 0.7rem 1.5rem -0.35rem rgba(0, 0, 0, 0.55), 0 0.15rem 0.4rem rgba(0, 0, 0, 0.35);
+  --lq-shadow-panel:
+    0 1.6rem 4rem -0.8rem rgba(0, 0, 0, 0.75), 0 0.3rem 1rem rgba(0, 0, 0, 0.35);
+  --lq-ease: cubic-bezier(0.2, 0.9, 0.25, 1);
+
+  /* header row, shared with the stage controls */
+  --lq-gutter: 1.9rem;
+  --lq-bar-top: 1.25rem;
+  --lq-bar: 2.75rem;
+  /* where page content may start */
+  --lq-top: 5.5rem;
+}
+@media (max-width: 767px) {
+  html[data-ui="liquid"] {
+    --lq-gutter: 1rem;
+    --lq-bar-top: calc(0.75rem + env(safe-area-inset-top));
+    --lq-top: calc(4.5rem + env(safe-area-inset-top));
+  }
+}
+
+html[data-ui="liquid"] .font-primary {
+  font-family:
+    var(--font-archivo), "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── Glass ────────────────────────────────────────────── */
+
+/* The body is one element: backdrop-filter for the lens, a 9-slice
+   border-image for the lit rim. shell/surface.ts fills --lg-*; until then (and
+   without JS) the inset shadows stand in for the rim.
+   Turn either off through --lg-filter / --lg-rim, never with literal
+   declarations: Lightning CSS merges a literal -webkit-backdrop-filter +
+   backdrop-filter pair into the prefixed one only (which Chrome ignores), and
+   prints `border-image: none` as an empty value. Write backdrop-filter once,
+   unprefixed; the build adds the prefix. */
+html[data-ui="liquid"] .lg {
+  --lg-tone: url(#lg-frost);
+  --lg-blur: 2.5px;
+  color: var(--lq-text);
+  background-color: transparent;
+  --lg-filter: blur(var(--lg-blur)) var(--lg-tone) var(--lg-lens, );
+  --lg-rim: none;
+  backdrop-filter: var(--lg-filter);
+  border: 0 solid transparent;
+  border-image: var(--lg-rim); /* after border, which resets it */
+  border-radius: 99rem;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.13),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    var(--lq-shadow);
+  transition:
+    background-color 0.16s,
+    scale 0.16s var(--lq-ease),
+    opacity 0.16s;
+}
+/* No SVG backdrop filters here (see ui-mode.ts): plain frost. */
+html[data-ui="liquid"][data-no-lens] .lg {
+  --lg-filter: blur(16px) saturate(1.5);
+  background-color: rgba(24, 25, 31, 0.62);
+}
+html[data-ui="liquid"][data-no-lens] .lg[data-shape="panel"] {
+  background-color: rgba(24, 25, 31, 0.8);
+}
+@media (prefers-reduced-transparency: reduce) {
+  html[data-ui="liquid"][data-no-lens] .lg {
+    --lg-filter: none;
+    background-color: #202128;
+  }
+}
+html[data-ui="liquid"] .lg[data-lg-lit] {
+  --lg-rim: var(--lg-light) var(--lg-slice) fill / var(--lg-size);
+  box-shadow: var(--lq-shadow);
+}
+html[data-ui="liquid"] .lg[data-shape="orb"] {
+  --lg-tone: url(#lg-clear);
+  --lg-blur: 1px;
+}
+html[data-ui="liquid"] .lg[data-shape="panel"] {
+  --lg-tone: url(#lg-panel);
+  --lg-blur: 14px;
+  border-radius: var(--lq-r-panel);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
+    var(--lq-shadow-panel);
+}
+html[data-ui="liquid"] .lg[data-shape="panel"][data-lg-lit] {
+  box-shadow: var(--lq-shadow-panel);
+}
+html[data-ui="liquid"] .lg[data-interactive]:hover {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+html[data-ui="liquid"] .lg[data-active] {
+  background-color: rgba(255, 255, 255, 0.13);
+}
+html[data-ui="liquid"] .lg[data-interactive]:active:not(:disabled) {
+  transform: none;
+  scale: 0.97;
+}
+
+/* The WebGL stage draws these itself. */
+html[data-ui="liquid"][data-stage="on"] .lg[data-layer="stage"] {
+  --lg-filter: none;
+  --lg-rim: none;
+  background-color: transparent;
+  box-shadow: none;
+}
+html[data-ui="liquid"][data-stage="on"] .lg[data-layer="stage"][data-active] {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+/* ── Buttons, segments, popovers ──────────────────────── */
+
+@layer components {
+  .lg-btn {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    height: 2.75rem;
+    padding: 0 1.15rem;
+    font-size: 0.93rem;
+    font-weight: 560;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+  }
+  .lg-btn[data-shape="orb"] {
+    width: 2.75rem;
+    padding: 0;
+  }
+  .lg-btn[data-size="sm"] {
+    height: 2.15rem;
+    padding: 0 0.9rem;
+    font-size: 0.85rem;
+  }
+  .lg-btn[data-shape="orb"][data-size="sm"] {
+    width: 2.15rem;
+    padding: 0;
+  }
+  .lg-btn[data-size="lg"] {
+    height: 3.5rem;
+    padding: 0 1.6rem;
+    font-size: 1.05rem;
+  }
+  .lg-btn[data-shape="orb"][data-size="lg"] {
+    width: 3.5rem;
+    padding: 0;
+  }
+  .lg-btn svg {
+    width: 1.2em;
+    height: 1.2em;
+    flex: none;
+  }
+  .lg-btn[data-shape="orb"] svg {
+    width: 1.15rem;
+    height: 1.15rem;
+  }
+  .lg-btn[data-shape="orb"][data-size="sm"] svg {
+    width: 0.95rem;
+    height: 0.95rem;
+  }
+  .lg-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .lg-segmented {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    height: 2.75rem;
+    padding: 0 0.3rem;
+    font-size: 0.93rem;
+    white-space: nowrap;
+    user-select: none;
+  }
+  .lg-segmented[data-size="sm"] {
+    height: 2.15rem;
+    padding: 0 0.22rem;
+    font-size: 0.84rem;
+  }
+  .lg-seg {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    height: calc(100% - 0.6rem);
+    padding: 0 0.95rem;
+    border-radius: 99rem;
+    color: rgba(240, 240, 248, 0.74);
+    cursor: pointer;
+  }
+  .lg-segmented[data-size="sm"] .lg-seg {
+    height: calc(100% - 0.44rem);
+    padding: 0 0.8rem;
+  }
+  .lg-seg:hover,
+  .lg-seg[data-on] {
+    color: #fff;
+  }
+  .lg-seg[data-on] {
+    font-weight: 600;
+  }
+  .lg-seg svg {
+    width: 1.1em;
+    height: 1.1em;
+    flex: none;
+  }
+  .lg-thumb {
+    position: absolute;
+    left: 0;
+    top: 0.3rem;
+    bottom: 0.3rem;
+    opacity: 0;
+    border-radius: 99rem;
+    pointer-events: none;
+    background: rgba(212, 214, 235, 0.27);
+    box-shadow:
+      inset 0 1px 0.5px rgba(255, 255, 255, 0.24),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+      0 1px 3px rgba(0, 0, 0, 0.3);
+  }
+  .lg-segmented[data-size="sm"] .lg-thumb {
+    top: 0.22rem;
+    bottom: 0.22rem;
+  }
+  .lg-thumb[data-placed] {
+    transition:
+      transform 0.22s cubic-bezier(0.3, 1.25, 0.5, 1),
+      width 0.22s cubic-bezier(0.3, 1.1, 0.5, 1),
+      opacity 0.12s;
+  }
+  .lg-quiet {
+    border-radius: 99rem;
+    background: rgba(255, 255, 255, 0.055);
+  }
+  .lg-quiet .lg-thumb {
+    background: rgba(255, 255, 255, 0.13);
+  }
+
+  .lg-popover {
+    z-index: 60;
+    min-width: 12rem;
+    max-width: calc(100vw - 1.5rem);
+    max-height: var(--radix-popover-content-available-height);
+    overflow: auto;
+    padding: 0.9rem;
+    outline: none;
+  }
+}
+html[data-stage="on"] .lg[data-layer="stage"] > .lg-thumb {
+  visibility: hidden;
+}
+
+@keyframes lg-grow {
+  from {
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+@keyframes lg-shrink {
+  to {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+@keyframes lg-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes lg-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+html[data-ui="liquid"] .lg-popover {
+  transform-origin: var(--radix-popover-content-transform-origin);
+}
+html[data-ui="liquid"] .lg-popover[data-state="open"] {
+  animation: lg-grow 0.17s var(--lq-ease);
+}
+html[data-ui="liquid"] .lg-popover[data-state="closed"] {
+  animation: lg-shrink 0.11s ease-in forwards;
+}
+/* The stage grows the panel itself; only the content fades. */
+html[data-ui="liquid"][data-stage="on"] .lg-popover[data-layer="stage"][data-state="open"] {
+  animation: lg-fade-in 0.12s ease-out;
+}
+html[data-ui="liquid"][data-stage="on"] .lg-popover[data-layer="stage"][data-state="closed"] {
+  animation: lg-fade-out 0.09s ease-in forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui="liquid"] .lg-popover[data-state="open"] {
+    animation-name: lg-fade-in;
+  }
+  html[data-ui="liquid"] .lg-popover[data-state="closed"] {
+    animation-name: lg-fade-out;
+  }
+  html[data-ui="liquid"] .lg-thumb[data-placed] {
+    transition: opacity 0.12s;
+  }
+  html[data-ui="liquid"] .lg {
+    transition: none;
+  }
+}
+
+/* ── App shell ────────────────────────────────────────── */
+
+@layer components {
+  .lq-main {
+    flex: 1 1 0%;
+    min-height: 0;
+    overflow: hidden;
+  }
+  /* Pages that don't use <LiquidPage> yet start below the header row. */
+  .lq-main:not([data-bleed]):not(:has(.lq-page)) {
+    padding-top: calc(var(--lq-top) - 0.75rem);
+  }
+  @media (max-width: 767px) {
+    .lq-main:not([data-bleed]):not(:has(.lq-page)) {
+      padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
+    }
+  }
+
+  .lq-header {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 30;
+    pointer-events: none;
+  }
+  /* Content slides under the controls and dissolves before the top edge. */
+  .lq-header-fade {
+    position: absolute;
+    inset: 0 0 auto;
+    height: calc(var(--lq-top) + 0.25rem);
+    background: linear-gradient(
+      to bottom,
+      rgba(10, 10, 15, 0.94) 0%,
+      rgba(10, 10, 15, 0.8) 38%,
+      rgba(10, 10, 15, 0.42) 70%,
+      transparent
+    );
+  }
+  .lq-header-start,
+  .lq-header-end {
+    position: absolute;
+    top: var(--lq-bar-top);
+    display: flex;
+    align-items: center;
+    height: var(--lq-bar);
+    gap: 0.6rem;
+  }
+  .lq-header-start {
+    left: var(--lq-gutter);
+  }
+  .lq-header-end {
+    right: var(--lq-gutter);
+  }
+  .lq-header-start > *,
+  .lq-header-end > * {
+    pointer-events: auto;
+  }
+  .lq-brand {
+    padding: 0.2rem 0.3rem;
+    border-radius: 0.6rem;
+    font-size: 1.3rem;
+    font-weight: 680;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+    color: var(--lq-text);
+  }
+  .lq-demo {
+    display: none;
+    padding: 0.15rem 0.6rem;
+    border-radius: 99rem;
+    font-size: 0.74rem;
+    color: var(--lq-text-2);
+    background: var(--lq-fill-2);
+  }
+  @media (min-width: 640px) {
+    .lq-demo {
+      display: block;
+    }
+  }
+
+  /* ── Menu panel ── */
+  .lq-menu-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 54;
+    display: none;
+  }
+  .lq-menu-scrim[data-open="true"] {
+    display: block;
+  }
+  .lq-menu {
+    position: fixed;
+    z-index: 55;
+    left: 0.75rem;
+    top: max(0.75rem, calc(var(--lq-bar-top) - 0.5rem));
+    width: min(20rem, calc(100vw - 1.5rem));
+    height: min(var(--lq-menu-h, 34rem), calc(100dvh - 1.5rem));
+    overflow: hidden;
+    outline: none;
+  }
+  .lq-menu-scroll {
+    height: 100%;
+    overflow: hidden auto;
+    scrollbar-width: none;
+  }
+  .lq-menu-inner {
+    width: min(20rem, calc(100vw - 1.5rem));
+    padding: 0.5rem 0.75rem 0.75rem;
+  }
+  .lq-menu-top {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    height: 2.75rem;
+    /* the cross sits exactly where the menu button was */
+    padding-left: calc(var(--lq-gutter) - 1.5rem);
+    margin-bottom: 0.65rem;
+  }
+  .lq-menu-x {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 99rem;
+    cursor: pointer;
+  }
+  .lq-menu-x:hover {
+    background: var(--lq-fill-2);
+  }
+  .lq-menu-x svg {
+    width: 1.15rem;
+    height: 1.15rem;
+  }
+
+  .lq-domains {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.45rem;
+  }
+  .lq-domains[data-odd] > :first-child {
+    grid-column: span 2;
+  }
+  .lq-domain {
+    position: relative;
+    display: block;
+    height: 4.6rem;
+    overflow: hidden;
+    border-radius: 1rem;
+    background: var(--lq-fill);
+  }
+  .lq-domain-art {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    opacity: 0.5;
+    transition: opacity 0.16s;
+  }
+  .lq-domain-art img {
+    flex: 1 1 0%;
+    min-width: 0;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 22%;
+  }
+  .lq-domain::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(to top, rgba(10, 10, 15, 0.86), rgba(10, 10, 15, 0.12) 78%);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+  .lq-domain:hover .lq-domain-art,
+  .lq-domain[aria-current] .lq-domain-art {
+    opacity: 1;
+  }
+  .lq-domain[aria-current]::after {
+    box-shadow:
+      inset 0 0 0 1.5px rgba(255, 255, 255, 0.62),
+      inset 0 1rem 1.4rem -1rem rgba(255, 255, 255, 0.25);
+  }
+  .lq-domain-name {
+    position: absolute;
+    z-index: 1;
+    left: 0.75rem;
+    bottom: 0.5rem;
+    font-size: 0.93rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.86);
+  }
+  .lq-domain:hover .lq-domain-name,
+  .lq-domain[aria-current] .lq-domain-name {
+    color: #fff;
+  }
+
+  .lq-menu-group {
+    display: flex;
+    flex-direction: column;
+    margin-top: 0.7rem;
+  }
+  .lq-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 2.5rem;
+    padding: 0 0.75rem;
+    border-radius: 0.8rem;
+    font-size: 1rem;
+    font-weight: 560;
+    color: var(--lq-text);
+  }
+  .lq-row svg {
+    width: 1.1rem;
+    height: 1.1rem;
+    margin-left: auto;
+    order: 2;
+    color: var(--lq-text-2);
+  }
+  .lq-row:hover,
+  .lq-tool:hover,
+  .lq-menu-me:hover,
+  .lq-menu-icon:hover {
+    background: var(--lq-fill-2);
+  }
+  .lq-row[aria-current],
+  .lq-tool[aria-current] {
+    background: var(--lq-fill-2);
+  }
+  .lq-count {
+    margin-left: auto;
+    font-size: 0.84rem;
+    font-weight: 450;
+    font-variant-numeric: tabular-nums;
+    color: var(--lq-text-3);
+  }
+
+  .lq-menu-tools {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 0.15rem;
+    margin-top: 0.6rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--lq-hair);
+  }
+  .lq-tool {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    min-width: 0;
+    height: 3.5rem;
+    padding: 0 0.3rem;
+    border-radius: 0.8rem;
+    font-size: 0.79rem;
+    color: var(--lq-text-2);
+  }
+  .lq-tool > span {
+    max-width: 100%;
+  }
+  .lq-tool:hover,
+  .lq-tool[aria-current] {
+    color: var(--lq-text);
+  }
+  .lq-tool svg {
+    width: 1.1rem;
+    height: 1.1rem;
+  }
+
+  .lq-menu-user {
+    display: flex;
+    align-items: center;
+    gap: 0.15rem;
+    margin-top: 0.6rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--lq-hair);
+  }
+  .lq-menu-me {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 0;
+    height: 2.6rem;
+    padding: 0 0.6rem 0 0.4rem;
+    border-radius: 0.9rem;
+    font-size: 0.93rem;
+    font-weight: 560;
+  }
+  .lq-menu-avatar {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 1.9rem;
+    height: 1.9rem;
+    border-radius: 99rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    background: var(--lq-fill-3);
+  }
+  .lq-menu-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.6rem;
+    height: 2.6rem;
+    border-radius: 0.9rem;
+    color: var(--lq-text-2);
+    cursor: pointer;
+  }
+  .lq-menu-icon:hover {
+    color: var(--lq-text);
+  }
+  .lq-menu-icon svg {
+    width: 1.1rem;
+    height: 1.1rem;
+  }
+
+  /* ── Phone tabs ── */
+  .lq-tabs {
+    position: fixed;
+    z-index: 40;
+    left: 50%;
+    bottom: calc(0.75rem + env(safe-area-inset-bottom));
+    display: flex;
+    gap: 0.1rem;
+    height: 3.75rem;
+    padding: 0.3rem;
+    translate: -50% 0;
+  }
+  @media (min-width: 768px) {
+    .lq-tabs {
+      display: none;
+    }
+  }
+  .lq-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+    min-width: 4.4rem;
+    padding: 0 0.5rem;
+    border-radius: 99rem;
+    font-size: 0.68rem;
+    line-height: 1;
+    white-space: nowrap;
+    color: var(--lq-text-2);
+  }
+  .lq-tab svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  .lq-tab[aria-current] {
+    font-weight: 600;
+    color: #fff;
+    background: rgba(212, 214, 235, 0.2);
+  }
+
+  /* ── Page container ── */
+  .lq-page {
+    position: relative;
+    height: 100%;
+    overflow: hidden auto;
+    scrollbar-gutter: stable;
+    overscroll-behavior: contain;
+  }
+  .lq-page-body {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    margin: 0 auto;
+    padding: var(--lq-top) var(--lq-gutter) 4rem;
+  }
+  .lq-page[data-width="text"] > .lq-page-body {
+    max-width: calc(46rem + 2 * var(--lq-gutter));
+  }
+  .lq-page[data-width="wide"] > .lq-page-body {
+    max-width: calc(80rem + 2 * var(--lq-gutter));
+  }
+  @media (max-width: 767px) {
+    .lq-page-body {
+      gap: 1.15rem;
+      padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+    }
+  }
+  .lq-page-head,
+  .lq-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+  }
+  .lq-page-title {
+    font-size: 1.9rem;
+    font-weight: 680;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  .lq-page-sub,
+  .lq-section-sub {
+    margin-top: 0.3rem;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    color: var(--lq-text-2);
+  }
+  .lq-page-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .lq-page-toolbar {
+    position: sticky;
+    z-index: 20;
+    top: calc(var(--lq-top) - 0.75rem);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .lq-section {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 1.4rem 1.5rem 1.5rem;
+    border-radius: 1.4rem;
+    background: rgba(255, 255, 255, 0.038);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  }
+  .lq-section-title {
+    font-size: 1.08rem;
+    font-weight: 620;
+    line-height: 1.3;
+  }
+  @media (max-width: 767px) {
+    .lq-page-title {
+      font-size: 1.6rem;
+    }
+    .lq-section {
+      padding: 1.1rem 1.1rem 1.2rem;
+      border-radius: 1.2rem;
+    }
+  }
+
+  /* Side navigation of a section (preferences, system). */
+  .lq-main:has(.lq-page) .lq-side {
+    padding-top: var(--lq-top);
+  }
+  @media (max-width: 767px) {
+    .lq-side ~ * .lq-page {
+      --lq-top: 0.75rem;
+    }
+  }
+}
+
+/* Header hands over to the panel: its cross and name sit on the same spot. */
+html[data-ui="liquid"] .lq-header[data-menu-open] .lq-header-start {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.08s;
+}
+html[data-ui="liquid"] .lq-header[data-menu-open] .lq-header-start > * {
+  pointer-events: none;
+}
+
+/* Menu motion (CSS glass): the button's own rectangle grows into the panel. */
+html[data-ui="liquid"] .lq-menu {
+  transition:
+    left 0.2s var(--lq-ease),
+    top 0.2s var(--lq-ease),
+    width 0.2s var(--lq-ease),
+    height 0.2s var(--lq-ease),
+    opacity 0.08s;
+}
+html[data-ui="liquid"] .lq-menu[data-open="false"] {
+  left: var(--lq-gutter);
+  top: var(--lq-bar-top);
+  width: 2.75rem;
+  height: 2.75rem;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    left 0.13s ease-out,
+    top 0.13s ease-out,
+    width 0.13s ease-out,
+    height 0.13s ease-out,
+    opacity 0.07s linear 0.06s,
+    visibility 0s linear 0.13s;
+}
+html[data-ui="liquid"] .lq-menu[data-open="false"][data-warm] {
+  left: 0.75rem;
+  top: 0.75rem;
+  width: min(20rem, calc(100vw - 1.5rem));
+  height: min(var(--lq-menu-h, 34rem), calc(100dvh - 1.5rem));
+  opacity: 0.004;
+  visibility: visible;
+  transition: none;
+}
+html[data-ui="liquid"] .lq-menu-scroll {
+  transition: opacity 0.12s ease-out 0.03s;
+}
+html[data-ui="liquid"] .lq-menu[data-open="false"]:not([data-warm]) .lq-menu-scroll {
+  opacity: 0;
+  transition: opacity 0.05s;
+}
+/* Stage glass: the engine animates the body, the element is final at once. */
+html[data-ui="liquid"][data-stage="on"] .lq-menu[data-open="true"] {
+  transition: opacity 0.08s;
+}
+html[data-ui="liquid"][data-stage="on"] .lq-menu[data-open="false"] {
+  left: 0.75rem;
+  top: max(0.75rem, calc(var(--lq-bar-top) - 0.5rem));
+  width: min(20rem, calc(100vw - 1.5rem));
+  height: min(var(--lq-menu-h, 34rem), calc(100dvh - 1.5rem));
+  opacity: 1;
+  transition: visibility 0s linear 0.06s;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui="liquid"] .lq-menu,
+  html[data-ui="liquid"] .lq-menu[data-open="false"] {
+    left: 0.75rem;
+    top: 0.75rem;
+    width: min(20rem, calc(100vw - 1.5rem));
+    height: min(var(--lq-menu-h, 34rem), calc(100dvh - 1.5rem));
+    transition: opacity 0.12s, visibility 0s linear 0.12s;
+  }
+  html[data-ui="liquid"] .lq-menu[data-open="true"] {
+    transition: opacity 0.12s;
+  }
+}
+html[data-stage="on"] .lq-tab[aria-current] {
+  background: none;
+}
+html[data-ui="liquid"] body:has(.lq-menu[data-open="true"]) .now-playing-bar {
+  pointer-events: none;
+}
+@media (max-width: 767px) {
+  html[data-ui="liquid"] .now-playing-bar {
+    bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* ── Radix surfaces (components/ui) ───────────────────── */
+
+html[data-ui="liquid"] .lg-menu {
+  --lq-r-panel: 1.1rem;
+}
+html[data-ui="liquid"] .lg-toast {
+  --lq-r-panel: 1.3rem;
+}
+html[data-ui="liquid"] .lg-dialog {
+  /* A dialog is read, not looked through. */
+  --lg-tone: url(#lg-solid);
+  --lg-blur: 22px;
+  --lq-r-panel: 1.7rem;
+  max-height: calc(100dvh - 2.5rem);
+}
+html[data-ui="liquid"] [data-slot="dropdown-menu-content"] {
+  padding: 0.35rem;
+  animation-duration: 0.14s;
+}
+html[data-ui="liquid"] [data-slot="select-content"] {
+  animation-duration: 0.14s;
+}
+html[data-ui="liquid"] :is([data-slot="dropdown-menu-content"], [data-slot="select-content"])[data-state="closed"] {
+  animation-duration: 0.1s;
+}
+html[data-ui="liquid"] [data-slot="select-content"] [data-radix-select-viewport] {
+  padding: 0.35rem;
+}
+html[data-ui="liquid"] :is([data-slot="dropdown-menu-separator"], [data-slot="select-separator"]) {
+  margin: 0.3rem 0.6rem;
+}
+html[data-ui="liquid"] [data-slot="dialog-title"] {
+  font-size: 1.2rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+/* ── Form controls ────────────────────────────────────── */
+
+html[data-ui="liquid"]
+  :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea):focus {
+  border-color: transparent !important;
+  background-color: rgba(255, 255, 255, 0.085);
+  box-shadow: 0 0 0 1.5px rgba(165, 176, 255, 0.72);
+}
+/* Inside a glass bar the bar is the field. */
+html[data-ui="liquid"][data-ui] .lg:not([data-shape="panel"]) input:not([type="checkbox"]):not([type="range"]):focus {
+  background-color: transparent;
+  box-shadow: none;
+}
+html[data-ui="liquid"] .lg:not([data-shape="panel"]):has(input:focus-visible) {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+html[data-ui="liquid"] ::placeholder {
+  color: rgba(240, 240, 248, 0.45);
+}
+html[data-ui="liquid"] ::selection {
+  background: rgba(129, 140, 248, 0.5);
+}
+
+html[data-ui="liquid"] input:is([type="checkbox"], [type="radio"]) {
+  appearance: none;
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  border: 0;
+  border-radius: 0.36rem;
+  background: rgba(255, 255, 255, 0.14) center / 0.8rem no-repeat;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  transition: background-color 0.12s;
+}
+html[data-ui="liquid"] input[type="radio"] {
+  border-radius: 99rem;
+}
+html[data-ui="liquid"] input:is([type="checkbox"], [type="radio"]):hover {
+  background-color: rgba(255, 255, 255, 0.2);
+}
+html[data-ui="liquid"] input:is([type="checkbox"], [type="radio"]):checked {
+  background-color: var(--lq-accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.2 8.400 3.200 3.200 6.400-7'/%3E%3C/svg%3E");
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+html[data-ui="liquid"] input[type="radio"]:checked {
+  background-image: radial-gradient(circle, #fff 0 0.22rem, transparent 0.25rem);
+}
+html[data-ui="liquid"] input:is([type="checkbox"], [type="radio"]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+html[data-ui="liquid"] input:is([type="checkbox"], [type="radio"]):disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+html[data-ui="liquid"] .focus-ring:focus-visible,
+html[data-ui="liquid"] .lg-popover:focus-visible {
+  box-shadow: none;
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+html[data-ui="liquid"] :is(.lq-menu, .lg-popover, .lg-dialog):focus-visible {
+  outline: none;
+}
+
+/* ── Older classes on pages not rebuilt yet ───────────── */
+
+html[data-ui="liquid"] .glass-cinema {
+  background: rgba(24, 24, 30, 0.6);
+  backdrop-filter: blur(24px) saturate(1.5);
+  border-color: transparent;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    var(--lq-shadow-panel);
+}
+html[data-ui="liquid"] .glass-card {
+  background: rgba(255, 255, 255, 0.045);
+  backdrop-filter: blur(14px);
+  border-color: transparent;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+html[data-ui="liquid"] .glass-card:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+html[data-ui="liquid"] .glass-btn {
+  background: rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(12px) saturate(1.4);
+  border-color: transparent;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+html[data-ui="liquid"] .glass-btn:hover {
+  background: rgba(255, 255, 255, 0.17);
+}
+html[data-ui="liquid"] .glass-badge {
+  background: rgba(20, 20, 26, 0.55);
+  backdrop-filter: none;
+  border-color: transparent;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+/* Indigo as text is too dark on this background; hover variants still win. */
+@layer utilities {
+  :where(html[data-ui="liquid"]) .text-primary {
+    color: #a9b2ff;
+  }
+}

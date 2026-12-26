@@ -53,14 +53,14 @@ export function ScrollRow({ children, title }: ScrollRowProps) {
               <button
                 onClick={() => scroll("left")}
                 disabled={!canScrollLeft}
-                className="text-white transition-colors hover:text-white/80 disabled:text-white/20"
+                className="text-white transition-colors hover:text-white/80 disabled:text-white/20 liquid:grid liquid:size-8 liquid:place-items-center liquid:rounded-full liquid:enabled:hover:bg-white/10"
               >
                 <ChevronLeft className="h-5 w-5" />
               </button>
               <button
                 onClick={() => scroll("right")}
                 disabled={!canScrollRight}
-                className="text-white transition-colors hover:text-white/80 disabled:text-white/20"
+                className="text-white transition-colors hover:text-white/80 disabled:text-white/20 liquid:grid liquid:size-8 liquid:place-items-center liquid:rounded-full liquid:enabled:hover:bg-white/10"
               >
                 <ChevronRight className="h-5 w-5" />
               </button>
@@ -75,7 +75,7 @@ export function ScrollRow({ children, title }: ScrollRowProps) {
         {!title && canScrollLeft && (
           <button
             onClick={() => scroll("left")}
-            className="absolute -left-1 top-1/2 z-10 hidden md:flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-opacity hover:bg-black/90 group-hover/scroll:opacity-100"
+            className="absolute -left-1 top-1/2 z-10 hidden md:flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-black/70 text-white opacity-0 liquid:bg-[#26272f]/95 liquid:shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_4px_14px_rgba(0,0,0,0.5)] liquid:hover:bg-[#34353f] transition-opacity hover:bg-black/90 group-hover/scroll:opacity-100"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
@@ -83,7 +83,7 @@ export function ScrollRow({ children, title }: ScrollRowProps) {
         {!title && canScrollRight && (
           <button
             onClick={() => scroll("right")}
-            className="absolute -right-1 top-1/2 z-10 hidden md:flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-opacity hover:bg-black/90 group-hover/scroll:opacity-100"
+            className="absolute -right-1 top-1/2 z-10 hidden md:flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-black/70 text-white opacity-0 liquid:bg-[#26272f]/95 liquid:shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_4px_14px_rgba(0,0,0,0.5)] liquid:hover:bg-[#34353f] transition-opacity hover:bg-black/90 group-hover/scroll:opacity-100"
           >
             <ChevronRight className="h-5 w-5" />
           </button>

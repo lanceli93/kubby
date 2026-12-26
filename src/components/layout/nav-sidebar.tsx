@@ -10,10 +10,16 @@ import { useCurrentDomain } from "@/hooks/use-current-domain";
 import { useDomainItems, useDomainSwitch } from "@/hooks/use-domain-items";
 import { useNavDrawer } from "@/components/layout/nav-drawer";
 import { DomainCard } from "@/components/layout/domain-card";
+import { LiquidMenu } from "@/liquid/shell/liquid-menu";
+import { useUiMode } from "@/liquid/shell/liquid-root";
 
 // Rendered by the (main) layout as a sibling of <PageShell>, never inside it —
 // the shell is transformed while the drawer is open (push-back depth effect).
 export function NavSidebar() {
+  return useUiMode() === "liquid" ? <LiquidMenu /> : <ClassicSidebar />;
+}
+
+function ClassicSidebar() {
   const { open, setOpen } = useNavDrawer();
   const onClose = useCallback(() => setOpen(false), [setOpen]);
   const pathname = usePathname();

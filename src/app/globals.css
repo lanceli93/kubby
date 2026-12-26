@@ -11,6 +11,9 @@
 @source not "../../.claude";
 
 @custom-variant dark (&:is(.dark *));
+/* Liquid glass UI (src/liquid/README.md). Set on <html> per route; photos,
+   music and TV stay "classic". */
+@custom-variant liquid (html[data-ui="liquid"] &);
 
 /* Hide scrollbar but keep scroll functionality */
 .scrollbar-hide {

@@ -9,6 +9,8 @@ import { DomainCookieSync } from "@/components/layout/domain-cookie-sync";
 import { NowPlayingBarGate } from "@/components/music/now-playing-bar-gate";
 import { NavDrawerProvider, PageShell } from "@/components/layout/nav-drawer";
 import { NavSidebar } from "@/components/layout/nav-sidebar";
+import { ShellMain } from "@/liquid/shell/shell-main";
+import { LiquidStageProvider } from "@/liquid/stage/liquid-stage";
 
 export default function MainLayout({
   children,
@@ -22,19 +24,22 @@ export default function MainLayout({
           {/* Mounted unconditionally so playback (and the persistent <audio>)
               survives route navigation; only the visible bar is gated below. */}
           <MusicPlayerProvider>
-            <NavDrawerProvider>
-              {/* The drawer opening pushes this shell back into depth; the
-                  drawer itself is a sibling so it is never transformed. */}
-              <PageShell>
-                <DomainCookieSync />
-                <AppHeader />
-                <main className="flex-1 overflow-hidden pb-14 md:pb-0">{children}</main>
-                <GlobalScanBar />
-                <NowPlayingBarGate />
-                <BottomTabs />
-              </PageShell>
-              <NavSidebar />
-            </NavDrawerProvider>
+            {/* WebGL canvas behind the page; idle outside the film routes. */}
+            <LiquidStageProvider>
+              <NavDrawerProvider>
+                {/* The drawer opening pushes this shell back into depth; the
+                    drawer itself is a sibling so it is never transformed. */}
+                <PageShell>
+                  <DomainCookieSync />
+                  <AppHeader />
+                  <ShellMain>{children}</ShellMain>
+                  <GlobalScanBar />
+                  <NowPlayingBarGate />
+                  <BottomTabs />
+                </PageShell>
+                <NavSidebar />
+              </NavDrawerProvider>
+            </LiquidStageProvider>
           </MusicPlayerProvider>
         </ScanProvider>
       </QueryProvider>

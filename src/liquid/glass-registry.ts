@@ -13,6 +13,8 @@ export interface GlassEntry {
   group?: string;
   /** Selected segment inside a pill, drawn as a raised milk-glass thumb. */
   thumb?: () => HTMLElement | null;
+  /** A panel grows out of this element (the button that opened it). */
+  from?: () => HTMLElement | null;
 }
 
 const entries = new Set<GlassEntry>();

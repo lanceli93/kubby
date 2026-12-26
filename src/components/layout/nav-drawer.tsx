@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
+import { useUiMode } from "@/liquid/shell/liquid-root";
 
 // Push-back nav drawer. The open flag lives here (above the page shell) so the
 // drawer can be rendered OUTSIDE the shell: opening it transforms the whole
@@ -37,7 +38,10 @@ const CLOSE_SETTLE_MS = 560;
  * behave normally. The dim layer doubles as the click-to-close target.
  */
 export function PageShell({ children }: { children: React.ReactNode }) {
-  const { open, setOpen } = useNavDrawer();
+  const { open: menuOpen, setOpen } = useNavDrawer();
+  // The liquid menu is a panel over the page; only the classic drawer pushes
+  // the shell back.
+  const open = useUiMode() === "classic" && menuOpen;
   // `settled` = closed AND the close transition has finished. Opening flips it
   // during render (adjust-state-on-prop-change), closing flips it back after
   // the transition via a timer, so `closing` keeps the transform alive just

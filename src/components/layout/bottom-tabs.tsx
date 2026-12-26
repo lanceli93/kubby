@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { House, Film, Images, Music, Tv, Search, Settings } from "lucide-react";
 import { useCurrentDomain } from "@/hooks/use-current-domain";
+import { LiquidTabs } from "@/liquid/shell/liquid-tabs";
+import { useUiMode } from "@/liquid/shell/liquid-root";
 
 const homeTab = { label: "Home", href: "/", icon: House };
 const searchTab = { label: "Search", href: "/search", icon: Search };
@@ -17,6 +19,10 @@ const mediaTabByDomain = {
 };
 
 export function BottomTabs() {
+  return useUiMode() === "liquid" ? <LiquidTabs /> : <ClassicTabs />;
+}
+
+function ClassicTabs() {
   const pathname = usePathname();
   const domain = useCurrentDomain();
 

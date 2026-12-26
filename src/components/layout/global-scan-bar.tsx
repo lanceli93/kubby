@@ -22,7 +22,7 @@ export function GlobalScanBar() {
   };
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-50 flex flex-col gap-0 pointer-events-none">
+    <div className="fixed inset-x-0 bottom-0 z-50 flex flex-col gap-0 pointer-events-none liquid:bottom-4 liquid:items-center liquid:gap-2 liquid:max-md:bottom-[calc(5.25rem+env(safe-area-inset-bottom))]">
       {Array.from(scans.entries()).map(([libraryId, state]) => {
         const { scanning, progress, result, skipped } = state;
         const isDone = result?.startsWith("done:");
@@ -34,7 +34,7 @@ export function GlobalScanBar() {
         const isExpanded = expandedSkips.has(libraryId);
 
         return (
-          <div key={libraryId} className="pointer-events-auto">
+          <div key={libraryId} className="pointer-events-auto liquid:w-[28rem] liquid:max-w-[calc(100vw-2rem)] liquid:overflow-hidden liquid:rounded-[1.1rem] liquid:bg-[#1c1d24]/95 liquid:shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_1rem_2.5rem_rgba(0,0,0,0.6)]">
             {/* Progress track */}
             {scanning && (
               <div className="h-0.5 w-full bg-primary/20">
@@ -45,7 +45,7 @@ export function GlobalScanBar() {
               </div>
             )}
             {/* Text */}
-            <div className="flex items-center justify-center bg-black/80 backdrop-blur-md px-4 py-2 text-xs">
+            <div className="flex items-center justify-center bg-black/80 backdrop-blur-md liquid:bg-transparent liquid:backdrop-blur-none px-4 py-2 text-xs">
               {scanning && progress && (
                 <span className="max-w-[80vw] truncate text-white/80">
                   {progress.title
@@ -77,7 +77,7 @@ export function GlobalScanBar() {
             </div>
             {/* Expanded skip list */}
             {isDone && isExpanded && skipped.length > 0 && (
-              <div className="bg-black/80 backdrop-blur-md px-4 pb-3 pt-1 text-xs max-h-48 overflow-y-auto">
+              <div className="bg-black/80 backdrop-blur-md liquid:bg-transparent liquid:backdrop-blur-none px-4 pb-3 pt-1 text-xs max-h-48 overflow-y-auto">
                 <p className="text-white/60 mb-1.5 font-medium">{tHome("skippedFolders")}</p>
                 <div className="flex flex-col gap-1">
                   {skipped.map((item, idx) => (

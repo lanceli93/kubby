@@ -20,6 +20,8 @@ import { useHasTvLibrary } from "@/hooks/use-has-tv-library";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useDomainItems, useDomainSwitch } from "@/hooks/use-domain-items";
 import { DomainCard } from "@/components/layout/domain-card";
+import { LiquidHeader } from "@/liquid/shell/liquid-header";
+import { useUiMode } from "@/liquid/shell/liquid-root";
 
 function KubbyLogo({ className }: { className?: string }) {
   return (
@@ -49,6 +51,11 @@ interface Library {
 }
 
 export function AppHeader() {
+  return useUiMode() === "liquid" ? <LiquidHeader /> : <ClassicHeader />;
+}
+
+// Photos, music and TV keep this header until those domains are redesigned.
+function ClassicHeader() {
   const { setOpen: setDrawerOpen } = useNavDrawer();
   const pathname = usePathname();
   const searchParams = useSearchParams();
