@@ -10,6 +10,8 @@ export interface ImageMeta {
   focus: { x: number; y: number; r: number } | null;
   /** Dominant hue/saturation, skin tones discounted. */
   hue: number;
+  /** Strongest hue that is not brown or orange; null when there is hardly any. */
+  accent: number | null;
   sat: number;
   /** Average colour, also the stand-in while nothing is loaded. */
   avg: [number, number, number];
@@ -17,7 +19,7 @@ export interface ImageMeta {
   broken: boolean;
 }
 
-const EMPTY: ImageMeta = { aspect: null, focus: null, hue: 0.63, sat: 0.08, avg: [40, 40, 46], thumb: null, broken: false };
+const EMPTY: ImageMeta = { aspect: null, focus: null, hue: 0.63, accent: null, sat: 0.08, avg: [40, 40, 46], thumb: null, broken: false };
 
 const isRemote = (path: string) => /^https?:\/\//.test(path);
 
@@ -38,7 +40,7 @@ let probe: CanvasRenderingContext2D | null = null;
  * skin-like pixels, favouring the upper half. Only trusted when the patch is
  * compact; wood, sand and orange light would otherwise pass as faces.
  */
-function analyse(img: HTMLImageElement): Pick<ImageMeta, "focus" | "hue" | "sat" | "avg"> {
+function analyse(img: HTMLImageElement): Pick<ImageMeta, "focus" | "hue" | "accent" | "sat" | "avg"> {
   const w = 48;
   const h = Math.max(8, Math.min(96, Math.round((w * img.naturalHeight) / img.naturalWidth)));
   if (!probe) probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
@@ -74,6 +76,12 @@ function analyse(img: HTMLImageElement): Pick<ImageMeta, "focus" | "hue" | "sat"
     const v = bins[i] + 0.5 * (bins[(i + 1) % 24] + bins[(i + 23) % 24]);
     if (v > best) { best = v; hb = i; }
   }
+  let accent: number | null = null;
+  let second = best * 0.07;
+  for (let i = 0; i < 24; i++) {
+    if (i <= 3) continue;
+    if (bins[i] > second) { second = bins[i]; accent = (i + 0.5) / 24; }
+  }
   let focus: ImageMeta["focus"] = null;
   const cover = skinSum / n;
   if (cover > 0.015 && cover < 0.62) {
@@ -107,6 +115,7 @@ function analyse(img: HTMLImageElement): Pick<ImageMeta, "focus" | "hue" | "sat"
   return {
     focus,
     hue: (hb + 0.5) / 24,
+    accent,
     sat: Math.min(1, (chroma / n) * 5),
     avg: [Math.round(r / n), Math.round(g / n), Math.round(b / n)],
   };

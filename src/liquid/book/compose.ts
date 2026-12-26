@@ -2,7 +2,7 @@ import type { ImageMeta } from "./images";
 import { PAGE_H, PAGE_W, type ImageItem, type PageSpec, type TextItem } from "./layout";
 import { clamp } from "./util";
 
-export const PAPER = "#edeae3";
+export const PAPER = "#efe9dc";
 const INK = "#17171a";
 const FAMILY = 'KubbyBook, "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", "Hiragino Sans", sans-serif';
 
@@ -20,12 +20,21 @@ export function loadBookFont(): Promise<void> {
   return fontJob;
 }
 
+/**
+ * Hue for cloth and coloured pages. Browns and oranges would vanish on a walnut
+ * table, so those photos give their next strongest colour, or oxblood / moss.
+ */
+export function bindingHue(m: ImageMeta): number {
+  if (m.sat < 0.05) return 0.6;
+  if (m.hue < 0.04) return 0.975;
+  if (m.hue > 0.17) return m.hue;
+  return m.accent ?? (m.hue < 0.09 ? 0.975 : 0.24);
+}
+
 /** Muted cloth/paper colour taken from a photo. */
-export function toneCss(m: ImageMeta, light: number, maxSat = 0.37): string {
-  // Browns and oranges read as leather and varnish long before blues look loud.
-  const warm = Math.max(0, 1 - Math.abs(m.hue - 0.075) / 0.09);
-  const s = m.sat < 0.05 ? 0.07 : clamp(m.sat * 0.9, 0.16, maxSat) * (1 - 0.42 * warm);
-  return `hsl(${Math.round((m.sat < 0.05 ? 0.63 : m.hue) * 360)} ${Math.round(s * 100)}% ${Math.round(light * 100)}%)`;
+export function toneCss(m: ImageMeta, light: number, maxSat = 0.42): string {
+  const s = m.sat < 0.05 ? 0.07 : clamp(m.sat * 0.9, 0.16, maxSat);
+  return `hsl(${Math.round(bindingHue(m) * 360)} ${Math.round(s * 100)}% ${Math.round(light * 100)}%)`;
 }
 
 export function setFont(x: CanvasRenderingContext2D, weight: number, size: number, stretch: CanvasFontStretch = "normal", spacing = 0) {

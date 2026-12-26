@@ -4,24 +4,63 @@ import { loadBitmap, type ImageMeta } from "./images";
 import { PAGE_H, PAGE_W, type BookLayout, type PageSpec } from "./layout";
 import type { BookImage } from "./types";
 
+/** A fresh, never decoded copy of a thumbnail: as it came (lossy, drawn from YUV) or lossless (RGB). */
+async function copyOf(thumb: HTMLImageElement | null, lossless: boolean): Promise<HTMLImageElement | null> {
+  if (!thumb) return null;
+  try {
+    let blob: Blob | null;
+    if (lossless) {
+      const c = document.createElement("canvas");
+      c.width = thumb.naturalWidth;
+      c.height = thumb.naturalHeight;
+      c.getContext("2d", { willReadFrequently: true })?.drawImage(thumb, 0, 0);
+      blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/png"));
+    } else blob = await (await fetch(thumb.src)).blob();
+    if (!blob) return null;
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    await new Promise((ok, no) => {
+      img.onload = ok;
+      img.onerror = no;
+      img.src = url;
+    });
+    URL.revokeObjectURL(url);
+    return img;
+  } catch {
+    return null;
+  }
+}
+
+/** The programs outlive the WebGL context, so once per page load is enough. */
+let rehearsed = false;
+
 /**
  * Chrome builds the GPU programs behind canvas text and scaled images the first
  * time they are used, which can take a quarter of a second. Print a throwaway
  * title page and photo page while nobody is waiting.
  */
-export function rehearsePrinting(r: THREE.WebGLRenderer, title: PageSpec, meta: ImageMeta, photo: Drawable | null) {
-  const picture: PageSpec = {
-    ground: { kind: "tone", from: 0, light: 0.3 },
-    items: [
-      { kind: "image", index: 0, x: 0, y: 0, w: PAGE_W, h: PAGE_H, sx: 0, sy: 0, sw: 1, sh: 1 },
-      { kind: "image", index: 0, x: 110, y: 160, w: 470, h: 640, sx: 0.1, sy: 0.1, sw: 0.8, sh: 0.8 },
-      { kind: "text", lines: ["19", "88"], x: 90, y: 820, size: 420, leading: 350, weight: 850, stretch: "condensed", maxW: 1000 },
-    ],
-  };
+export async function rehearsePrinting(r: THREE.WebGLRenderer, title: PageSpec, meta: ImageMeta, photo: Drawable | null) {
+  if (rehearsed) return;
+  rehearsed = true;
+  const im = (x: number, y: number, w: number, h: number, from = 0, size = 1): PageSpec["items"][number] =>
+    ({ kind: "image", index: 0, x, y, w, h, sx: from, sy: from, sw: size, sh: size });
+  const note = (alpha?: number): PageSpec["items"][number] =>
+    ({ kind: "text", lines: ["1988 · 出生"], x: 104, y: 1398, size: 24, leading: 32, weight: 400, alpha, maxW: 900 });
+  const big: PageSpec["items"][number] =
+    { kind: "text", lines: ["19", "88"], x: 90, y: 820, size: 420, leading: 350, weight: 850, stretch: "condensed", maxW: 1000 };
+  // Huge type switches the whole page to another rendering mode, so pictures and
+  // words are tried apart; pictures cropped and whole, enlarged and reduced, on
+  // and off the pixel grid.
+  const words: PageSpec = { ground: { kind: "tone", from: 0, light: 0.3 }, items: [big, note(0.7), note()] };
+  const bleed: PageSpec = { ground: { kind: "black" }, items: [im(0, 0, PAGE_W, PAGE_H, 0.2, 0.5)] };
+  const whole: PageSpec = { ground: { kind: "black" }, items: [im(0, 0, PAGE_W, PAGE_H)] };
+  const small: PageSpec = { ground: { kind: "paper" }, items: [im(110, 160, 470, 640, 0.1, 0.8), im(110, 840, 470, 640, 0.4, 0.25), im(610.5, 160.3, 211.7, 283.1), im(610.5, 900, 480.3, 640.2)] };
   for (const w of [432, 1440]) {
     const x = board(w);
-    // Thumbnails (enlarged) and bitmaps (reduced) take different paths too.
-    for (const [spec, source] of [[title, null], [picture, meta.thumb], [picture, photo]] as const) {
+    // Lossy thumbnails, lossless ones and full bitmaps each take their own path too.
+    const jobs: [PageSpec, Drawable | null][] = [[title, null], [words, null]];
+    for (const spec of [bleed, whole, small]) jobs.push([spec, await copyOf(meta.thumb, false)], [spec, await copyOf(meta.thumb, true)], [spec, photo]);
+    for (const [spec, source] of jobs) {
       const tex = new THREE.CanvasTexture(x.canvas);
       tex.colorSpace = THREE.NoColorSpace;
       drawPage(x, spec, [meta], () => source);

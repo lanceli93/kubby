@@ -4,7 +4,7 @@ import { makeDesk, type Desk } from "./desk";
 import { bendSheet, BOARD, bookThickness, OVERHANG, PH, PW, restPoint, shapeStack, sheet, stack, type Sheet } from "./geometry";
 import { failed, known, loadBitmap, measure, measureAll, type ImageMeta } from "./images";
 import { estimateLeaves, layoutBook, PAGE_H, PAGE_W, type ImageItem } from "./layout";
-import { coverMaterial, edgeMaterial, pageMaterial, studio } from "./materials";
+import { coverMaterial, edgeMaterial, LAMP, pageMaterial, studio } from "./materials";
 import { PageStore, rehearsePrinting } from "./page-store";
 import type { BookImage, BookLabels, BookPerson, BookState, PxRect } from "./types";
 import { clamp, damp, lerp, prefersReducedMotion, smooth, Spring } from "./util";
@@ -62,7 +62,7 @@ export class BookEngine {
   private env: THREE.WebGLRenderTarget;
   private refl: THREE.WebGLRenderTarget | null = null;
   private desk: Desk = makeDesk();
-  private key = new THREE.SpotLight("#fbfbff", 1, 0, 0.54, 1, 0);
+  private key = new THREE.SpotLight(LAMP, 1, 0, 0.6, 1, 0);
   private root = new THREE.Group();
   private lid = new THREE.Group();
   private spine!: THREE.Mesh;
@@ -85,6 +85,7 @@ export class BookEngine {
   private hovering = false;
   private g = 0;
   private gT = 0;
+  private lamp = 0;
   private from: Lens = { s: 200, x: 0, y: 0 };
   private W = 1;
   private H = 1;
@@ -145,9 +146,9 @@ export class BookEngine {
     this.scene.environment = this.env.texture;
     this.scene.environmentIntensity = 0.32;
     const k = this.key;
-    k.position.set(-3.5, 6.6, -1.5);
+    k.position.set(-4.1, 5.7, -0.9);
     k.target.position.set(0, 0, 0.05);
-    k.intensity = 2.95;
+    k.intensity = 3.15;
     k.castShadow = true;
     k.shadow.mapSize.set(2048, 2048);
     k.shadow.radius = 1;
@@ -155,9 +156,9 @@ export class BookEngine {
     k.shadow.normalBias = 0.016;
     k.shadow.camera.near = 3;
     k.shadow.camera.far = 13;
-    const fill = new THREE.DirectionalLight("#eceffb", 0.5);
+    const fill = new THREE.DirectionalLight("#fbe3cb", 0.5);
     fill.position.set(4, 5, 4);
-    this.scene.add(k, k.target, fill, new THREE.AmbientLight("#f0f0f6", 0.46), this.desk.mesh, this.root);
+    this.scene.add(k, k.target, fill, new THREE.AmbientLight("#fbe0c4", 0.46), this.desk.mesh, this.root);
     this.ready = this.build();
   }
 
@@ -169,11 +170,13 @@ export class BookEngine {
     const [photo] = await Promise.all([
       pick < 0 ? null : loadBitmap(this.images[pick].path, 960, new AbortController().signal).catch(() => meta.thumb),
       loadBookFont(),
+      this.desk.load(this.r),
     ]);
     if (this.dead) return;
     const m = coverMaterial(this.person, meta, photo);
     const { pages } = layoutBook(this.person, [{ ...meta, aspect: null }], [0], this.labels);
-    rehearsePrinting(this.r, pages[0], meta, photo);
+    await rehearsePrinting(this.r, pages[0], meta, photo);
+    if (this.dead) return;
     if (photo instanceof ImageBitmap) photo.close();
 
     const board = (w: number, d: number) => new THREE.BoxGeometry(w, BOARD, d);
@@ -326,6 +329,7 @@ export class BookEngine {
     this.resize();
     this.g = this.still || !this.cover ? 1 : 0;
     this.gT = 1;
+    this.lamp = this.g;
     this.speed = 1;
     this.k = this.left = 0;
     this.movers = [];
@@ -866,8 +870,9 @@ export class BookEngine {
         put(l.b, q.hi * 2 + 1, q.b);
         l.a.castShadow = q.t > 0.002 && q.t < 0.998;
       });
-      this.stackR.visible = hR > 0.003;
-      this.stackL.visible = hL > 0.003;
+      // A stack is only edges; without a sheet lying on it there is nothing to show.
+      this.stackR.visible = hR > 0.003 && right < N;
+      this.stackL.visible = hL > 0.003 && this.left > 0;
       if (this.stackR.visible) shapeStack(this.stackR.geometry, x0, hR, block, 1);
       if (this.stackL.visible) shapeStack(this.stackL.geometry, x0, hL, block, -1);
     }
@@ -981,6 +986,12 @@ export class BookEngine {
       this.g = Math.abs(this.gT - this.g) <= least ? this.gT : this.gT > this.g ? Math.max(next, this.g + least) : Math.min(next, this.g - least);
       busy = true;
     }
+    const lit = this.gT && this.g > 0.25 ? 1 : this.gT ? 0 : this.g * 0.6;
+    if (this.lamp !== lit) {
+      this.lamp = damp(this.lamp, lit, this.gT ? 0.2 : 0.05, dt);
+      if (Math.abs(this.lamp - lit) < 0.002) this.lamp = lit;
+      busy = true;
+    }
     if (this.side !== this.sideT && !this.drag && !this.swipe) {
       this.side = damp(this.side, this.sideT, 0.1, dt);
       if (Math.abs(this.side - this.sideT) < 0.001) this.side = this.sideT;
@@ -996,12 +1007,15 @@ export class BookEngine {
     return busy;
   }
 
-  /** Snapshot area snapped to whole device pixels, so it lines up with the full-screen picture. */
+  /** Snapshot area on whole CSS and device pixels at once, so it lines up with the full-screen picture. */
   private coverBox(r: PxRect): PxRect {
     const d = Math.min(devicePixelRatio, 2);
-    const x = Math.round((r.x - r.w * COVER_PAD.x) * d) / d;
-    const y = Math.round((r.y - r.h * COVER_PAD.top) * d) / d;
-    return { x, y, w: Math.ceil(r.w * (1 + 2 * COVER_PAD.x) * d) / d, h: Math.ceil(r.h * (1 + COVER_PAD.top + COVER_PAD.bottom) * d) / d };
+    let step = 1;
+    while (step < 8 && Math.abs(step * d - Math.round(step * d)) > 0.001) step++;
+    const down = (v: number) => Math.floor(v / step) * step;
+    const x = down(r.x - r.w * COVER_PAD.x);
+    const y = down(r.y - r.h * COVER_PAD.top);
+    return { x, y, w: down(r.w * (1 + 2 * COVER_PAD.x)) + 2 * step, h: down(r.h * (1 + COVER_PAD.top + COVER_PAD.bottom)) + 2 * step };
   }
 
   private drawCover() {
@@ -1019,7 +1033,7 @@ export class BookEngine {
     }
     this.pose();
     this.project(this.lens(), w, h);
-    this.desk.u.uDesk.value = 0;
+    this.desk.u.uDesk.value = this.desk.u.uLamp.value = 0;
     this.r.shadowMap.needsUpdate = true;
     this.r.render(this.scene, this.cam);
     const out = c.canvas;
@@ -1036,7 +1050,9 @@ export class BookEngine {
   private drawFull() {
     this.project(this.lens(), this.W, this.H);
     const u = this.desk.u;
-    u.uDesk.value = smooth(clamp(this.g * 1.15));
+    // The page goes dark first, then the lamp comes up while the cover swings open.
+    u.uDesk.value = smooth(clamp(this.g * 1.3));
+    u.uLamp.value = this.lamp;
     this.r.shadowMap.needsUpdate = true;
     if (this.refl) {
       u.uReflM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
@@ -1064,6 +1080,7 @@ export class BookEngine {
     this.store?.dispose();
     this.refl?.dispose();
     this.env.dispose();
+    this.desk.dispose();
     this.key.shadow.map?.dispose();
     this.scene.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
