@@ -23,7 +23,7 @@ export const getStage = () => {
 
 export const isWallPath = (p: string) => p === "/" || p === "/movies";
 export const isScenePath = (p: string) => /^\/(movies|people)\/[^/]+$/.test(p) && p !== "/movies/recommend";
-export const sceneHref = (s: Pick<StageScene, "kind" | "id">) => sessionStorage.getItem("stage-dev") ? `/movies/stage-dev?id=${s.id}&kind=${s.kind}` : (s.kind === "person" ? `/people/${s.id}` : `/movies/${s.id}`);
+export const sceneHref = (s: Pick<StageScene, "kind" | "id">) => (s.kind === "person" ? `/people/${s.id}` : `/movies/${s.id}`);
 
 /** How many history entries lie between this page and the wall it was opened from. */
 const DEPTH_KEY = "kubby-stage-depth";
@@ -34,6 +34,7 @@ const depth = {
 
 let owners = 0; // detail pages that currently declare a picture
 let lastPress = 0; // pointer presses inside the page
+let here = ""; // path of the page on screen
 let popped = false; // the navigation under way came from back / forward
 
 /** True while the current page was reached with back / forward. */
@@ -60,7 +61,7 @@ export function LiquidStageProvider({ children }: { children: React.ReactNode })
       if (isWallPath(location.pathname)) {
         depth.set(0);
         getStage().closeToWall(holdSlab());
-      } else depth.set(depth.get() - 1);
+      } else if (isScenePath(here) && isScenePath(location.pathname)) depth.set(depth.get() - 1); // not when leaving the player
     };
     window.addEventListener("pointerdown", press, true);
     window.addEventListener("popstate", pop);
@@ -71,6 +72,7 @@ export function LiquidStageProvider({ children }: { children: React.ReactNode })
   }, []);
 
   useEffect(() => {
+    here = pathname;
     const stage = getStage();
     const wall = isWallPath(pathname);
     const scene = isScenePath(pathname);

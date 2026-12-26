@@ -102,6 +102,7 @@ uniform int uThumbs;
 uniform vec4 uInfo;            // dark, frosted foot of the slab: x, top, half width, fade height
 uniform float uInfoA;
 uniform vec3 uSheen;
+uniform bool uOnTop;           // the slab covers other glass instead of melting with it
 uniform float uSolid;          // slab presence: thins its shadow and rim with it
 ${MARKS_DECL}
 out vec4 o;
@@ -124,6 +125,11 @@ Field field(vec2 p) {
       float n = max(length(g), .3);
       a = vec3(a.x / n, g / n);
     } else a = roundBox(q, uS[i].zw, uP[i].x);
+    if (i == 0 && uOnTop) {
+      f.d = a.x; f.g = a.yz; f.w = uP[0].y; f.h = uP[0].z; f.e = uM[0].x; f.f = uM[0].y; group = -1.;
+      if (a.x < 0.) return f;
+      continue;
+    }
     bool melt = group == 0. || uM[i].z == 0. || group == uM[i].z;
     float k = melt ? uP[i].w : 1.5, h = clamp(.5 + .5 * (f.d - a.x) / k, 0., 1.);
     f.d = mix(f.d, a.x, h) - k * h * (1. - h);

@@ -69,6 +69,9 @@ const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").match
  */
 export class StageEngine {
   private renderer: Renderer | null = null;
+  /** Emptied but compiled: reused when the stage wakes up again. */
+  private parked: Renderer | null = null;
+  private bootId = 0;
   private field: TileField | null = null;
   private scenes: Scenes | null = null;
   private readonly bodies = new GlassBodies();
@@ -127,6 +130,7 @@ export class StageEngine {
   private dock: Dock | null = null;
   private plate: Plate | null = null;
   private plateKey = "";
+  private plateBlank = false;
   private plateIn = 0;
   private ignition = 0;
   private lastRect: Rect | null = null;
@@ -141,6 +145,7 @@ export class StageEngine {
   private breathAt = 0;
   private readonly pointer: Pointer = { x: 0, y: 0, in: false, speed: 0, t: 0, target: null };
   private raf = 0;
+  private inFrame = false;
   private last = 0;
   private quiet = 0;
   private restTimer = 0;
@@ -235,7 +240,7 @@ export class StageEngine {
     if (on) {
       if (this.status === "on") {
         this.listen();
-        this.bodies.invalidate();
+        this.bodies.appearAtOnce();
         this.wallDirty = true;
         this.wake();
         this.publishForced();
@@ -244,6 +249,9 @@ export class StageEngine {
       this.unlisten();
       this.stop();
       this.view = "none";
+      this.pendingScene = null;
+      this.wish = null;
+      this.carry = false;
       this.flood.set(0);
       this.land = null;
       this.dock = null;
@@ -270,6 +278,7 @@ export class StageEngine {
   private async boot() {
     const canvas = this.canvas;
     if (!canvas || this.status === "unsupported" || this.renderer) return;
+    const id = ++this.bootId; // only the latest attempt may finish
     this.setStatus("booting");
     this.still = reducedMotion();
     const gl = canvas.getContext("webgl2", {
@@ -284,7 +293,10 @@ export class StageEngine {
     // texture size follows the physical width of a tile at this screen size
     const guess = this.W < 640 ? this.W / 3 : ((this.H - 8.4 * this.rem) / 3) * (2 / 3);
     const tileW = (this.source?.layout.tileW ?? guess) * this.dpr;
-    const renderer = new Renderer(canvas, gl, { posterWidth: tileW <= 205 ? 256 : 384, onArrive: () => this.wake() });
+    const posterWidth = tileW <= 205 ? 256 : 384;
+    const kept = this.parked;
+    const renderer = kept?.canvas === canvas && kept.posters.width === posterWidth ? kept : new Renderer(canvas, gl, { posterWidth, onArrive: () => this.wake() });
+    this.parked = null;
     try {
       await Promise.all([renderer.programs, this.loadFont()]);
     } catch (e) {
@@ -292,8 +304,10 @@ export class StageEngine {
       if (!gl.isContextLost()) this.setStatus("unsupported");
       return;
     }
+    if (id !== this.bootId) return;
     if (!this.wanted || this.canvas !== canvas) {
       renderer.release();
+      this.parked = renderer;
       this.setStatus("off");
       return;
     }
@@ -311,9 +325,11 @@ export class StageEngine {
     if (this.pendingScene) {
       const s = this.pendingScene;
       this.pendingScene = null;
+      this.view = "none"; // nothing has been shown yet: this is an entrance, not an update
       this.showScene(s);
     }
     this.listen();
+    this.bodies.appearAtOnce();
     this.setStatus("on");
     this.wallDirty = true;
     this.wake();
@@ -335,9 +351,16 @@ export class StageEngine {
     this.plateKey = "";
     this.glass.plate = this.glass.shotTex = null;
     if (!lost) {
+      // left on purpose: the page declares its picture afresh when it returns.
+      // (After a lost context the scenes are kept, the page is still there.)
       this.scenes?.free();
+      this.scenes = null;
       r.release();
-    } else r.loader.dispose();
+      this.parked = r;
+    } else {
+      r.loader.dispose();
+      this.parked = null;
+    }
   }
 
   // ── size ───────────────────────────────────────────────
@@ -353,6 +376,7 @@ export class StageEngine {
   private applySize() {
     const r = this.renderer;
     if (!r) return;
+    r.font = this.font;
     r.resize(this.W, this.H, this.dpr);
     this.configureLabels();
     r.plates.free();
@@ -627,7 +651,7 @@ export class StageEngine {
     scenes.reset(s);
     this.home = field.screenBox(tile, this.slabRect(tile, false));
     this.cardFace = this.faceOf(item);
-    this.carry = this.drop.flat.x > 0.5 && this.drop.settled.x > 0.4;
+    this.carry = !this.still && this.drop.flat.x > 0.5 && this.drop.settled.x > 0.4;
     if (!this.carry) this.drop.vanish();
     this.beginOpen();
     return true;
@@ -707,7 +731,13 @@ export class StageEngine {
   /** Back to the wall: the picture shrinks into its poster. `hold` keeps the slab there afterwards. */
   closeToWall(hold: boolean) {
     const { field, scenes } = this;
-    if (this.view !== "scene" || !field || !scenes) return;
+    if (this.view !== "scene") return;
+    if (!field || !scenes) { // still booting: nothing to animate, just forget the picture
+      this.pendingScene = null;
+      this.view = "wall";
+      this.flood.set(0);
+      return;
+    }
     scenes.commit();
     scenes.commit();
     const id = scenes.current?.id ?? "";
@@ -722,6 +752,7 @@ export class StageEngine {
       }
     }
     this.land = tile;
+    if (this.still) this.drop.vanish();
     this.solo = !tile;
     this.keyed = !!tile && hold;
     this.selected = this.keyed ? tile!.index : -1;
@@ -730,7 +761,7 @@ export class StageEngine {
       if (tile.item) this.cardFace = this.faceOf(tile.item);
     } else {
       const c = scenes.slots[scenes.base].scene;
-      this.cardFace = { layer: c ? scenes.posterLayer(c, this.renderer!.posters) : -1, source: SRC_POSTER, aspect: 2 / 3 };
+      this.cardFace = { layer: c ? scenes.posterLayer(c) : -1, source: SRC_POSTER, aspect: 2 / 3 };
       const k = 0.62;
       this.home = { x: (this.W * (1 - k)) / 2, y: (this.H * (1 - k)) / 2, w: this.W * k, h: this.H * k };
     }
@@ -741,16 +772,6 @@ export class StageEngine {
     this.wallDirty = true;
     this.publish();
     this.wake();
-  }
-
-  /** The page that owned the picture went away and nothing replaced it. */
-  leaveScene() {
-    if (this.view === "scene") {
-      this.view = this.wall ? "wall" : "none";
-      this.flood.set(0);
-      this.publish();
-      this.wake();
-    }
   }
 
   /** 0 = bare picture, 1 = shaded for text. Resolves when it has (nearly) arrived. */
@@ -971,8 +992,18 @@ export class StageEngine {
 
   // ── frame ──────────────────────────────────────────────
 
+  /**
+   * The only place that asks for an animation frame. At most one is ever
+   * outstanding: a second request while one is pending would double the
+   * callbacks every frame until the page locks up.
+   */
+  private schedule(cb: FrameRequestCallback) {
+    if (!this.raf) this.raf = requestAnimationFrame(cb);
+  }
+
   readonly wake = () => {
     this.quiet = 0;
+    if (this.inFrame) return; // the running frame looks at `quiet` when it ends
     clearTimeout(this.restTimer);
     this.restTimer = 0;
     if (this.restPending) {
@@ -982,13 +1013,14 @@ export class StageEngine {
     }
     if (this.raf || !this.renderer || !this.wanted || document.hidden || document.documentElement.dataset.book === "open") return;
     this.last = performance.now();
-    this.raf = requestAnimationFrame(this.frame);
+    this.schedule(this.frame);
   };
 
   private stop() {
     cancelAnimationFrame(this.raf);
     clearTimeout(this.restTimer);
     clearTimeout(this.warmTimer);
+    this.warmTimer = 0;
     this.raf = 0;
     this.restPending = false;
   }
@@ -1005,8 +1037,22 @@ export class StageEngine {
 
   private readonly frame = (now: number) => {
     this.raf = 0;
+    this.quiet++; // back to 0 if anything below moves or calls wake()
+    this.inFrame = true;
+    try {
+      if (this.update(now)) this.quiet = 0;
+    } finally {
+      this.inFrame = false;
+    }
+    if (!this.renderer || !this.wanted || document.hidden) return;
+    if (this.quiet <= 3) this.schedule(this.frame);
+    else this.rest();
+  };
+
+  /** One frame. True while anything is still moving. */
+  private update(now: number): boolean {
     const { renderer: r, field, scenes } = this;
-    if (!r || !field || !scenes) return;
+    if (!r || !field || !scenes) return false;
     const dt = clamp((now - this.last) / 1000, 0.001, 0.034);
     this.last = now;
     const clock = performance.now();
@@ -1081,10 +1127,8 @@ export class StageEngine {
     if (this.dock && this.ignition < 1 && this.drop.settled.x > 0.55) act = true;
     if (this.coat.moving) act = true;
 
-    this.quiet = act ? 0 : this.quiet + 1;
-    if (this.quiet <= 3) this.raf = requestAnimationFrame(this.frame);
-    else this.rest();
-  };
+    return act;
+  }
 
   private context(): TimelineContext {
     const d = this.drop;
@@ -1176,7 +1220,7 @@ export class StageEngine {
       return;
     }
     this.home = field.screenBox(land, this.slabRect(land));
-    if (this.keyed && this.flood.x < CARRY) {
+    if (this.keyed && !this.still && this.flood.x < CARRY) {
       this.pinToCard();
     }
   }
@@ -1257,6 +1301,8 @@ export class StageEngine {
     f.reset();
     // while a card lands, the slab thins out into it
     const thick = ((this.land && this.keyed) || this.carry ? 1 - smoothstep(0, CARRY, q) : 1) * this.spotlight.presence;
+    // the slab lies over controls; the lens keeps melting with its stem
+    f.slabOnTop = this.drop.flat.x > 0.6 && !this.timeline.lensOpen;
     this.drop.draw(f, u, (this.dock?.small ? 20 : 26) * u, thick, this.still);
     this.slabWords(dt, thick);
     this.timeline.draw(f, dt, ctx);
@@ -1288,9 +1334,18 @@ export class StageEngine {
         groups.set(k, [...(groups.get(k) ?? []), q]);
       }
     }
-    const out = [...groups].map(([clip, quads]) => ({ quads, clip: clip ? toRect(clip.getBoundingClientRect()) : null }));
+    const out = [...groups].map(([clip, quads]) => ({ quads, clip: clip ? toRect(clip.getBoundingClientRect()) : null, fade: this.clipFade(clip) }));
     if (this.field!.isFading) this.scenes!.markDirty();
-    return [...out, { quads: lifted, clip: null }];
+    return [...out, { quads: lifted, clip: null, fade: null }];
+  }
+
+  /** Soft ends for a horizontal scroller, only where there is more to scroll to. */
+  private clipFade(el: HTMLElement | null): [number, number, number, number] | null {
+    if (!el || el.scrollWidth <= el.clientWidth + 1) return null;
+    const b = el.getBoundingClientRect();
+    const w = 2 * this.rem;
+    const right = el.scrollWidth - el.clientWidth - el.scrollLeft;
+    return [b.left, b.right, Math.min(el.scrollLeft, w), Math.min(right, w)];
   }
 
   private cardDraw(q: number): CardDraw {
@@ -1327,7 +1382,7 @@ export class StageEngine {
       fade: sw.kind === "fade" || this.still,
       shift: sw.kind === "slide" ? -sw.dir * W * 0.1 * q : 0,
       alpha: 1,
-      faceLayer: sw.kind === "card" ? s.posterLayer(scene, this.renderer!.posters) : -1,
+      faceLayer: sw.kind === "card" ? s.posterLayer(scene) : -1,
       faceSource: SRC_POSTER, faceAspect: 2 / 3,
     };
   }
@@ -1341,6 +1396,7 @@ export class StageEngine {
       const key = `${dock.item.key}|${dock.item.version}|${dock.small}|${Math.round(dock.rect.w)}`;
       if (key !== this.plateKey || !this.plate) {
         this.plateKey = key;
+        this.plateBlank = !dock.item.title && !dock.item.rows.length;
         this.plate = r.plates.get(
           { key: `${dock.item.version}|${dock.small ? 1 : 0}`, title: dock.item.title, rows: dock.item.rows, tier: tierIndex(dock.item.rating), small: dock.small },
           dock.rect.w, this.dpr, rem, this.font,
@@ -1364,10 +1420,11 @@ export class StageEngine {
       f.plateRect = [snap(d.x), snap(d.y + d.h - p.h + (1 - settled) * 10), p.w, p.h];
       const fade = 1.9 * rem;
       f.info = [drop.x.x, d.y + d.h - p.textH - fade, drop.hx.x, fade * 1.25];
-      f.infoAlpha = (dock ? settled : settled * 0.9) * clamp(thick);
+      // a bare picture (bookmark frames) stays clean: no dark foot without words
+      f.infoAlpha = this.plateBlank ? 0 : (dock ? settled : settled * 0.9) * clamp(thick);
       f.slab = [drop.x.x, drop.y.x, drop.hx.x, drop.hy.x];
     } else f.infoAlpha = 0;
-    const alpha = dock ? clamp(settled * 1.3 - 0.3) * this.plateIn * clamp(thick) : 0;
+    const alpha = dock && !this.plateBlank ? clamp(settled * 1.3 - 0.3) * this.plateIn * clamp(thick) : 0;
     f.words = [alpha, 1 - (1 - this.ignition) ** 2, 0, tier];
     f.tint = [...look.rgb, this.coat.x * look.coat * (dock?.small ? 0.7 : 1) * clamp(thick)];
     f.glow = [...look.glow];
@@ -1437,11 +1494,12 @@ export class StageEngine {
     const slab = this.dock && this.plate?.tier === TOP_TIER && this.coat.x > 0.01;
     const tiles = this.view === "wall" && this.flood.x < 0.001 && this.field.hasTopTier(this.dock?.tile ?? null);
     if (!slab && !tiles) return;
+    clearTimeout(this.restTimer);
     this.restTimer = window.setTimeout(() => {
       this.restTimer = 0;
       if (this.raf) return;
       this.restPending = true;
-      this.raf = requestAnimationFrame(this.breatheFrame);
+      this.schedule(this.breatheFrame);
     }, slab ? 6 : 24);
   }
 
@@ -1473,13 +1531,14 @@ export class StageEngine {
       boxes.push({ x: d.x.x - d.hx.x - m, y: d.y.x - d.hy.x - m, w: 2 * (d.hx.x + m), h: 2 * (d.hy.x + m) });
     }
     if (boxes.length) r.drawGlass(this.glass, this.lastSource, boxes);
-    this.rest();
+    if (!this.raf) this.rest(); // unless something woke the full loop meanwhile
   };
 
   /** Rasterise words for visible tiles while idle, so hovering never waits. */
   private warmPlates() {
-    clearTimeout(this.warmTimer);
+    if (this.warmTimer) return;
     this.warmTimer = window.setTimeout(() => {
+      this.warmTimer = 0;
       const { field, renderer: r } = this;
       if (!field || !r || this.view !== "wall" || this.raf && !this.restPending) return;
       for (const t of field.tiles.values()) {
@@ -1516,7 +1575,8 @@ export class StageEngine {
     if (this.bodies.panelOpen || modalOpen()) return false;
     const a = document.activeElement;
     if (a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement) return false;
-    if (this.pointer.in && (this.bodies.inside(this.pointer.target) || this.dock)) return false;
+    const hovering = !!this.dock && this.spotlight.index < 0; // its own slab does not count
+    if (this.pointer.in && (this.bodies.inside(this.pointer.target) || hovering)) return false;
     return true;
   }
 

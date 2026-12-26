@@ -12,6 +12,7 @@ import { SCENE_FS } from "./shaders/scene";
 import { TILE_FLOATS, TILE_FS, TILE_VS } from "./shaders/tiles";
 import type { Rect } from "./math";
 import { resolveImageSrc } from "@/lib/image-utils";
+import { drawTypePoster, parsePoster } from "./type-poster";
 
 type Vec2 = [number, number];
 type Vec3 = [number, number, number];
@@ -19,6 +20,7 @@ type Vec4 = [number, number, number, number];
 
 const BACKDROP: Vec3 = [0.0031, 0.0031, 0.0051]; // #0a0a0f, linear
 const MAX_TILES = 512;
+const NO_ENDS: Vec4 = [-1e5, 1e5, 0, 0];
 
 /** Which array a tile's picture lives in. */
 export const SRC_POSTER = 0;
@@ -105,6 +107,8 @@ export class GlassFrame {
   sheen: Vec3 = [0, 0, 0];
   /** 0..1: how much of the slab is there; its shadow and rim follow. */
   solid = 1;
+  /** Body 0 covers other glass instead of melting with it. */
+  slabOnTop = false;
   // words and coating on the slab
   plate: WebGLTexture | null = null;
   plateRect: Vec4 = [0, 0, 1, 1];
@@ -211,6 +215,7 @@ export class Renderer {
   width = 1;
   height = 1;
   dpr = 1;
+  font = "sans-serif";
 
   private readonly wall: Target;
   private readonly mix: Target;
@@ -269,6 +274,19 @@ export class Renderer {
     return resolveImageSrc(path, this.canvas.width > 2100 ? 2560 : 1920);
   }
 
+  /** Poster texture at wall size, or `large` for the slab and the opening card. */
+  poster(path: string, priority?: number, large = false) {
+    const cache = large ? this.large : this.posters;
+    return cache.want(path, () => {
+      const p = parsePoster(path);
+      if (p.kind === "type") return drawTypePoster(cache.width, cache.height, p.title, p.note, this.font);
+      const small = cache.width <= 256;
+      // a still is cropped to a third of its width, so ask for a wider one
+      const w = p.kind === "still" ? (large ? 1920 : small ? 960 : 1280) : large ? 640 : small ? 360 : 480;
+      return resolveImageSrc(p.path, w);
+    }, priority);
+  }
+
   tick() {
     this.posters.tick();
     this.large.tick();
@@ -297,7 +315,7 @@ export class Renderer {
     gl.uniform1i(loc, unit);
   }
 
-  private quads(items: readonly TileQuad[], lamp: Lamp, u: number, veil: Veil, labels = this.labels) {
+  private quads(items: readonly TileQuad[], lamp: Lamp, u: number, veil: Veil, labels = this.labels, fade: Vec4 | null = null) {
     const { gl, pTile: p } = this;
     this.batch.fill(items, labels);
     if (!this.batch.n) return;
@@ -312,6 +330,7 @@ export class Renderer {
     gl.uniform1f(p.u.uHeight, this.height);
     gl.uniform1f(p.u.uDpr, this.dpr);
     gl.uniform4f(p.u.uLamp, lamp.x, lamp.y, lamp.a, u);
+    gl.uniform4f(p.u.uEnds, ...(fade ?? NO_ENDS));
     gl.uniform4f(p.u.uVeil, veil.top, veil.topStrength, veil.bottom, veil.bottomStrength);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -351,7 +370,7 @@ export class Renderer {
     }
   }
 
-  drawScene(slot: number, s: SceneDraw, items: readonly { quads: TileQuad[]; clip: Rect | null }[], lamp: Lamp, u: number) {
+  drawScene(slot: number, s: SceneDraw, items: readonly { quads: TileQuad[]; clip: Rect | null; fade: Vec4 | null }[], lamp: Lamp, u: number) {
     const { gl, pScene: p } = this;
     const t = this.scenes[slot];
     t.bind(this.canvas.width, this.canvas.height);
@@ -371,7 +390,7 @@ export class Renderer {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     for (const g of items) {
       if (!g.quads.length) continue;
-      const go = () => this.quads(g.quads, lamp, u, NO_VEIL);
+      const go = () => this.quads(g.quads, lamp, u, NO_VEIL, this.labels, g.fade);
       if (g.clip) this.scissored([g.clip], false, go);
       else go();
     }
@@ -425,6 +444,7 @@ export class Renderer {
     gl.uniform1f(u.uInfoA, f.infoAlpha);
     gl.uniform3f(u.uSheen, ...f.sheen);
     gl.uniform1f(u.uSolid, f.solid);
+    gl.uniform1i(u.uOnTop, f.slabOnTop ? 1 : 0);
     gl.uniform4f(u.uPlateRect, ...f.plateRect);
     gl.uniform4f(u.uWords, ...f.words);
     gl.uniform4f(u.uTint, ...f.tint);
@@ -449,6 +469,7 @@ export class Renderer {
   /** Compile paths and first-use driver work, off screen, before anything is visible. */
   warm(f: GlassFrame) {
     const { gl } = this;
+    for (const c of [this.posters, this.blurs, this.large]) void c.texture; // allocate now, not on the first hover
     this.drawWall([], [], { x: 0, y: 0, a: 0 }, 1, NO_VEIL);
     this.drawCard({
       under: "wall", over: 0, centre: [9, 9], half: [9, 9], radius: 2, progress: 0.5, fade: false, shift: 0, alpha: 1,

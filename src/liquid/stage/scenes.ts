@@ -1,10 +1,8 @@
 import { clamp, unit, type Rect, type Spring } from "./math";
-import type { LayerCache } from "./layer-cache";
 import type { Renderer, SceneDraw } from "./renderer";
 import type { Still } from "./still-cache";
 import { TIER_LOOKS, tierIndex } from "./tiers";
 import type { StageScene } from "./types";
-import { resolveImageSrc } from "@/lib/image-utils";
 
 const STILL_FADE_MS = 240;
 
@@ -169,10 +167,9 @@ export class Scenes {
   }
 
   /** The poster doubles as the picture until (or instead of) the still. */
-  posterLayer(scene: StageScene, posters: LayerCache): number {
-    const path = scene.poster;
-    if (!path) return -1;
-    const e = posters.want(path, () => resolveImageSrc(path, posters.width <= 256 ? 360 : 480), 0);
+  posterLayer(scene: StageScene): number {
+    if (!scene.poster) return -1;
+    const e = this.r.poster(scene.poster, 0);
     return e?.ready ? e.layer : -1;
   }
 
@@ -206,7 +203,7 @@ export class Scenes {
       still: tex,
       stillMix: k * k * (3 - 2 * k),
       aspect: s.still?.aspect ?? 16 / 9,
-      posterLayer: this.posterLayer(scene, this.r.posters),
+      posterLayer: this.posterLayer(scene),
       // bright pictures get less exposure and a deeper shade under the words
       floor: clamp(0.05 / Math.max(luma, 0.03), 0.035, 0.42),
       exposure: clamp(1.1 - luma * 0.55, 0.62, 1),

@@ -84,6 +84,7 @@ export class Timeline {
   private fall: Fall | null = null;
   private keyed: string | null = null;
   private active: string | null = null;
+  private hinted: string | null = null;
   private lensRect: Rect | null = null;
   private lensPic = 0; // height of the picture part
   private holdUntil = 0;
@@ -146,6 +147,13 @@ export class Timeline {
     this.wake();
   }
 
+  /** Light a bead without opening its lens, e.g. while its card below is hovered. */
+  light(id: string | null) {
+    if (this.hinted === id) return;
+    this.hinted = id;
+    this.wake();
+  }
+
   /** Keep the lens shut for a moment (after a click on a bead started playback). */
   mute(ms = 700) {
     this.muteUntil = performance.now() + ms;
@@ -205,9 +213,12 @@ export class Timeline {
       const bx = this.beads.find((b) => b.mark.id === this.active)?.x ?? 0;
       const inLens = p.x > l.x - pad && p.x < l.x + l.w + pad && p.y > l.y - pad && p.y < l.y + l.h + pad;
       const onStem = Math.abs(p.x - bx) < 46 * view.u && p.y > l.y && p.y < s.y;
-      if (inLens || onStem) this.holdUntil = now + 130;
+      if (inLens || onStem) {
+        this.holdUntil = now + 130;
+        return this.active;
+      }
       if (now < this.holdUntil) {
-        this.wake();
+        this.wake(); // look again when the grace period is over
         return this.active;
       }
     }
@@ -309,10 +320,10 @@ export class Timeline {
       const gap = 26 * u;
       const half = ((n - 1) * gap) / 2;
       const near = p.in && !this.keyed && Math.abs(p.y - s.y) < 46 * u && Math.abs(p.x - mid) < half + 34 * u;
-      const open = n === 1 || near || g.some((b) => b.mark.id === this.active);
+      const open = n === 1 || near || g.some((b) => b.mark.id === this.active || b.mark.id === this.hinted);
       const at = clamp(mid, s.left + half + 17 * u, s.right - half - 17 * u);
       g.forEach((b, i) => {
-        const on = b.mark.id === this.active;
+        const on = b.mark.id === this.active || b.mark.id === this.hinted;
         const lead = i === n >> 1;
         if ((b.solo !== open || b.count !== n || b.lead !== lead) && lead) this.opt!.onGroup?.(b.mark.id, open ? 1 : n);
         b.solo = open;
@@ -385,7 +396,7 @@ export class Timeline {
           icon.style.transform = `translate(${b.x}px, ${s.y}px) translate(-50%, -50%)`;
           icon.style.opacity = b.gone || !(b.solo || b.lead) ? "0" : String(clamp(b.r.x / (9 * u) - 0.2) * v);
         }
-        if (f.nBeads >= MAX_BEADS) continue;
+        if (f.nBeads >= MAX_BEADS || b.r.x < 0.4) continue;
         const i = f.nBeads++ * 4;
         f.beads.set([b.x, s.y, Math.max(b.r.x, 0) * v, b.lit.x], i);
         f.beadColors.set([...b.rgb, Math.max(b.wide.x, 0)], i);

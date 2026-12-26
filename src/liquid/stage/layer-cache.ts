@@ -74,7 +74,7 @@ export class LayerCache {
   }
 
   /** Get or start loading. Null when every layer is taken by something used this frame. */
-  want(key: string, url: () => string, priority?: number): LayerEntry | null {
+  want(key: string, source: () => string | ImageBitmap, priority?: number): LayerEntry | null {
     let e = this.entries.get(key);
     if (e) {
       e.used = this.clock;
@@ -87,7 +87,13 @@ export class LayerCache {
     this.entries.set(key, e);
     this.slots[layer] = e;
     const entry = e;
-    e.job = this.loader.load({ url: url(), w: this.width, h: this.height, focusY: this.opt.focusY }, priority ?? 1, (r) => {
+    const src = source();
+    if (typeof src !== "string") { // drawn here, nothing to load
+      this.uploads.push({ e: entry, bmp: src });
+      this.onArrive();
+      return e;
+    }
+    e.job = this.loader.load({ url: src, w: this.width, h: this.height, focusY: this.opt.focusY }, priority ?? 1, (r) => {
       if (this.entries.get(key) !== entry) {
         r.bitmap?.close();
         return;

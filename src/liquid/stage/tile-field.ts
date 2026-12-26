@@ -2,6 +2,7 @@ import { clamp, lerp, mixRect, Spring, unit, type Rect } from "./math";
 import { breath, phaseOf, tierIndex, TOP_TIER } from "./tiers";
 import { SRC_LARGE, SRC_POSTER, SRC_WIDE, type Renderer, type TileQuad } from "./renderer";
 import type { StageItem, WallSource } from "./types";
+import { drawTypePoster, parsePoster } from "./type-poster";
 import { resolveImageSrc } from "@/lib/image-utils";
 
 const FADE_MS = 200;
@@ -203,17 +204,18 @@ export class TileField {
     const { r } = this;
     if (item.wide) {
       const path = item.still ?? item.poster;
-      return path ? r.wide.want(path, () => resolveImageSrc(path, 640), priority) : null;
+      if (path && parsePoster(path).kind === "file") return r.wide.want(path, () => resolveImageSrc(path, 640), priority);
+      return r.wide.want(`blank:${item.title}`, () => drawTypePoster(r.wide.width, r.wide.height, "", "", r.font), priority);
     }
     const path = item.poster;
-    return path ? r.posters.want(path, () => resolveImageSrc(path, r.posters.width <= 256 ? 360 : 480), priority) : null;
+    return path ? r.poster(path, priority) : null;
   }
 
   /** The sharper copy used by the slab and by the card when it opens. */
   sharpen(item: StageItem) {
     const path = item.poster;
     if (item.wide || !path) return null;
-    return this.r.large.want(path, () => resolveImageSrc(path, 640), 0);
+    return this.r.poster(path, 0, true);
   }
 
   /** Texture for a tile's face: [layer, source, sharp 0..1]. */

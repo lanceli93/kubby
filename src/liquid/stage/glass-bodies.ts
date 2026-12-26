@@ -23,6 +23,13 @@ const INTERACTIVE = "button, a, label, input, [role=button], [role=slider]";
 export class GlassBodies {
   private readonly bodies = new Map<GlassEntry, Body>();
   private stale = true;
+  private atOnce = true;
+
+  /** The stage takes over from CSS glass: be there on the first frame, don't grow in. */
+  appearAtOnce() {
+    this.atOnce = true;
+    this.stale = true;
+  }
 
   /** Something moved; re-measure on the next frame. */
   invalidate() {
@@ -61,8 +68,10 @@ export class GlassBodies {
       b.radius = parseFloat(getComputedStyle(b.entry.el).borderTopLeftRadius) || 0;
       if (b.show.target === 0 && panel) b.origin = this.originOf(b.entry, r);
       b.show.target = 1;
+      if (this.atOnce) b.show.set(1);
       this.measureThumb(b);
     }
+    this.atOnce = false;
     this.cover();
   }
 

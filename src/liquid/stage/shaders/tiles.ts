@@ -69,6 +69,7 @@ uniform float uDpr;
 uniform vec4 uLamp;   // x, y, intensity, design-px scale
 uniform vec4 uVeil;   // top veil height, its strength, bottom veil height, its strength
 uniform float uHeight;
+uniform vec4 uEnds;   // scroller: left, right, fade width at each end
 out vec4 o;
 ${TIER_RIM}
 const vec3 ACCENT = vec3(.27, .31, .98);
@@ -110,6 +111,7 @@ void main() {
   vec2 q = abs(vLocal) - hs + r;
   float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r;
   float a = clamp(.5 - d * uDpr, 0., 1.) * vMat.w;
+  a *= smoothstep(-.01, uEnds.z, vPos.x - uEnds.x) * smoothstep(-.01, uEnds.w, uEnds.y - vPos.x);
 
   if (vLabel.x > -.5 && vLabel.y > .002) {
     float fromBottom = hs.y - vLocal.y;
