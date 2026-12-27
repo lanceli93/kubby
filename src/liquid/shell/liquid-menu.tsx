@@ -35,7 +35,11 @@ interface LibraryRow {
 
 const menuButton = () => document.getElementById(MENU_BUTTON_ID);
 
-/** The app menu: one glass panel growing out of the menu button. */
+/**
+ * The app menu: one glass panel growing out of the menu button. CSS glass even
+ * over the stage: it covers titles and text of the page, which the canvas
+ * underneath cannot blur.
+ */
 export function LiquidMenu() {
   const { open, setOpen } = useNavDrawer();
   const panel = useRef<HTMLDivElement | null>(null);
@@ -119,14 +123,11 @@ export function LiquidMenu() {
       <Glass
         ref={panel}
         shape="panel"
-        layer="stage"
-        from={menuButton}
         role="dialog"
         aria-modal="true"
         inert={!open}
         tabIndex={-1}
         data-open={open}
-        data-glass-hidden={open ? undefined : ""}
         data-vt-exit=""
         className="lq-menu"
       >

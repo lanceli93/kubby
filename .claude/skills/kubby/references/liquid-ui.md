@@ -63,6 +63,9 @@ Read the two READMEs before touching either; they hold the API, tokens and rules
 - `Renderer.prime()` runs while the shelf is idle, so the first opening does not stall. 2D
   canvases that end up in a texture need `willReadFrequently: true` (GPU readback: 60 ms).
 - Library name on a wall = `LibrarySwitch` (popover with covers, searchable from 9 on).
+- Panels that can lie over page text (the menu, the player picker) are CSS glass (`layer="dom"`),
+  also on stage pages: the canvas is below the DOM, so stage glass blurs the picture but lets
+  titles and text show through sharply. `layer="stage"` is only for glass over the canvas itself.
 - Top bar of the wall: `wall/controls.tsx` has width steps in rem (`NARROW`, `COMPACT`, `WORDS`, `ROOMY`),
   measured with the English labels, which are the longest. After adding or renaming a control, check
   every width from 640 to 2560 in both languages: tabs are centered and the tools are not, so they

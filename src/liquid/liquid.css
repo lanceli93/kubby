@@ -822,7 +822,7 @@ html[data-ui="liquid"] .lq-header[data-menu-open] .lq-header-start > * {
   pointer-events: none;
 }
 
-/* Menu motion (CSS glass): the button's own rectangle grows into the panel. */
+/* Menu motion: the button's own rectangle grows into the panel. */
 html[data-ui="liquid"] .lq-menu {
   transition:
     left 0.2s var(--lq-ease),
@@ -862,22 +862,6 @@ html[data-ui="liquid"] .lq-menu-scroll {
 html[data-ui="liquid"] .lq-menu[data-open="false"]:not([data-warm]) .lq-menu-scroll {
   opacity: 0;
   transition: opacity 0.05s;
-}
-/* Stage glass: the engine animates the body, the element is final at once. */
-html[data-ui="liquid"][data-stage="on"] .lq-menu[data-open="true"] {
-  transition: opacity 0.08s;
-}
-html[data-ui="liquid"][data-stage="on"] .lq-menu[data-open="false"] {
-  left: 0.75rem;
-  top: max(0.75rem, calc(var(--lq-bar-top) - 0.5rem));
-  width: min(20rem, calc(100vw - 1.5rem));
-  height: min(var(--lq-menu-h, 34rem), calc(100dvh - 1.5rem));
-  opacity: 1;
-  transition: visibility 0s linear 0.06s;
-}
-/* still warming up: laid out and painted, but not seen */
-html[data-ui="liquid"][data-stage="on"] .lq-menu[data-open="false"][data-warm] {
-  opacity: 0.004;
 }
 @media (prefers-reduced-motion: reduce) {
   html[data-ui="liquid"] .lq-menu,
