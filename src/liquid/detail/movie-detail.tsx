@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -15,7 +15,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useUserPreferences } from "@/hooks/use-user-preferences";
 import { glassMoved } from "@/liquid/glass-registry";
 import {
-  PosterStrip, SceneFacts, SceneFrame, SceneLead, SceneLink, SceneRating, SceneRows, SceneText, SceneTitle, SceneTool, SceneTools, glide, glideIntoView, overlayOpen, type StripEntry,
+  PosterStrip, SceneFacts, SceneFrame, SceneLead, SceneLink, SceneRating, SceneRows, SceneText, SceneTitle, SceneTool, SceneTools, comesBack, glide, glideIntoView, overlayOpen, type StripEntry,
 } from "@/liquid/scene";
 import { getStage, sceneOf, useLiquidStage, useStageScene } from "@/liquid/stage/liquid-stage";
 import { ItemMenu, type MenuRequest } from "@/liquid/wall/item-menu";
@@ -93,6 +93,14 @@ export function MovieDetail({ id }: { id: string }) {
   useStageScene(known ? { ...sceneOf(film), scrim: phone ? "bottom" : "left" } : null);
   const stage = useLiquidStage();
   const flat = stage.status === "unsupported";
+  // what is below the first screen waits until the picture has arrived, so opening stays smooth
+  const [below, setBelow] = useState(() => comesBack(id));
+  const arrived = flat || (stage.sceneReady && stage.sceneId === id);
+  useEffect(() => {
+    if (below || !arrived) return;
+    const timer = setTimeout(() => startTransition(() => setBelow(true)), 180);
+    return () => clearTimeout(timer);
+  }, [below, arrived]);
   const { step, prev, next } = useNeighbours(movie, fx);
   usePrefetchMovies([prev?.id, next?.id]);
   const related = useRelated(movie, !partial);
@@ -371,41 +379,45 @@ export function MovieDetail({ id }: { id: string }) {
               </div>
             </div>
             {phone && <SceneLead className={styles.below}>{text}</SceneLead>}
-            {marks.bookmarks.length > 0 && (
-              <Section id="bookmarks" title={tm("bookmarks")} count={marks.bookmarks.length}>
-                <BookmarkStrip
-                  movieId={id} bookmarks={marks.bookmarks} look={look} discName={several ? discName : null} flat={flat} reveal={reveal}
-                  onPlay={(b) => play.play({ disc: b.discNumber ?? 1, t: b.timestampSeconds, view: b.viewState, bookmark: true })}
-                  onEdit={setEditing} onRemove={marks.remove} onPick={setPicked} onHover={setHovered}
-                />
-              </Section>
-            )}
-            {movie.cast.length > 0 && (
-              <Section id="cast" title={tm("cast")} count={movie.cast.length} onContextMenu={contextMenu("cast")}>
-                <PosterStrip
-                  label={tm("cast")} wrap={{ cell: 8.6, rows: 2 }} phoneRows={3}
-                  entries={castEntries}
-                  onOpen={(i, el) => stage.open(sceneOf(items.person(movie.cast[i])), el)}
-                />
-              </Section>
-            )}
-            {!!related.data?.length && (
-              <Section id="related" title={t("related")} onContextMenu={contextMenu("related")}>
-                <PosterStrip
-                  label={t("related")} wrap={{ cell: 8.6, rows: 2 }} phoneRows={3}
-                  entries={relatedEntries}
-                  onOpen={(i) => {
-                    const scene = sceneOf(items.film(related.data[i].film));
-                    getStage().travel(scene, "slide", 1);
-                    stage.open(scene);
-                  }}
-                />
-              </Section>
-            )}
-            {!partial && (
-              <Section id="dossier" title={t("dossier")}>
-                <Dossier movie={movie} onDisc={(disc) => play.play({ disc, t: 0 })} onMediaInfo={() => setPanel("info")} />
-              </Section>
+            {below && (
+              <>
+                {marks.bookmarks.length > 0 && (
+                  <Section id="bookmarks" title={tm("bookmarks")} count={marks.bookmarks.length}>
+                    <BookmarkStrip
+                      movieId={id} bookmarks={marks.bookmarks} look={look} discName={several ? discName : null} flat={flat} reveal={reveal}
+                      onPlay={(b) => play.play({ disc: b.discNumber ?? 1, t: b.timestampSeconds, view: b.viewState, bookmark: true })}
+                      onEdit={setEditing} onRemove={marks.remove} onPick={setPicked} onHover={setHovered}
+                    />
+                  </Section>
+                )}
+                {movie.cast.length > 0 && (
+                  <Section id="cast" title={tm("cast")} count={movie.cast.length} onContextMenu={contextMenu("cast")}>
+                    <PosterStrip
+                      label={tm("cast")} wrap={{ cell: 8.6, rows: 2 }} phoneRows={3}
+                      entries={castEntries}
+                      onOpen={(i, el) => stage.open(sceneOf(items.person(movie.cast[i])), el)}
+                    />
+                  </Section>
+                )}
+                {!!related.data?.length && (
+                  <Section id="related" title={t("related")} onContextMenu={contextMenu("related")}>
+                    <PosterStrip
+                      label={t("related")} wrap={{ cell: 8.6, rows: 2 }} phoneRows={3}
+                      entries={relatedEntries}
+                      onOpen={(i) => {
+                        const scene = sceneOf(items.film(related.data[i].film));
+                        getStage().travel(scene, "slide", 1);
+                        stage.open(scene);
+                      }}
+                    />
+                  </Section>
+                )}
+                {!partial && (
+                  <Section id="dossier" title={t("dossier")}>
+                    <Dossier movie={movie} onDisc={(disc) => play.play({ disc, t: 0 })} onMediaInfo={() => setPanel("info")} />
+                  </Section>
+                )}
+              </>
             )}
             {!phone && <Edges prev={prev?.title ?? null} next={next?.title ?? null} onStep={step} />}
           </>

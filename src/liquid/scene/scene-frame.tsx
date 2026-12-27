@@ -12,6 +12,8 @@ import styles from "./scene.module.css";
 /** Scroll positions of pages that were left for another page, for the way back. */
 const kept = new Map<string, number>();
 let popped = -Infinity;
+/** This page is on the way back and was scrolled: it needs its full height at once. */
+export const comesBack = (id: string) => performance.now() - popped < 3000 && kept.has(id);
 if (typeof window !== "undefined") window.addEventListener("popstate", () => (popped = performance.now()));
 
 /** True while something on top of the page should get the keyboard instead. */

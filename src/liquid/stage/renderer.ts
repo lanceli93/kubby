@@ -253,7 +253,7 @@ export class Renderer {
     const pw = opts.posterWidth;
     this.posters = new LayerCache(gl, this.loader, { width: pw, height: pw * 1.5, layers: 160 }, opts.onArrive);
     this.large = new LayerCache(gl, this.loader, { width: 640, height: 960, layers: 5 }, opts.onArrive);
-    this.wide = new LayerCache(gl, this.loader, { width: 640, height: 360, layers: 24 }, opts.onArrive);
+    this.wide = new LayerCache(gl, this.loader, { width: 640, height: 360, layers: 64 }, opts.onArrive);
     this.blurs = new LayerCache(gl, this.loader, { width: 32, height: 48, layers: 256 }, opts.onArrive);
     this.labels = new LabelCache(gl);
     this.headings = new LabelCache(gl, 6);

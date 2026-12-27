@@ -1338,6 +1338,8 @@ export class StageEngine {
     const lifted: TileQuad[] = [];
     for (const t of this.sceneTiles) {
       if (!t.rect) continue;
+      // far off screen: must not take texture layers from what is visible (a film can have hundreds of bookmarks)
+      if (t.rect.y > this.H * 1.3 || t.rect.y + t.rect.h < -this.H * 0.3) continue;
       const up = clamp(t.tile.up.x);
       const rect = up > 0.001 ? mixRect(t.rect, this.sceneSlab(t), up) : t.rect;
       const o = { now, u: this.u * 0.8, angle: -0.7, slabRadius: 20 * this.u };
