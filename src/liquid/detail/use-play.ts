@@ -6,11 +6,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { fetchOk } from "@/components/shared/use-error-toast";
 import { useUserPreferences } from "@/hooks/use-user-preferences";
+import { chosenPlayer, externalPlayer, launchExternal } from "@/lib/external-player";
 import { getStage } from "@/liquid/stage/liquid-stage";
 import type { Bookmark, Movie } from "./types";
-
-const PLAYERS = ["IINA", "PotPlayer"];
-const LOCAL = ["localhost", "127.0.0.1", "::1", "[::1]"];
 
 export interface PlayAt {
   disc?: number | null;
@@ -46,8 +44,8 @@ export function usePlay(movie: Movie | null) {
   const timer = useRef(0);
   const id = movie?.id;
 
-  const player = PLAYERS.includes(prefs?.externalPlayerName ?? "") ? prefs!.externalPlayerName! : null;
-  const external = !!prefs?.externalPlayerEnabled && !!player;
+  const player = chosenPlayer(prefs);
+  const external = !!externalPlayer(prefs);
   const mode = prefs?.externalPlayerMode;
 
   const tell = useCallback((n: Notice, ms = 3000) => {
@@ -65,21 +63,9 @@ export function usePlay(movie: Movie | null) {
 
   const launch = useCallback(
     async (at: PlayAt) => {
-      const done = () => tell({ text: t("launchedIn", { player: player ?? "" }), good: true });
-      const disc = at.disc ?? undefined;
-      if (!LOCAL.includes(location.hostname) || mode === "stream") {
-        const url = `${location.origin}/api/movies/${id}/stream${disc && disc > 1 ? `?disc=${disc}` : ""}`;
-        location.href = player === "IINA"
-          ? `iina://weblink?url=${encodeURIComponent(url)}${at.t ? `&start=${at.t}` : ""}`
-          : `potplayer://${url}${at.t ? ` /seek=${Math.round(at.t)}` : ""}`;
-        done();
-        return;
-      }
       try {
-        await fetchOk(`/api/movies/${id}/play-external`, {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ disc, startSeconds: at.t }),
-        });
-        done();
+        await launchExternal(player!, mode, id!, at);
+        tell({ text: t("launchedIn", { player: player! }), good: true });
       } catch {
         tell({ text: t("externalPlayerFailed"), good: false });
       }

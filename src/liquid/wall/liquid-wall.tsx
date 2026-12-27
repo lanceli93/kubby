@@ -10,18 +10,21 @@ import { useIsAdmin } from "@/hooks/use-is-admin";
 import { arrivedByHistory, getStage, isWallPath, markOpenedFromWall, sceneHref, useStageSnapshot } from "../stage/liquid-stage";
 import { modalOpen } from "../stage/engine";
 import type { WallSource } from "../stage/types";
-import { WALL_SEARCH_ID, WallControls, type OpenPanel } from "./controls";
+import { COMPACT, WALL_SEARCH_ID, WallControls, type OpenPanel } from "./controls";
 import { useCinemaLibraries } from "./filter-panel";
 import type { WallEntry } from "./items";
-import { ItemMenu, playHref, type MenuRequest } from "./item-menu";
+import { ItemMenu, type MenuRequest } from "./item-menu";
 import { featureShape, leadCapacity, makeLayout, type WallGeometry } from "./layout";
-import { clearFilters, filterCount, readQuery, writeQuery, type WallQuery } from "./query";
+import { LibrarySwitch } from "./library-switch";
+import { clearFilters, EVERY, filterCount, readQuery, wantsShelf, writeQuery, type WallQuery } from "./query";
 import { SlabActions } from "./slab-actions";
 import { useWallActions } from "./use-actions";
+import { useShelf } from "./use-shelf";
 import { useWallData, type WallData } from "./use-wall-data";
 
 // Only browsers without WebGL2 ever need the classic cards.
 const DomWall = dynamic(() => import("./dom-wall").then((m) => m.DomWall), { ssr: false });
+const DomShelf = dynamic(() => import("./dom-wall").then((m) => m.DomShelf), { ssr: false });
 
 // The poster wall: home page and /movies, films and people. The pictures are
 // drawn by the stage; this owns the data, the scroll container, the (invisible)
@@ -75,11 +78,16 @@ export function LiquidWall() {
   const query = useMemo(() => readQuery(new URLSearchParams(params.toString())), [params]);
   const leadMax = leadCapacity(view.w, view.h, view.rem);
   const shape = useMemo(() => featureShape(view.w, view.h, view.rem), [view]);
-  const libraries = useCinemaLibraries();
-  const hydrated = useSyncExternalStore(never, () => true, () => false); // the names may be here before the page is taken over
-  const bar = hydrated && libraries.length > 1 && !query.personId && query.tab !== "continue";
-  const { data, loading, error, retry } = useWallData(query, leadMax, shape);
+  const hydrated = useSyncExternalStore(never, () => true, () => false); // the libraries may be here before the page is taken over
+  const libraries = useShelf();
+  const many = hydrated && !!libraries?.length; // more than one library: there is something to choose
+  const wants = wantsShelf(query);
+  const { data, loading, error, retry, warm } = useWallData(query, leadMax, shape, wants && many ? libraries : null, wants && !libraries);
+  const shelf = !!data?.shelf;
+  const scoped = many && !wants && !query.personId && query.tab !== "continue";
+  const bar = scoped && view.w / view.rem < COMPACT;
   const actions = useWallActions();
+  const [switching, setSwitching] = useState(false);
   const [panel, setPanel] = useState<OpenPanel>(params.get("tab") === "genres" ? "filter" : null);
   const [menu, setMenu] = useState<MenuRequest | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -88,13 +96,19 @@ export function LiquidWall() {
   const hidden = stage.view === "scene";
 
   const setQuery = useCallback(
-    (patch: Partial<WallQuery>) => {
+    (patch: Partial<WallQuery>, push = false) => {
       const next = { ...readQuery(new URLSearchParams(location.search)), ...patch };
       const qs = writeQuery(next);
-      window.history.replaceState(null, "", qs ? `${location.pathname}?${qs}` : location.pathname); // Next follows
+      const mark = { [FROM_SHELF]: !!window.history.state?.[FROM_SHELF] };
+      window.history[push ? "pushState" : "replaceState"](push ? { [FROM_SHELF]: true } : mark, "", qs ? `${location.pathname}?${qs}` : location.pathname); // Next follows
     },
     [],
   );
+  /** Back to the libraries: the step that led here is undone, or taken forward when there was none. */
+  const toShelf = useCallback(() => {
+    if (window.history.state?.[FROM_SHELF]) window.history.back();
+    else setQuery({ ...clearFilters(readQuery(new URLSearchParams(location.search))), tab: "all", libraryId: "", search: "" });
+  }, [setQuery]);
 
   // ── heading: whose films, or what the two favourite sections are
   const { data: person } = useQuery<{ name: string }>({
@@ -114,7 +128,7 @@ export function LiquidWall() {
       count: only ? data.second : data.count,
       second: only ? 0 : data.second,
       lead: data.lead, wide: data.key === "continue", heading: !!query.personId || both,
-      features: data.features, caption: true, bar,
+      features: data.features, caption: true, bar, boxes: data.shelf,
     });
   }, [data, view, favorites, both, query.personId, bar]);
 
@@ -126,10 +140,10 @@ export function LiquidWall() {
         ? [{ text: personName, sub: tm("moviesCount", { count: data.count }) }]
         : [];
     return {
-      key: data.key, layout, item: data.item, indexOf: data.indexOf, request: data.request,
+      key: data.key, scope: data.shelf || query.tab !== "all" || query.personId ? undefined : query.libraryId || EVERY, layout, item: data.item, indexOf: data.indexOf, request: data.request,
       headings: titles.map((h, i) => ({ ...h, x: layout.pad, y: layout.headings[i] ?? 0 })),
     };
-  }, [data, layout, both, personName, t, tm]);
+  }, [data, layout, both, personName, query.tab, query.personId, query.libraryId, t, tm]);
 
   // ── hand the list to the stage; remember where we were on each list
   useLayoutEffect(() => {
@@ -137,15 +151,15 @@ export function LiquidWall() {
     const s = getStage();
     const known = s.wallKey === source.key;
     const saved = !known && (arrivedByHistory() || firstLoadRestores()) ? Number(sessionStorage.getItem(scrollKey(source.key)) ?? 0) : 0;
-    s.setWall(source, saved);
+    s.setWall(source, source.item(0)?.box ? shelfScroll(source, s.wallScope, saved) : saved);
   }, [source, fallback]);
 
   // first visit on a slow server: quiet empty frames instead of a black page
   useLayoutEffect(() => {
-    if (!loading || fallback || getStage().wallKey) return;
+    if (!loading || fallback || wants || getStage().wallKey) return;
     const shape = makeLayout({ width: view.w, height: view.h, rem: view.rem, safe: view.safe, count: 60, features: true, caption: true, bar });
     getStage().setWall({ key: "loading", layout: shape, item: () => null, indexOf: () => -1, request: () => {} });
-  }, [loading, fallback, view, bar]);
+  }, [loading, fallback, wants, view, bar]);
 
   const mounted = !!source && !fallback;
   useLayoutEffect(() => {
@@ -194,13 +208,18 @@ export function LiquidWall() {
     (index: number) => {
       const item = data?.item(index);
       if (!item) return;
+      if (item.box) {
+        getStage().select(-1);
+        setQuery({ libraryId: item.id }, true);
+        return;
+      }
       const href = sceneHref(item);
       setPanel(null);
       markOpenedFromWall();
       getStage().openFromWall(index);
       router.push(href);
     },
-    [data, router],
+    [data, router, setQuery],
   );
 
   const indexAt = (x: number, y: number) => (layout ? layout.hit(x, y + (scroller.current?.scrollTop ?? 0)) : -1);
@@ -212,29 +231,48 @@ export function LiquidWall() {
     [data],
   );
 
-  useWallKeys({ layout, data, open, openMenu, disabled: hidden || fallback || !!menu });
+  useWallKeys({ layout, data, open, openMenu, leave: scoped && query.tab === "all" ? toShelf : null, disabled: hidden || fallback || !!menu });
 
-  // warm the route of whatever is under the slab
+  // warm the route of whatever is under the slab, or the films in the box that is pointed at
+  const ready = useCallback((id: string) => void warm(id).then((posters) => getStage().preload(posters)), [warm]);
   useEffect(() => {
     let last = "";
-    return getStage().subscribeHover(() => {
+    let id = 0;
+    const off = getStage().subscribeHover(() => {
       const h = getStage().getHover();
       if (!h || h.item.id === last) return;
       last = h.item.id;
-      router.prefetch(sceneHref(h.item));
+      clearTimeout(id);
+      if (h.item.box) id = window.setTimeout(ready, 60, h.item.id);
+      else router.prefetch(sceneHref(h.item));
     });
-  }, [router]);
+    return () => {
+      clearTimeout(id);
+      off();
+    };
+  }, [router, ready]);
 
   const longPress = useRef(0);
   const total = data ? data.count + data.second : 0;
-  const label = query.tab === "actors" ? tm("actorsCount", { count: total }) : tm("moviesCount", { count: data?.count ?? 0 });
+  const label = shelf ? t("libraries", { count: total - 1 }) : query.tab === "actors" ? tm("actorsCount", { count: total }) : tm("moviesCount", { count: data?.count ?? 0 });
 
   return (
     <div data-domain-home="cinema" className="absolute inset-0">
       <h1 className="sr-only">{personName ? t("filmsOf", { name: personName }) : t(TAB_LABEL[query.tab])}</h1>
       <p className="sr-only" aria-live="polite">{data ? label : ""}</p>
       <WallControls
-        query={query} onChange={setQuery} libraries={bar ? libraries : null} count={!data ? null : query.tab === "actors" ? total : data.count} hidden={hidden}
+        query={query} onChange={(patch) => setQuery(patch)} shelf={wants && many}
+        scope={scoped && (
+          <LibrarySwitch
+            shelf={libraries!} value={query.libraryId || EVERY} films={query.tab === "all"} whole={!query.search && !filterCount(query)} open={switching} onOpenChange={setSwitching}
+            onPick={(libraryId) => {
+              setSwitching(false);
+              setQuery({ libraryId });
+            }}
+            onBack={query.tab === "all" ? toShelf : null}
+          />
+        )}
+        count={!data ? null : query.tab === "actors" ? total : data.count} hidden={hidden}
         width={view.w} rem={view.rem} panel={panel} onPanel={setPanel}
       />
       <div
@@ -268,6 +306,8 @@ export function LiquidWall() {
         onTouchStart={(e) => {
           const p = e.touches[0];
           const i = indexAt(p.clientX, p.clientY);
+          const box = data?.item(i);
+          if (box?.box) ready(box.id);
           clearTimeout(longPress.current);
           if (i >= 0 && !fallback)
             longPress.current = window.setTimeout(() => {
@@ -290,7 +330,7 @@ export function LiquidWall() {
           <div className="sticky left-0 top-0 z-10 h-0 w-0">
             <SlabActions
               ref={slab} entryAt={(i) => data?.entry(i) ?? null} actions={actions} onMenu={openMenu}
-              onPlay={(e) => e.kind === "movie" && router.push(playHref(e.movie))}
+              onPlay={(e) => e.kind === "movie" && actions.play(e.movie, e.section === "continue")}
             />
           </div>
         )}
@@ -299,10 +339,10 @@ export function LiquidWall() {
             {links.map(({ i, item, r }) => (
               <li key={item.key}>
                 <a
-                  href={sceneHref(item)}
+                  href={item.box ? `/?libraryId=${item.id}` : sceneHref(item)}
                   data-wall-index={i}
                   tabIndex={i === links[0]?.i ? 0 : -1}
-                  aria-label={ariaName(data?.entry(i) ?? null)}
+                  aria-label={item.box ? `${item.title}, ${t("films", { count: Number(item.box.note) })}` : ariaName(data?.entry(i) ?? null)}
                   draggable={false}
                   onFocus={(e) => {
                     if (e.currentTarget.matches(":focus-visible")) getStage().select(i);
@@ -322,7 +362,8 @@ export function LiquidWall() {
             )}
           </ul>
         )}
-        {fallback && data && layout && total > 0 && <DomWall data={data} layout={layout} actions={actions} heading={personName ? t("filmsOf", { name: personName }) : undefined} />}
+        {fallback && data && layout && total > 0 && shelf && libraries && <DomShelf shelf={libraries} layout={layout} onOpen={open} />}
+        {fallback && data && layout && total > 0 && !shelf && <DomWall data={data} layout={layout} actions={actions} heading={personName ? t("filmsOf", { name: personName }) : undefined} />}
       </div>
       {!loading && !error && data && total === 0 && data.lead === 0 && !hidden && <EmptyWall query={query} onClear={() => setQuery({ ...clearFilters(query), search: "" })} />}
       {error && (
@@ -334,6 +375,21 @@ export function LiquidWall() {
       {actions.errorToast}
     </div>
   );
+}
+
+/** Marks a history entry made by opening a box. */
+const FROM_SHELF = "kubbyShelf";
+
+/** Where to show the shelf so that the box the films go back into is in view. */
+function shelfScroll({ layout, item }: WallSource, scope: string | undefined, saved: number): number {
+  if (!scope) return saved;
+  for (let i = 0; i < layout.count; i++) {
+    if (item(i)?.id !== scope) continue;
+    const r = layout.rect(i);
+    const y = Math.min(saved, r.y - layout.top);
+    return Math.max(0, Math.min(Math.max(y, r.y + r.h - innerHeight + 24), layout.contentHeight - innerHeight));
+  }
+  return saved;
 }
 
 const TAB_LABEL = { all: "all", continue: "continue", favorites: "favoriteFilms", actors: "favoritePeople" } as const;
@@ -360,11 +416,13 @@ function focusTile(i: number) {
   go();
 }
 
-function useWallKeys({ layout, data, open, openMenu, disabled }: {
+function useWallKeys({ layout, data, open, openMenu, leave, disabled }: {
   layout: WallGeometry | null;
   data: WallData | null;
   open: (i: number) => void;
   openMenu: (i: number, x: number, y: number) => void;
+  /** Esc with nothing selected. */
+  leave: (() => void) | null;
   disabled: boolean;
 }) {
   useEffect(() => {
@@ -424,6 +482,8 @@ function useWallKeys({ layout, data, open, openMenu, disabled }: {
       } else if (e.key === "Escape" && stage.isKeyed) {
         el?.blur();
         stage.select(-1);
+      } else if (e.key === "Escape" && leave) {
+        leave();
       } else if (e.key === "Home" || e.key === "End") {
         e.preventDefault();
         const to = e.key === "Home" ? 0 : layout.count - 1;
@@ -433,7 +493,7 @@ function useWallKeys({ layout, data, open, openMenu, disabled }: {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [layout, data, open, openMenu, disabled]);
+  }, [layout, data, open, openMenu, leave, disabled]);
 }
 
 const firstVisible = (l: WallGeometry, scroll: number) => l.range(scroll + l.top, scroll + l.top + 10)[0] ?? 0;

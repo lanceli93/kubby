@@ -146,6 +146,10 @@ export class Drop {
     if (!this.beads.length) return false;
     this.beads = this.beads.filter((b) => {
       b.t += dt;
+      if (this.hx.target === 0) { // nothing left to flow back to
+        b.r *= Math.exp(-dt * 16);
+        if (b.r < 0.5) return false;
+      }
       b.grow = Math.min(1, b.grow + dt * 9);
       const drag = Math.exp(-dt * 3.4);
       b.vx *= drag;

@@ -5,9 +5,28 @@ import { useTranslations } from "next-intl";
 import { ContinueWatchingCard } from "@/components/movie/continue-watching-card";
 import { MovieCard } from "@/components/movie/movie-card";
 import { PersonCard } from "@/components/people/person-card";
+import { Fan } from "./library-switch";
+import type { Shelf } from "./use-shelf";
 import type { WallData } from "./use-wall-data";
 import type { WallActions } from "./use-actions";
 import type { WallGeometry } from "./layout";
+
+/** The home shelf without WebGL2. */
+export function DomShelf({ shelf, layout, onOpen }: { shelf: Shelf; layout: WallGeometry; onOpen: (index: number) => void }) {
+  return (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-5 sm:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]" style={{ padding: `${layout.top}px ${layout.pad}px 6rem` }}>
+      {shelf.map((b, i) => (
+        <button key={b.id} type="button" onClick={() => onOpen(i)} className="focus-ring group cursor-pointer rounded-[1.2rem] bg-white/[0.05] p-4 text-left hover:bg-white/[0.09]">
+          <Fan box={b} width={360} />
+          <span className="mt-3 flex items-baseline gap-2">
+            <span className="min-w-0 flex-1 truncate text-[1.05rem] font-semibold text-white">{b.name}</span>
+            <small className="tabular-nums text-[#b9b9c9]">{b.count}</small>
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /** The wall without WebGL2: same data and controls, the classic cards in a plain grid. */
 export function DomWall({ data, layout, actions, heading }: { data: WallData; layout: WallGeometry; actions: WallActions; heading?: string }) {

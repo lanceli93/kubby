@@ -52,12 +52,15 @@ export function LiquidStageProvider({ children }: { children: React.ReactNode })
   useEffect(() => (canvas.current ? getStage().attach(canvas.current) : undefined), []);
 
   useEffect(() => {
+    let settle = 0;
     const press = () => {
       lastPress = performance.now();
     };
     // the URL is already the new one here, one React render ahead of the page
     const pop = () => {
       popped = true;
+      clearTimeout(settle); // a step within the same page changes no path, so nothing else would end it
+      settle = window.setTimeout(() => (popped = false), 1400);
       if (isWallPath(location.pathname)) {
         depth.set(0);
         getStage().closeToWall(holdSlab());
@@ -66,6 +69,7 @@ export function LiquidStageProvider({ children }: { children: React.ReactNode })
     window.addEventListener("pointerdown", press, true);
     window.addEventListener("popstate", pop);
     return () => {
+      clearTimeout(settle);
       window.removeEventListener("pointerdown", press, true);
       window.removeEventListener("popstate", pop);
     };

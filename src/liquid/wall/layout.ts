@@ -1,3 +1,4 @@
+import { BOX_RATIO } from "../stage/box";
 import { clamp, type Rect } from "../stage/math";
 import type { WallLayout } from "../stage/types";
 
@@ -21,8 +22,10 @@ export interface LayoutInput {
   features?: boolean;
   /** Two lines of text under every poster. */
   caption?: boolean;
-  /** The row of library names is shown. */
+  /** The library name has a row of its own (narrow screens). */
   bar?: boolean;
+  /** The items are libraries: boxes, as large as fits on one screen. */
+  boxes?: boolean;
 }
 
 const CAPTION = 2.55; // rem
@@ -94,17 +97,18 @@ function columnsFor(width: number, height: number, rem: number): number {
 
 export const padOf = (width: number, rem: number) => (width < 640 ? 0.75 : 1.75) * rem;
 /** Controls take one row on desktop, two on phones. */
-export const topOf = (width: number, rem: number, safe = 0, bar = false) => (width < 640 ? 6.95 : 5.15) * rem + (width < 640 ? safe : 0) + (bar ? 2.75 * rem : 0);
+export const topOf = (width: number, rem: number, safe = 0, bar = false) => (width < 640 ? 6.95 : 5.15) * rem + (width < 640 ? safe : 0) + (bar ? (width < 640 ? 3.4 : 2.9) * rem : 0);
 
 export function makeLayout(o: LayoutInput): WallGeometry {
   const { width: W, height: H, rem, count } = o;
   const pad = padOf(W, rem);
   const top = topOf(W, rem, o.safe, o.bar);
   const phone = W < 640;
-  const gap = Math.round((phone ? 0.5 : 0.75) * rem);
+  const small = Math.round((phone ? 0.5 : 0.75) * rem);
+  const gap = o.boxes ? Math.round((phone ? 0.9 : 1.6) * rem) : small;
   const aw = W - 2 * pad;
   const cols = columnsFor(W, H, rem);
-  const tileW = (aw - (cols - 1) * gap) / cols;
+  const tileW = (aw - (cols - 1) * small) / cols;
   const sections: Section[] = [];
   const headings: number[] = [];
   let y = top;
@@ -129,7 +133,12 @@ export function makeLayout(o: LayoutInput): WallGeometry {
     headings.push(y);
     y += 2.6 * rem;
   }
-  if (o.features && count >= 4) {
+  if (o.boxes) {
+    const b = boxGrid(count, aw, H - top - 1.8 * rem, gap, rem, phone);
+    const used = b.rows * b.h + (b.rows - 1) * gap;
+    y += Math.max(0, H - top - 1.8 * rem - used) * 0.42;
+    grid(count, b.cols, b.w, b.h, (W - b.cols * b.w - (b.cols - 1) * gap) / 2);
+  } else if (o.features && count >= 4) {
     const f = featureShape(W, H, rem);
     const th = tileW * 1.5;
     for (let s = 0, i = 0; s < count; s += f.period, i++) {
@@ -204,8 +213,8 @@ export function makeLayout(o: LayoutInput): WallGeometry {
   };
 
   return {
-    count: total, contentHeight: Math.max(Math.ceil(y + (W < 768 ? 6 : 1.6) * rem), H), top, tileW: sections.at(-1)?.w ?? tileW, gap, pad, cols, headings, sections,
-    labelW: Math.ceil(Math.max(...sections.map((s) => s.w), tileW)),
+    count: total, contentHeight: Math.max(Math.ceil(y + (W < 768 ? 6 : 1.6) * rem), H), top, tileW: o.boxes ? tileW : (sections.at(-1)?.w ?? tileW), gap, pad, cols, headings, sections,
+    labelW: Math.ceil(Math.max(...sections.map((s) => s.w), tileW, widest(W, H, rem, tileW, small))), // the same on every wall, or all text would be drawn again on each change
     rect,
     range(y0, y1) {
       const out: number[] = [];
@@ -245,6 +254,29 @@ export function makeLayout(o: LayoutInput): WallGeometry {
       return at(n, r.x + r.w / 2, dir === "down" ? n.y : n.y + 1e6, true); // land straight below / above
     },
   };
+}
+
+const widest = (W: number, H: number, rem: number, tileW: number, gap: number) => {
+  const { span } = featureShape(W, H, rem);
+  return Math.max(span * tileW + (span - 1) * gap, W < 640 ? 0 : 27 * rem);
+};
+
+/** Columns and size for `n` boxes: the largest that need no scrolling, or a scrolling page of small ones. */
+function boxGrid(n: number, aw: number, high: number, gap: number, rem: number, phone: boolean) {
+  const at = (cols: number, w: number) => ({ cols, rows: Math.ceil(n / cols), w, h: w * BOX_RATIO });
+  if (phone) return at(2, (aw - gap) / 2);
+  const least = 12 * rem;
+  let best: ReturnType<typeof at> | null = null;
+  for (let c = 1; c <= n; c++) {
+    const rows = Math.ceil(n / c);
+    const w = Math.min((aw - (c - 1) * gap) / c, (high - (rows - 1) * gap) / rows / BOX_RATIO, 27 * rem);
+    if (w < least) continue;
+    const holes = c * rows - n;
+    if (!best || w > best.w + 1 || (w > best.w - 1 && holes < best.cols * best.rows - n)) best = at(c, w);
+  }
+  if (best) return best;
+  const c = Math.max(2, Math.floor((aw + gap) / (15 * rem + gap)));
+  return at(c, (aw - (c - 1) * gap) / c);
 }
 
 /** Straight above or below, where tiles of different size stand side by side. */

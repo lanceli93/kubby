@@ -1,4 +1,4 @@
-import { HEADER, ROUND_BOX } from "./common";
+import { HEADER, OPTICS, ROUND_BOX } from "./common";
 import { MARKS_DECL, MARKS_FN } from "./marks";
 
 // Final pass: refracts whatever is underneath through every glass body on
@@ -141,21 +141,7 @@ Field field(vec2 p) {
   return f;
 }
 
-vec2 refr(vec3 n, float t) { vec3 r = refract(vec3(0, 0, -1), n, 1. / 1.46); return r.xy / max(-r.z, .25) * t; }
-float softbox(vec2 p, vec2 c, vec2 b, float s) { vec2 q = abs(p - c) - b; float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.); return smoothstep(s, -s, d); }
-
-// studio: one large softbox up-left, a faint strip down-right, dim ceiling
-vec3 env(vec3 r) {
-  vec2 s = r.xy / (1. + max(r.z, -.6)), u = mat2(.854, .52, -.52, .854) * s;
-  float a = softbox(u, vec2(.04, -.52), vec2(.27, .075), .035) * 11.;
-  a += softbox(u, vec2(.0, -.86), vec2(.62, .05), .09) * 5.;
-  a += softbox(u, vec2(.05, .80), vec2(.34, .035), .07) * 3.6;
-  a += softbox(s, vec2(-.70, .04), vec2(.028, .42), .06) * 3.2;
-  a += softbox(s, vec2(.80, -.1), vec2(.02, .4), .07) * 1.6;
-  float c = smoothstep(.2, -1.1, s.y);
-  return vec3(.90, .95, 1.) * a + vec3(.30, .34, .42) * c * 1.2 + .02;
-}
-
+${OPTICS}
 vec3 content(vec2 p, float l) { return textureLod(uB, p / uRes, l).rgb; }
 vec3 soft(vec2 p, float l) {
   vec3 c = vec3(0); float r = exp2(l) * .8 / uDpr;

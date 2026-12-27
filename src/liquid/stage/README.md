@@ -85,13 +85,14 @@ const { tubeRef, lensRef, tipRef, iconRef, active, countOf, at, select, light, d
 - 颜色全程线性，贴图和离屏目标是 SRGB8_ALPHA8，只有玻璃 pass 编码成 sRGB。
 
 ## 渲染顺序
-`tiles`（墙）→ `scene`（剧照 ×2 槽）→ `card`（移动中才有：墙或旧剧照 + 正在长大的卡片）→ `glass`（对上一步的结果做折射，直接上屏）。前三步各自生成 mip，磨砂就是读高级 mip。
+`box`（片盒）和 `tiles`（墙，同一张目标）→ `scene`（剧照 ×2 槽）→ `card`（移动中才有：墙或旧剧照 + 正在长大的卡片）→ `glass`（对上一步的结果做折射，直接上屏）。前三步各自生成 mip，磨砂就是读高级 mip。
 
 | 文件 | 内容 |
 |---|---|
 | `engine.ts` | 状态机、输入、每帧流程 |
 | `renderer.ts` `gl.ts` | WebGL 资源和四个 pass |
-| `tile-field.ts` | 可见海报、换序滑动、预取 |
+| `tile-field.ts` | 可见海报、换序滑动、预取、从片盒飞出 / 收回 |
+| `box.ts` `shaders/box.ts` | 主页片盒：海报站位、一次画完盒子 + 海报 + 磨砂前板 |
 | `scenes.ts` | 剧照槽、左右切换 |
 | `drop.ts` | 水滴 / 玻璃片的物理 |
 | `glass-bodies.ts` | 量 `glass-registry` 里的控件 |

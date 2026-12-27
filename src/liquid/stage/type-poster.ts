@@ -26,7 +26,7 @@ export function parsePoster(p: string): PosterSource {
 
 export function drawTypePoster(w: number, h: number, title: string, note: string, font: string, ghost = ""): ImageBitmap {
   const c = new OffscreenCanvas(w, h);
-  const x = c.getContext("2d")!;
+  const x = c.getContext("2d", { willReadFrequently: true })!; // drawn in memory: it goes straight into a texture, and fetching it back from the GPU took 60 ms the first time
   // muted, cool to plum: related to the interface, different enough to tell neighbours apart
   const hue = 205 + phaseOf(title) * 115;
   const g = x.createLinearGradient(0, 0, w * 0.35, h);

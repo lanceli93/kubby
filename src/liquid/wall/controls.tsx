@@ -11,12 +11,17 @@ import type { WallQuery, WallTab } from "./query";
 
 export type OpenPanel = "sort" | "filter" | null;
 
-/** Top row of the wall: tabs in the middle; tonight, sort, filter and search on the right. */
-export function WallControls({ query: q, onChange, libraries, count, hidden, width, rem, panel, onPanel }: {
+/** Narrower than this (rem) the buttons are icons only and the library name gets a row of its own. */
+export const COMPACT = 78;
+
+/** Top row of the wall: the library on the left, tabs in the middle; tonight, sort, filter and search on the right. */
+export function WallControls({ query: q, onChange, scope, shelf, count, hidden, width, rem, panel, onPanel }: {
   query: WallQuery;
   onChange: (patch: Partial<WallQuery>) => void;
-  /** Names for the second row; null = no row. */
-  libraries: { id: string; name: string; movieCount?: number }[] | null;
+  /** Title of the wall that switches the library; null where it makes no difference. */
+  scope: React.ReactNode;
+  /** The libraries are on screen: nothing to sort or filter yet. */
+  shelf: boolean;
   count: number | null;
   /** A picture is open: the glass folds away. */
   hidden: boolean;
@@ -28,7 +33,7 @@ export function WallControls({ query: q, onChange, libraries, count, hidden, wid
   const t = useTranslations("wall");
   const th = useTranslations("home");
   const phone = width < 640;
-  const compact = width / rem < 78; // icons only
+  const compact = width / rem < COMPACT; // icons only
   const roomy = width / rem > 104;
   const [searching, setSearching] = useState(false);
   const field = phone && (searching || !!q.search);
@@ -56,7 +61,7 @@ export function WallControls({ query: q, onChange, libraries, count, hidden, wid
           {roomy ? th("heroTonight") : undefined}
         </GlassButton>
       )}
-      {q.tab !== "continue" && (
+      {q.tab !== "continue" && !shelf && (
         <>
           <SortPanel query={q} onChange={onChange} compact={compact} open={panel === "sort"} onOpenChange={(o) => onPanel(o ? "sort" : null)} />
           {q.tab !== "favorites" && <FilterPanel query={q} onChange={onChange} count={count} compact={compact} open={panel === "filter"} onOpenChange={(o) => onPanel(o ? "filter" : null)} />}
@@ -76,19 +81,6 @@ export function WallControls({ query: q, onChange, libraries, count, hidden, wid
     />
   );
 
-  const scope = libraries && (
-    <GlassSegmented
-      layer="stage" size="sm" scroll label={t("library")} value={q.libraryId} onChange={(libraryId) => onChange({ libraryId })} className="h-[2.35rem] max-w-full text-[0.92rem]"
-      items={[
-        { value: "", label: t("allLibraries") },
-        ...libraries.map((l) => ({
-          value: l.id,
-          label: <>{l.name}{q.tab === "all" && l.movieCount !== undefined && <small className="text-[0.94em] font-normal tabular-nums opacity-65">{l.movieCount}</small>}</>,
-        })),
-      ]}
-    />
-  );
-
   return (
     <div
       data-glass-hidden={hidden || undefined}
@@ -105,7 +97,9 @@ export function WallControls({ query: q, onChange, libraries, count, hidden, wid
       )}
       {scope && (
         <div
-          className={`pointer-events-auto absolute flex transition-opacity duration-100 ${phone ? "inset-x-3 top-[calc(var(--lq-bar-top,1.25rem)+6.15rem)]" : "left-[1.75rem] max-w-[calc(100%-3.5rem)] top-[calc(var(--lq-bar-top,1.25rem)+3.4rem)]"} ${phone && panel ? "opacity-0" : ""}`}
+          className={`pointer-events-auto absolute flex gap-[0.45rem] transition-opacity duration-100 ${
+            phone ? "inset-x-3 top-[calc(var(--lq-bar-top,1.25rem)+6.35rem)]" : compact ? "left-[1.75rem] max-w-[calc(100%-3.5rem)] top-[calc(var(--lq-bar-top,1.25rem)+3.4rem)]" : "left-[11.2rem] max-w-[calc(50%-24rem)] top-[var(--lq-bar-top,1.25rem)]"
+          } ${phone && panel ? "opacity-0" : ""}`}
         >
           {scope}
         </div>

@@ -8,7 +8,7 @@ export const TILE_FLOATS = 20;
 
 export const TILE_VS = `${HEADER}
 layout(location=0) in vec4 aRect;   // x, y, w, h in CSS px
-layout(location=1) in vec4 aMat;    // texture layer, corner radius, luminance, alpha
+layout(location=1) in vec4 aMat;    // texture layer, corner radius, rotation, alpha
 layout(location=2) in vec4 aFx;     // 0 tile, 1 glow, 2 text only | tier, SSS angle, raised 0..1
 layout(location=3) in vec4 aSrc;    // source: 0 poster, 1 large poster, 2 landscape | blur layer | sharp-over-blur 0..1 | progress (-1 none)
 layout(location=4) in vec4 aLabel;  // label layer (-1 none), alpha, label height px, label width px
@@ -21,7 +21,8 @@ void main() {
   vec2 h = aRect.zw * .5 * (aFx.x == 1. ? 2.1 : 1.) + 1.;
   vec2 c = aRect.xy + aRect.zw * .5;
   vLocal = (q * 2. - 1.) * h;
-  vPos = c + vLocal;
+  float cs = cos(aMat.z), sn = sin(aMat.z);
+  vPos = c + vec2(cs * vLocal.x - sn * vLocal.y, sn * vLocal.x + cs * vLocal.y);
   vRect = aRect; vMat = aMat; vFx = aFx; vSrc = aSrc; vLabel = aLabel;
   gl_Position = vec4(vPos / uRes * 2. - 1., 0, 1);
 }`;
@@ -102,7 +103,7 @@ void main() {
     vec3 g = textureLod(uPoster, vec3(.5, .5, vMat.x), 8.).rgb;
     vec2 e = vLocal / hs;
     float f = exp(-dot(e, e) * 1.5) * max(0., 1. - dot(e * .48, e * .48));
-    g = max(mix(vec3(dot(g, vec3(.3, .6, .1))), g, vMat.z > 1.5 ? 1.25 : .7), 0.) * vMat.z;
+    g = max(mix(vec3(dot(g, vec3(.3, .6, .1))), g, .7), 0.);
     o = vec4(g * f * .055 * vMat.w * vSrc.z * shade, 0.);
     return;
   }
@@ -133,8 +134,8 @@ void main() {
   }
 
   float rim = smoothstep(-1.4, -.2, d);
-  c = c * vMat.z + rim * mix(.05, .13, smoothstep(.3, -1., vLocal.y / hs.y)) * vMat.z;
+  c += rim * mix(.05, .13, smoothstep(.3, -1., vLocal.y / hs.y));
   if (vFx.y > .5)
-    c = tierRim(c, int(vFx.y + .5), vLocal, hs, d, vPos, uLamp.xyz, uLamp.w, 1. / uDpr, (1. - vFx.w) * vMat.z, vFx.z);
+    c = tierRim(c, int(vFx.y + .5), vLocal, hs, d, vPos, uLamp.xyz, uLamp.w, 1. / uDpr, 1. - vFx.w, vFx.z);
   o = vec4(c * a * shade, a);
 }`;

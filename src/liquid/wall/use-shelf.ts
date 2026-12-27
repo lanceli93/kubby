@@ -1,0 +1,42 @@
+"use client";
+
+import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
+import { stillPoster } from "../stage/type-poster";
+import type { WallBox } from "./items";
+import { EVERY } from "./query";
+
+/** All films first, then every library. */
+export type Shelf = readonly WallBox[];
+
+interface Row {
+  id: string;
+  name: string;
+  count: number;
+  posters: string[];
+  cover: string | null;
+}
+
+/** null while loading; empty with fewer than two movie libraries: then there is nothing to choose. */
+export function useShelf(): Shelf | null {
+  const t = useTranslations("wall");
+  const { data, isError } = useQuery<Row[]>({
+    queryKey: ["libraries", "shelf"], // refreshed together with the libraries
+    queryFn: async () => {
+      const r = await fetch("/api/libraries/shelf");
+      if (!r.ok) throw new Error(String(r.status));
+      return r.json();
+    },
+  });
+  return useMemo(() => {
+    if (!data) return isError ? [] : null;
+    if (data.length < 2) return [];
+    // one from each library, not the ones their own boxes show in front
+    const mixed = [1, 2, 3, 4, 0].flatMap((k) => data.flatMap((l) => l.posters[k] ?? [])).slice(0, 5);
+    return [
+      { id: EVERY, name: t("allFilms"), count: data.reduce((n, l) => n + l.count, 0), posters: mixed },
+      ...data.map((l) => ({ id: l.id, name: l.name, count: l.count, posters: l.cover ? [stillPoster(l.cover), ...l.posters] : l.posters })),
+    ];
+  }, [data, isError, t]);
+}

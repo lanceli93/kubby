@@ -4,6 +4,9 @@
 
 export type WallTab = "all" | "continue" | "favorites" | "actors";
 
+/** `libraryId` when films of all libraries are asked for; empty = the shelf with the libraries. */
+export const EVERY = "all";
+
 export interface WallQuery {
   tab: WallTab;
   libraryId: string;
@@ -82,10 +85,16 @@ export function writeQuery(q: WallQuery): string {
   return p.toString();
 }
 
+/** The one library to look in, or "". */
+export const libraryOf = (q: WallQuery) => (q.libraryId === EVERY ? "" : q.libraryId);
+
+/** Nothing asked for yet: the home page shows the libraries. */
+export const wantsShelf = (q: WallQuery) => q.tab === "all" && !q.libraryId && !q.personId && !q.search && !filterCount(q);
+
 /** Parameters for /api/movies. */
 export function movieParams(q: WallQuery): URLSearchParams {
   const p = new URLSearchParams();
-  if (q.libraryId) p.set("libraryId", q.libraryId);
+  if (libraryOf(q)) p.set("libraryId", libraryOf(q));
   if (q.personId) p.set("personId", q.personId);
   if (q.search) {
     p.set("search", q.search);
@@ -104,7 +113,7 @@ export function movieParams(q: WallQuery): URLSearchParams {
 /** Parameters for /api/people. */
 export function peopleParams(q: WallQuery): URLSearchParams {
   const p = new URLSearchParams();
-  if (q.libraryId) p.set("libraryId", q.libraryId);
+  if (libraryOf(q)) p.set("libraryId", libraryOf(q));
   if (q.search) p.set("search", q.search);
   p.set("sort", q.personSort);
   p.set("sortOrder", q.personOrder);
@@ -116,7 +125,7 @@ export function peopleParams(q: WallQuery): URLSearchParams {
 }
 
 export function filterCount(q: WallQuery): number {
-  // the library is not a filter: it has its own row on the wall
+  // the library is not a filter: it is chosen on the shelf or from the name on the wall
   if (q.tab === "continue" || q.tab === "favorites") return 0;
   return q.tab === "actors" ? q.types.length + q.personTags.length + q.tiers.length : q.genres.length + q.tags.length + q.years.length + (q.studio ? 1 : 0);
 }

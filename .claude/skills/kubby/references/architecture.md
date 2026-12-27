@@ -381,6 +381,7 @@ users ──1:N──> tv_episode_bookmarks ──N:1──> tv_episodes
 - `PUT /api/users/me/password`
 - `GET /api/images/[...path]` — Local image serving
 - `GET /api/libraries` — Library list
+- `GET /api/libraries/shelf` — Movie libraries with film count, newest poster paths and custom cover, for the boxes on the home page
 - **Photos domain:**
   - `GET /api/photos?cursor=&limit=&libraryId=&albumId=` — Timeline page (cursor pagination, sorted `taken_at DESC, id DESC`; cursor = `"{takenAt}_{id}"`; `albumId` restricts to an album's members via subquery). Returns `{ items:[{id,isVideo,takenAt,width,height,durationSeconds,fileName}], nextCursor }`
   - `GET /api/photos/[id]` — Full row + parsed `exif` object

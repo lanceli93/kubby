@@ -1,6 +1,7 @@
+import { boxFront, boxRadius, boxSlots } from "./box";
 import { clamp, lerp, mixRect, Spring, unit, type Rect } from "./math";
 import { breath, phaseOf, tierIndex, TOP_TIER } from "./tiers";
-import { SRC_HERO, SRC_LARGE, SRC_POSTER, SRC_WIDE, type Renderer, type TileQuad } from "./renderer";
+import { SRC_HERO, SRC_LARGE, SRC_POSTER, SRC_WIDE, type BoxLayers, type Renderer, type TileQuad } from "./renderer";
 import type { StageItem, WallSource } from "./types";
 import { drawTypePoster, parsePoster } from "./type-poster";
 import { resolveImageSrc } from "@/lib/image-utils";
@@ -18,6 +19,16 @@ export class Tile {
   readonly phase: number;
   tier: number;
   leaving = false;
+  /** Lean while it comes out of a box or goes back in. */
+  readonly rot = unit(0, 150, 0.95);
+  /** Seconds before it starts to move / to fade. */
+  private wait = 0;
+  private hold = 0;
+  /** A box whose posters are in the air draws only its front, 0..1 = its own posters are back. */
+  readonly shown = unit(1, 900, 1);
+  private late = 0;
+  /** On its way out of or into a box: how far above the others it is drawn. 0 = an ordinary tile. */
+  flight = 0;
 
   constructor(
     readonly key: string,
@@ -36,9 +47,37 @@ export class Tile {
   }
 
   step(dt: number): boolean {
-    let m = false;
-    for (const k of ["x", "y", "w", "h", "alpha", "up"] as const) m = this[k].step(dt) || m;
-    return m;
+    let m = this.up.step(dt);
+    const pending = this.wait > 0 || this.hold > 0 || this.late > 0;
+    if (this.wait > 0) this.wait -= dt;
+    else for (const k of ["x", "y", "w", "h", "rot"] as const) m = this[k].step(dt) || m;
+    if (this.hold > 0) this.hold -= dt;
+    else m = this.alpha.step(dt) || m;
+    if (this.late > 0) this.late -= dt;
+    else m = this.shown.step(dt) || m;
+    if (this.flight && !this.leaving && !m && !pending) this.land();
+    return m || pending;
+  }
+
+  fly(o: { flight: number; stiffness: number; wait?: number; hold?: number; late?: number }) {
+    this.flight = o.flight;
+    this.late = o.late ?? 0;
+    this.wait = o.wait ?? 0;
+    this.hold = o.hold ?? 0;
+    for (const k of ["x", "y", "w", "h", "rot"] as const) this[k].stiffness = o.stiffness;
+  }
+
+  /** An ordinary tile again. */
+  land() {
+    this.fly({ flight: 0, stiffness: 150 });
+    this.rot.target = 0;
+    this.shown.target = 1;
+  }
+
+  /** 1 where it belongs, 0 while it is far from there: words stay off a poster in flight. */
+  get settled(): number {
+    if (!this.flight) return 1;
+    return 1 - clamp((Math.abs(this.x.x - this.x.target) + Math.abs(this.y.x - this.y.target) + Math.abs(this.w.x - this.w.target)) / 90);
   }
 
   /** Current box in content px. */
@@ -83,6 +122,56 @@ export class TileField {
       return !!t && t.index !== i;
     });
     this.sync(!still && !!prev && (!sameList || moved));
+    if (still || !prev || sameList) return;
+    if (next.scope) this.pourOut(this.tiles.get(`b:${next.scope}`));
+    else if (prev.scope) this.gather(this.tiles.get(`b:${prev.scope}`));
+  }
+
+  /** The films of a library leave its box and lay themselves out. */
+  private pourOut(box: Tile | undefined) {
+    const inside = box?.item?.box?.posters;
+    if (!box || !inside?.length) return;
+    const slots = boxSlots(box.box(), inside.length, clamp(box.up.x));
+    let n = 0;
+    for (const t of this.tiles.values()) {
+      if (t.leaving || t.item?.box) continue;
+      const i = t.item?.poster ? inside.indexOf(t.item.poster) : -1;
+      const { rect, rot } = slots[Math.max(i, 0)]; // the rest hides behind the one in front
+      const r = t.item?.wide && !t.item.hero ? { ...rect, h: (rect.w * 9) / 16 } : rect;
+      for (const k of ["x", "y", "w", "h"] as const) {
+        t[k].x = r[k];
+        t[k].v = 0;
+      }
+      t.rot.x = rot;
+      t.rot.target = 0;
+      t.alpha.set(1);
+      t.fly({ flight: t.item?.wide ? 0.5 : i >= 0 ? 9 - i : 1, stiffness: 235, wait: i >= 0 ? 0 : Math.min(n++ * 0.0025, 0.07) });
+    }
+    box.fly({ flight: 20, stiffness: 150 });
+    box.shown.set(0);
+    box.alpha.stiffness = 700;
+  }
+
+  /** ...and go back into it. */
+  private gather(box: Tile | undefined) {
+    const inside = box?.item?.box?.posters;
+    if (!box || !inside?.length) return;
+    const slots = boxSlots(box.home(), inside.length, 0);
+    for (const t of this.tiles.values()) {
+      if (!t.leaving || t.item?.box) continue;
+      const i = t.item?.poster ? inside.indexOf(t.item.poster) : -1;
+      const { rect, rot } = slots[Math.max(i, 0)];
+      t.place(t.item?.wide && !t.item.hero ? { ...rect, h: (rect.w * 9) / 16 } : rect, false);
+      t.rot.target = rot;
+      t.up.set(0);
+      const wide = !!t.item?.wide; // a still has no place among the posters: it goes behind them and fades on the way
+      t.fly({ flight: wide ? 0.5 : i >= 0 ? 9 - i : 1, stiffness: 380, hold: wide ? 0.05 : 0.42 });
+      t.alpha.stiffness = wide ? 500 : 9000;
+    }
+    box.alpha.stiffness = 420;
+    box.shown.set(0);
+    box.shown.target = 1;
+    box.fly({ flight: 20, stiffness: 150, hold: 0.09, late: 0.29 });
   }
 
   /** Make tiles match the visible rows. `animate` = the order changed, let them glide. */
@@ -110,6 +199,7 @@ export class TileField {
         else t.alpha.set(1);
         this.tiles.set(key, t);
       } else {
+        if (t.leaving && t.flight) t.land(); // called back in mid-air
         t.index = i;
         if (item && item !== t.item) {
           t.item = item;
@@ -163,7 +253,7 @@ export class TileField {
   /** Tile box on screen, following the lift onto `dock`. */
   screenBox(t: Tile, dock?: Rect): Rect {
     const a = t.alpha.x;
-    const s = lerp(0.86, 1, a);
+    const s = t.flight ? 1 : lerp(0.86, 1, a);
     const b = t.box();
     const r = { x: b.x + (b.w * (1 - s)) / 2, y: b.y - this.scroll + (b.h * (1 - s)) / 2, w: b.w * s, h: b.h * s };
     return dock && t.up.x > 0.001 ? mixRect(r, dock, t.up.x) : r;
@@ -193,9 +283,11 @@ export class TileField {
     list.sort((i, j) => rank(i) - rank(j));
     let budget = this.r.posters.layers - 12;
     for (const i of list) {
-      if (!budget--) break;
       const item = s.item(i);
-      if (item) this.picture(item, 1 + rank(i));
+      budget -= item?.box?.posters.length ?? 1;
+      if (budget < 0) break;
+      if (item?.box) item.box.posters.forEach((p, k) => this.r.poster(p, 1 + rank(i) + k * 0.4));
+      else if (item) this.picture(item, 1 + rank(i));
       else s.request(i);
     }
   }
@@ -242,13 +334,13 @@ export class TileField {
       const b = this.r.blurs.want(item.blur, () => item.blur!, -1);
       if (b?.ready) blurLayer = b.layer;
     }
-    const label = item?.label;
+    const label = t.settled > 0.01 ? item?.label : undefined;
     return {
       rect,
       layer: f.layer,
       source: f.source,
       radius: lerp(9 * o.u, o.slabRadius, up),
-      luminance: 1,
+      rot: t.rot.x,
       alpha: t.alpha.x * (item ? 1 : 0.7),
       mode: 0,
       tier: t.tier,
@@ -258,7 +350,7 @@ export class TileField {
       sharp: f.sharp,
       progress: item?.progress ?? -1,
       labelLayer: label ? this.r.labels.want({ ...label, width: t.w.target }) : -1,
-      labelAlpha: label ? (item?.hero ? 1 : 1 - clamp(up * 2.2)) : 0, // a large still keeps its own words on the glass
+      labelAlpha: label ? (item?.hero ? 1 : 1 - clamp(up * 2.2)) * t.settled : 0, // a large still keeps its own words on the glass
     };
   }
 
@@ -269,7 +361,7 @@ export class TileField {
       if (y > height || y + cache.h < 0) return [];
       const layer = cache.want({ title: h.text, sub: h.sub, align: "left", lines: 1, width: cache.w });
       return [{
-        rect: { x: h.x, y, w: cache.w, h: cache.h }, layer: 0, source: SRC_POSTER, radius: 0, luminance: 1, alpha: 1, mode: 2 as const, tier: 0,
+        rect: { x: h.x, y, w: cache.w, h: cache.h }, layer: 0, source: SRC_POSTER, radius: 0, rot: 0, alpha: 1, mode: 2 as const, tier: 0,
         angle: 0, raised: 0, blurLayer: -1, sharp: 0, progress: -1, labelLayer: layer, labelAlpha: 1,
       }];
     });
@@ -279,13 +371,39 @@ export class TileField {
   private captionQuad(t: Tile, rect: Rect, u: number): TileQuad | null {
     const c = t.item?.caption;
     const cache = this.r.labels;
-    if (!c || rect.y + rect.h > this.r.height) return null;
+    if (!c || rect.y + rect.h > this.r.height || t.settled < 0.01 || (t.leaving && t.flight)) return null;
     const rem = u * 16;
     return {
       rect: { x: rect.x + rect.w / 2 - cache.w / 2, y: rect.y + rect.h + 2.5 * rem - cache.h, w: cache.w, h: cache.h },
-      layer: 0, source: SRC_POSTER, radius: 0, luminance: 1, alpha: t.alpha.x * (1 - clamp(t.up.x * 1.6)), mode: 2, tier: c.tier, angle: 0, raised: 0, blurLayer: -1, sharp: 0, progress: -1,
+      layer: 0, source: SRC_POSTER, radius: 0, rot: 0, alpha: t.alpha.x * t.settled * (1 - clamp(t.up.x * 1.6)), mode: 2, tier: c.tier, angle: 0, raised: 0, blurLayer: -1, sharp: 0, progress: -1,
       labelLayer: cache.want({ title: c.title, sub: c.sub, right: c.right, align: "left", lines: 1, width: t.w.target, below: true }), labelAlpha: 1,
     };
+  }
+
+  /** Libraries on the shelf, and the one films are just leaving or entering on top. */
+  boxes(rem: number, now: number): BoxLayers | null {
+    const out: BoxLayers = { rest: [], top: [] };
+    for (const t of this.tiles.values()) {
+      const box = t.item?.box;
+      if (!box || t.alpha.x < 0.004) continue;
+      const rect = this.screenBox(t);
+      if (rect.y > this.r.height + 60 || rect.y + rect.h < -60) continue;
+      const lit = clamp(t.up.x, 0, 1.2);
+      const front = boxFront(rect, rem);
+      const { x, y } = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
+      const cards = boxSlots(rect, box.posters.length, lit).map(({ rect: r, rot }, i) => {
+        const e = this.r.poster(box.posters[i]);
+        const k = e?.ready ? clamp((now - e.since) / FADE_MS) : 0;
+        if (e?.ready && k < 1) this.isFading = true;
+        return { x: r.x + r.w / 2 - x, y: r.y + r.h / 2 - y, w: r.w, h: r.h, rot, layer: e?.ready ? e.layer : -1, sharp: k };
+      });
+      (t.flight ? out.top : out.rest).push({
+        rect, alpha: t.alpha.x, shown: t.shown.x, radius: boxRadius(rect, rem), front, lit,
+        labelLayer: this.r.labels.want({ title: t.item!.title, right: box.note, align: "left", lines: 1, width: t.w.target, front: boxFront(t.home(), rem) }),
+        cards: cards.reverse(),
+      });
+    }
+    return out.rest.length || out.top.length ? out : null;
   }
 
   /** Ambient light first, then resting tiles, then whatever is lifted. */
@@ -295,8 +413,10 @@ export class TileField {
     const out: TileQuad[] = [];
     const top: TileQuad[] = [];
     const words: TileQuad[] = [];
+    const air: TileQuad[] = [];
+    const lift = new Map<TileQuad, number>();
     for (const t of this.tiles.values()) {
-      if (t.alpha.x < 0.004) continue;
+      if (t.alpha.x < 0.004 || t.item?.box) continue;
       const rect = this.screenBox(t, dockOf(t));
       if (rect.y > this.r.height + 60 || rect.y + rect.h < -60) continue;
       const w = this.captionQuad(t, this.screenBox(t), o.u);
@@ -304,10 +424,12 @@ export class TileField {
       const angle = t.tier === TOP_TIER ? breath(o.time, t.phase, o.still).angle : 0;
       const q = this.quad(t, rect, { now: o.now, u: o.u, angle, slabRadius: o.slabRadius });
       const base = t.item?.poster && !t.item.wide ? this.r.posters.peek(t.item.poster) : null;
-      if (base?.ready) glow.push({ ...q, layer: base.layer, mode: 1 });
-      (t.up.x > 0.001 ? top : t.leaving ? out : rest).push(q);
+      if (base?.ready && !(t.flight && t.leaving)) glow.push({ ...q, layer: base.layer, mode: 1, alpha: q.alpha * t.settled }); // a pile of posters would shine
+      (t.up.x > 0.001 ? top : t.flight ? air : t.leaving ? out : rest).push(q);
+      if (t.flight && t.up.x <= 0.001) lift.set(q, t.flight);
     }
     top.sort((a, b) => a.raised - b.raised);
-    return [...glow, ...words, ...out, ...rest, ...top];
+    air.sort((a, b) => lift.get(a)! - lift.get(b)!);
+    return [...glow, ...words, ...out, ...rest, ...air, ...top];
   }
 }

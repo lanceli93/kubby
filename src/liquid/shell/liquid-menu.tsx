@@ -157,6 +157,7 @@ function MenuContent({ onClose }: { onClose: () => void }) {
     queryFn: () => fetch("/api/libraries").then((r) => r.json()),
     staleTime: 5 * 60 * 1000,
   });
+  const wall = pathname === "/" || pathname === "/movies";
   const films = Array.isArray(libraries) ? libraries.filter((l) => l.type === "movie") : [];
   const name = session?.user?.name ?? "";
 
@@ -187,7 +188,12 @@ function MenuContent({ onClose }: { onClose: () => void }) {
 
       {cinema && (
         <nav className="lq-menu-group" aria-label={t("films")}>
-          <Row href="/" onClick={onClose} active={pathname === "/" || (pathname === "/movies" && !libraryId)}>
+          {films.length > 1 && (
+            <Row href="/" onClick={onClose} active={wall && !libraryId}>
+              {t("libraries")}
+            </Row>
+          )}
+          <Row href={films.length > 1 ? "/?libraryId=all" : "/"} onClick={onClose} active={wall && (films.length > 1 ? libraryId === "all" : !libraryId)}>
             {t("allFilms")}
             <Count n={films.reduce((n, l) => n + l.movieCount, 0)} />
           </Row>
@@ -195,9 +201,9 @@ function MenuContent({ onClose }: { onClose: () => void }) {
             films.map((l) => (
               <Row
                 key={l.id}
-                href={`/movies?libraryId=${l.id}`}
+                href={`/?libraryId=${l.id}`}
                 onClick={onClose}
-                active={pathname === "/movies" && libraryId === l.id}
+                active={wall && libraryId === l.id}
               >
                 {l.name}
                 <Count n={l.movieCount} />

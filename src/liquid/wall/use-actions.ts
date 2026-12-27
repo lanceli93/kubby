@@ -2,7 +2,10 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
 import { fetchOk, useErrorToast } from "@/components/shared/use-error-toast";
+import { useUserPreferences } from "@/hooks/use-user-preferences";
+import { externalPlayer, launchExternal } from "@/lib/external-player";
 
 type Kind = "movie" | "person";
 const base = (k: Kind) => (k === "movie" ? "movies" : "people");
@@ -11,6 +14,10 @@ const base = (k: Kind) => (k === "movie" ? "movies" : "people");
 export function useWallActions() {
   const client = useQueryClient();
   const t = useTranslations("metadata");
+  const tm = useTranslations("movies");
+  const router = useRouter();
+  const { data: prefs } = useUserPreferences();
+  const player = externalPlayer(prefs);
   const { showError, errorToast } = useErrorToast();
 
   /** Patch one row in every cached list, so the button and the wall answer at once. */
@@ -42,12 +49,20 @@ export function useWallActions() {
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["movies"] });
       void client.invalidateQueries({ queryKey: ["people"] });
+      void client.invalidateQueries({ queryKey: ["libraries"] });
     },
     onError: () => showError(t("deleteFailed")),
   });
 
   return {
     errorToast,
+    /** Name of the desktop player films go to, or null. */
+    player,
+    play: (m: { id: string; currentDisc?: number; playbackPositionSeconds?: number | null }, resume: boolean) => {
+      const disc = m.currentDisc && m.currentDisc > 1 ? m.currentDisc : null;
+      if (player) launchExternal(player, prefs?.externalPlayerMode, m.id, { disc, t: resume ? (m.playbackPositionSeconds ?? undefined) : undefined }).catch(() => showError(tm("externalPlayerFailed")));
+      else router.push(`/movies/${m.id}/play${disc ? `?disc=${disc}` : ""}`);
+    },
     favorite: (kind: Kind, id: string, on: boolean) => userData.mutate({ kind, id, body: { isFavorite: on }, change: { isFavorite: on } }),
     watched: (id: string, on: boolean) => userData.mutate({ kind: "movie", id, body: { isPlayed: on }, change: { isWatched: on } }),
     rate: (kind: Kind, id: string, rating: number | null, dims?: Record<string, number> | null) =>

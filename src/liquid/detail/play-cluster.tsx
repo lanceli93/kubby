@@ -73,7 +73,7 @@ export function PlayCluster({ play, resume, prev, next, onStep }: Props) {
       <p className={styles.resume}>
         {resume && (
           <>
-            <span>{t("resumeFrom", { time: from })}</span>
+            <span>{t("resumeFrom", { time: from })}{play.external && ` · ${play.player}`}</span>
             <button type="button" className="focus-ring" onClick={() => play.play({ disc: 1, t: 0 })}>{t("fromStart")}</button>
           </>
         )}

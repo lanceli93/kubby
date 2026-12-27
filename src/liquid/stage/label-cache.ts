@@ -14,6 +14,8 @@ export interface LabelSpec {
   /** Under the tile: flush with its edges, `right` at the end of the second line. */
   below?: boolean;
   right?: string;
+  /** On the front of a box of this height: name left, `right` at the end of the same line. */
+  front?: number;
 }
 
 interface Slot {
@@ -81,7 +83,7 @@ export class LabelCache {
 
   /** Layer holding this text, rasterised on first use. */
   want(spec: LabelSpec): number {
-    const key = `${spec.align}|${spec.lines}|${Math.round(spec.width)}|${spec.title}|${spec.sub ?? ""}|${spec.right ?? ""}|${spec.big ? 1 : 0}${spec.below ? 1 : 0}`;
+    const key = `${spec.align}|${spec.lines}|${Math.round(spec.width)}|${spec.title}|${spec.sub ?? ""}|${spec.right ?? ""}|${spec.big ? 1 : 0}${spec.below ? 1 : 0}${spec.front ? Math.round(spec.front) : ""}`;
     const hit = this.map.get(key);
     if (hit !== undefined) {
       this.slots[hit]!.used = this.clock;
@@ -121,6 +123,10 @@ export class LabelCache {
     x.setTransform(dpr, 0, 0, dpr, 0, 0);
     x.textBaseline = "alphabetic";
     x.textAlign = spec.align;
+    if (spec.front) {
+      this.drawFront(spec, left, w);
+      return;
+    }
     const pad = (spec.below ? 0.1 : spec.big ? 1.1 : 0.62) * rem;
     const ax = left + (spec.align === "center" ? w / 2 : pad);
     let y = h - (spec.below ? 0.3 : spec.big ? 1.5 : 0.62) * rem;
@@ -146,6 +152,22 @@ export class LabelCache {
       x.fillText(lines[i], ax, y);
       y -= size * 1.22;
     }
+  }
+
+  private drawFront(spec: LabelSpec, left: number, w: number) {
+    const { ctx: x, h, rem } = this;
+    const size = Math.min(Math.max(w * 0.058, 1 * rem), 1.5 * rem);
+    const pad = Math.max(size * 0.95, w * 0.05);
+    const y = h - spec.front! / 2 + size * 0.35;
+    x.font = `520 ${size * 0.82}px ${this.font}`;
+    x.fillStyle = "rgb(186,186,186)";
+    x.textAlign = "right";
+    x.fillText(spec.right ?? "", left + w - pad, y);
+    const taken = x.measureText(spec.right ?? "").width;
+    x.font = `650 ${size}px ${this.font}`;
+    x.fillStyle = "#fff";
+    x.textAlign = "left";
+    x.fillText(fitLine(x, spec.title, w - 2 * pad - taken - size * 0.6), left + pad, y);
   }
 
   /** Section titles: name, then a muted count on the same line. */

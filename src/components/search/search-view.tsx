@@ -10,6 +10,7 @@ import { Check, ChevronDown, ChevronRight, Loader2, RefreshCw, Search, X } from 
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useUserPreferences } from "@/hooks/use-user-preferences";
+import { externalPlayer, launchExternal } from "@/lib/external-player";
 import { resolveImageSrc } from "@/lib/image-utils";
 import { Glass, GlassSegmented } from "@/liquid/glass";
 import { LiquidPage } from "@/liquid/shell/liquid-page";
@@ -54,28 +55,12 @@ const isPhone = (width: number) => width < 46;
 const posterCols = (width: number, page: number) => columns(width, isPhone(page) ? 6.4 : 8.5, isPhone(page) ? 0.7 : 0.9);
 const bookmarkCols = (width: number, page: number) => columns(width, isPhone(page) ? 10 : 13.2, isPhone(page) ? 0.7 : 0.9);
 
-/** Play in IINA / PotPlayer when the user turned that on; undefined otherwise. */
+/** Play in the desktop player when the user turned that on; undefined otherwise. */
 function useExternalLaunch() {
   const { data: prefs } = useUserPreferences();
-  const player = prefs?.externalPlayerName;
-  const known = player === "IINA" || player === "PotPlayer" ? player : null;
-  if (!prefs?.externalPlayerEnabled || !known) return undefined;
-  return (movieId: string, disc?: number | null, start?: number) => {
-    const local = ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname) && (prefs.externalPlayerMode || "local") !== "stream";
-    if (local) {
-      void fetch(`/api/movies/${movieId}/play-external`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ disc: disc ?? undefined, startSeconds: start }),
-      });
-      return;
-    }
-    const stream = `${window.location.origin}/api/movies/${movieId}/stream${disc && disc > 1 ? `?disc=${disc}` : ""}`;
-    window.location.href =
-      known === "IINA"
-        ? `iina://weblink?url=${encodeURIComponent(stream)}${start ? `&start=${start}` : ""}`
-        : `potplayer://${stream}${start ? ` /seek=${Math.round(start)}` : ""}`;
-  };
+  const player = externalPlayer(prefs);
+  if (!player) return undefined;
+  return (movieId: string, disc?: number | null, start?: number) => void launchExternal(player, prefs?.externalPlayerMode, movieId, { disc, t: start }).catch(() => {});
 }
 
 export function SearchView() {

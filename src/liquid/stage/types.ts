@@ -26,6 +26,8 @@ export interface StageItem {
   hero?: boolean;
   /** Landscape card (continue watching): the picture is the still. */
   wide?: boolean;
+  /** A library on the home shelf: up to five posters in a case, `note` (how many films) next to the name. */
+  box?: { posters: string[]; note: string };
   /** 0..1 resume line. */
   progress?: number;
 }
@@ -53,6 +55,8 @@ export interface WallSource {
   layout: WallLayout;
   item(index: number): StageItem | null;
   indexOf(id: string): number;
+  /** Library these films belong to: they fly out of its box on the shelf (`b:<scope>`) and back into it. */
+  scope?: string;
   /** Lines of text that scroll with the tiles. */
   headings?: readonly { y: number; x: number; text: string; sub?: string }[];
   /** Ask for items around an index that are not loaded yet. */

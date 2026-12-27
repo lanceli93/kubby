@@ -4,10 +4,11 @@ import { useCallback, useMemo, useState } from "react";
 import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
 import { useUserPreferences } from "@/hooks/use-user-preferences";
-import { movieParams, peopleParams, type WallQuery } from "./query";
-import { toItem, type ItemText, type WallEntry, type WallMovie, type WallPerson } from "./items";
+import { EVERY, libraryOf, movieParams, peopleParams, type WallQuery } from "./query";
+import { boxItem, toItem, type ItemText, type WallEntry, type WallMovie, type WallPerson } from "./items";
 import { featureBlock, type FeatureShape } from "./layout";
 import type { StageItem } from "../stage/types";
+import type { Shelf } from "./use-shelf";
 
 interface Page<T> {
   items: T[];
@@ -42,6 +43,8 @@ export interface WallData {
   count: number;
   /** Favourite people after favourite films. */
   second: number;
+  /** The items are libraries. */
+  shelf?: boolean;
   /** Large stills stand between the posters. */
   features?: boolean;
   item: (index: number) => StageItem | null;
@@ -58,6 +61,8 @@ export interface WallDataState {
   refreshing: boolean;
   error: boolean;
   retry: () => void;
+  /** Get the first films of a library ready while the pointer is on its box. Resolves to their posters. */
+  warm: (libraryId: string) => Promise<string[]>;
 }
 
 const score = (m: WallMovie) => (m.personalRating || m.communityRating || 5) + (m.isFavorite ? 1 : 0) + (m.isWatched ? 0 : 0.7);
@@ -78,7 +83,7 @@ const LOCAL_SORT: Record<string, (m: WallMovie) => number | string> = {
   resolution: (m) => m.videoWidth ?? 0,
 };
 
-export function useWallData(q: WallQuery, leadMax: number, shape: FeatureShape): WallDataState {
+export function useWallData(q: WallQuery, leadMax: number, shape: FeatureShape, shelf: Shelf | null, waiting: boolean): WallDataState {
   const locale = useLocale();
   const t = useTranslations("wall");
   const { data: prefs } = useUserPreferences();
@@ -95,9 +100,11 @@ export function useWallData(q: WallQuery, leadMax: number, shape: FeatureShape):
     [locale, t],
   );
 
-  const paged = q.tab === "all" || q.tab === "actors";
+  const lib = libraryOf(q);
+  const boxes = shelf !== null;
+  const paged = !boxes && !waiting && (q.tab === "all" || q.tab === "actors");
   const plainAll = q.tab === "all" && !q.personId && !q.search && !q.studio && !q.genres.length && !q.tags.length && !q.years.length;
-  const wantLead = (plainAll && !q.libraryId) || q.tab === "continue";
+  const wantLead = (plainAll && !lib) || q.tab === "continue";
 
   // ── continue watching
   const cont = useQuery<WallMovie[]>({
@@ -108,20 +115,20 @@ export function useWallData(q: WallQuery, leadMax: number, shape: FeatureShape):
 
   // ── favourites: the API returns them whole and searches films (cast included); sorting happens here
   const favMovies = useQuery<WallMovie[]>({
-    queryKey: ["movies", "favorites", "wall", q.libraryId, q.search],
-    queryFn: () => getJson(`/api/movies?filter=favorites&limit=5000${q.libraryId ? `&libraryId=${q.libraryId}` : ""}${q.search ? `&deep=1&search=${encodeURIComponent(q.search)}` : ""}`),
+    queryKey: ["movies", "favorites", "wall", lib, q.search],
+    queryFn: () => getJson(`/api/movies?filter=favorites&limit=5000${lib ? `&libraryId=${lib}` : ""}${q.search ? `&deep=1&search=${encodeURIComponent(q.search)}` : ""}`),
     enabled: q.tab === "favorites",
     placeholderData: keepPreviousData,
   });
   const favPeople = useQuery<WallPerson[]>({
-    queryKey: ["people", "favorites", "wall", q.libraryId],
-    queryFn: () => getJson(`/api/people?filter=favorites&limit=5000${q.libraryId ? `&libraryId=${q.libraryId}` : ""}`),
+    queryKey: ["people", "favorites", "wall", lib],
+    queryFn: () => getJson(`/api/people?filter=favorites&limit=5000${lib ? `&libraryId=${lib}` : ""}`),
     enabled: q.tab === "favorites",
     placeholderData: keepPreviousData,
   });
 
   // ── everything else: sparse pages, fetched where the wall is looking
-  const listKey = paged ? pageKey(q, 0)[2] : `${q.tab}|${q.libraryId}|${q.search}|${q.sort}|${q.order}`;
+  const listKey = paged ? pageKey(q, 0)[2] : `${q.tab}|${lib}|${q.search}|${q.sort}|${q.order}`;
   const [wanted, setWanted] = useState<{ key: string; pages: number[] }>({ key: listKey, pages: [0] });
   const pages = wanted.key === listKey ? wanted.pages : [0];
   const results = useQueries({
@@ -153,14 +160,18 @@ export function useWallData(q: WallQuery, leadMax: number, shape: FeatureShape):
     return { grid: new WeakMap<object, StageItem>(), continue: new WeakMap<object, StageItem>(), feature: new WeakMap<object, StageItem>() };
   }, [text, prefs]);
 
-  const ready = paged ? !!first?.data && (!wantLead || !cont.isPending) : q.tab === "continue" ? !cont.isPending : !!favMovies.data && !!favPeople.data;
-  const error = paged ? !!first?.isError : q.tab === "continue" ? cont.isError : favMovies.isError || favPeople.isError;
+  const ready = boxes ? true : waiting ? false : paged ? !!first?.data && (!wantLead || !cont.isPending) : q.tab === "continue" ? !cont.isPending : !!favMovies.data && !!favPeople.data;
+  const error = boxes || waiting ? false : paged ? !!first?.isError : q.tab === "continue" ? cont.isError : favMovies.isError || favPeople.isError;
   const loaded = results.map((r) => r.data);
 
   // useQueries returns a new array every render; key the memo on the page objects themselves
   const stamp = useStamp(loaded);
   const data = useMemo<WallData | null>(() => {
     if (!ready || error) return null;
+    if (shelf) {
+      const items = shelf.map((b) => boxItem(b, shelf.length));
+      return { key: "shelf", lead: 0, count: items.length, second: 0, shelf: true, item: (i) => items[i] ?? null, entry: () => null, indexOf: (id) => items.findIndex((b) => b.key === id), request: () => {} };
+    }
     const lead: WallEntry[] = wantLead ? (cont.data ?? []).map((movie) => ({ kind: "movie", section: "continue", movie })) : [];
     const make = (e: WallEntry): StageItem => {
       const raw = e.kind === "movie" ? e.movie : e.person;
@@ -267,12 +278,23 @@ export function useWallData(q: WallQuery, leadMax: number, shape: FeatureShape):
     };
     // `stamp` stands for `loaded`
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, error, stamp, shape, plainAll, cont.data, favMovies.data, favPeople.data, cache, listKey, leadMax, wantLead]);
+  }, [ready, error, shelf, stamp, shape, plainAll, cont.data, favMovies.data, favPeople.data, cache, listKey, leadMax, wantLead]);
 
   const [shown, setShown] = useState<WallData | null>(null);
   if (data && data !== shown) setShown(data);
 
+  const warm = useCallback(
+    async (libraryId: string) => {
+      const next = { ...q, libraryId };
+      if (libraryId === EVERY) void client.prefetchQuery({ queryKey: ["movies", "continue-watching"], queryFn: () => getJson("/api/movies?filter=continue-watching") });
+      const page = await client.fetchQuery({ queryKey: pageKey(next, 0), queryFn: () => getJson<Page<WallMovie>>(pageUrl(next, 0)), staleTime: 60_000 }).catch(() => null);
+      return page?.items.slice(0, 26).flatMap((m) => m.posterPath ?? []) ?? [];
+    },
+    [q, client],
+  );
+
   return {
+    warm,
     data: data ?? shown,
     loading: !data && !shown && !error,
     refreshing: !data && !error,
@@ -280,6 +302,7 @@ export function useWallData(q: WallQuery, leadMax: number, shape: FeatureShape):
     retry: () => {
       void client.invalidateQueries({ queryKey: ["movies"] });
       void client.invalidateQueries({ queryKey: ["people"] });
+      void client.invalidateQueries({ queryKey: ["libraries"] });
     },
   };
 }

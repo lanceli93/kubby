@@ -66,9 +66,9 @@ function MenuBody({ entry, actions, open }: { entry: WallEntry; actions: WallAct
   return (
     <DropdownMenuContent align="start" sideOffset={4} className="w-48" onCloseAutoFocus={(e) => e.preventDefault()}>
       {film && (
-        <DropdownMenuItem onClick={() => router.push(playHref(film))}>
+        <DropdownMenuItem onClick={() => actions.play(film, !!resume)}>
           <Play className="h-4 w-4" />
-          {resume ? tw("resume") : t("play")}
+          {actions.player ? t("playExternal", { player: actions.player }) : resume ? tw("resume") : t("play")}
         </DropdownMenuItem>
       )}
       <DropdownMenuItem onClick={() => window.open(href, "_blank", "noopener")}>
@@ -127,9 +127,6 @@ function MenuBody({ entry, actions, open }: { entry: WallEntry; actions: WallAct
     </DropdownMenuContent>
   );
 }
-
-export const playHref = (m: { id: string; currentDisc?: number }) =>
-  m.currentDisc && m.currentDisc > 1 ? `/movies/${m.id}/play?disc=${m.currentDisc}` : `/movies/${m.id}/play`;
 
 function Panels({ kind, entry, actions, onClose }: { kind: Panel; entry: WallEntry; actions: WallActions; onClose: () => void }) {
   const id = idOf(entry);

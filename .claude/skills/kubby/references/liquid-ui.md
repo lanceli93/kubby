@@ -45,9 +45,25 @@ Read the two READMEs before touching either; they hold the API, tokens and rules
   native smooth scrolling lets them drift apart. Scroll position comes back on `popstate`
   only. The person page still has tabs and one sideways strip, no page scroll on desktop.
 - No bookmarks and no resume point: the tube is not rendered.
-- Wall: libraries are switched in a sticky row under the controls (`controls.tsx`,
-  `GlassSegmented scroll`), shown with more than one movie library; `libraryId` lives in the
-  URL and is **not** a filter (`filterCount`, `clearFilters` ignore it).
+- Home with more than one movie library is the **shelf** (`wantsShelf` in `wall/query.ts`:
+  no library, search or filter in the URL): one box per library plus "all films"
+  (`libraryId=all`, `EVERY`; always read it through `libraryOf()`). Data from
+  `GET /api/libraries/shelf` (movie libraries only, newest posters with exactly the same
+  paths as `/api/movies`, because tiles and box posters are matched by path). With one library
+  the wall opens directly. `libraryId` is not a filter (`filterCount`, `clearFilters` ignore it).
+- A box is a `StageItem` with `box`. `stage/box.ts` says where its posters stand (used by the
+  shader, the flights and the DOM `Fan`), `shaders/box.ts` draws case, posters and frosted
+  front in one quad. Hovering never docks the slab; the tile's `up` spring spreads the posters.
+- Flights: `TileField.pourOut` / `gather`, started in `setSource` when `WallSource.scope`
+  appears or goes. Tiles start in the slot of the same poster, the rest behind the front one.
+  The box is drawn on top with only its front (`shown = 0`) until the posters are back in.
+- Opening a box pushes a history entry marked `kubbyShelf`; "back to the shelf" uses
+  `history.back()` only then, otherwise it replaces the URL.
+- `Renderer.prime()` runs while the shelf is idle, so the first opening does not stall. 2D
+  canvases that end up in a texture need `willReadFrequently: true` (GPU readback: 60 ms).
+- Library name on a wall = `LibrarySwitch` (popover with covers, searchable from 9 on).
+- Desktop player: `src/lib/external-player.ts`, used by the film page, the wall
+  (`useWallActions().play`) and search.
 - Wall rhythm: `featureShape` / `featureBlock` in `wall/layout.ts` define the repeating
   pattern (large still + two rows of posters, then three plain rows). `use-wall-data.ts`
   must use the same functions: it brings the opener to the front and the best film of each

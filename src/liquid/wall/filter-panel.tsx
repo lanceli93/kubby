@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import { GlassButton, GlassPopover } from "../glass";
-import { clearFilters, filterCount, type WallQuery } from "./query";
+import { clearFilters, filterCount, libraryOf, type WallQuery } from "./query";
 
 interface Library {
   id: string;
@@ -37,9 +37,10 @@ export function useCinemaLibraries(): Library[] {
 
 function useOptions(q: WallQuery, enabled: boolean): FilterOptions {
   const people = q.tab === "actors";
-  const lib = q.libraryId ? `?libraryId=${q.libraryId}` : "";
-  const films = useQuery<FilterOptions>({ queryKey: ["filters", q.libraryId], queryFn: () => getJson(`/api/filters${lib}`), enabled: enabled && !people && !q.personId });
-  const cast = useQuery<FilterOptions>({ queryKey: ["people-filters", q.libraryId], queryFn: () => getJson(`/api/people-filters${lib}`), enabled: enabled && people });
+  const id = libraryOf(q);
+  const lib = id ? `?libraryId=${id}` : "";
+  const films = useQuery<FilterOptions>({ queryKey: ["filters", id], queryFn: () => getJson(`/api/filters${lib}`), enabled: enabled && !people && !q.personId });
+  const cast = useQuery<FilterOptions>({ queryKey: ["people-filters", id], queryFn: () => getJson(`/api/people-filters${lib}`), enabled: enabled && people });
   // a person's films: only what actually occurs in them
   const own = useQuery<{ genres?: string[]; tags?: string[]; year?: number }[]>({
     queryKey: ["movies", "person-filters", q.personId],

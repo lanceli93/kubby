@@ -971,6 +971,14 @@ html[data-ui="liquid"][data-ui] .lg:not([data-shape="panel"]) input:not([type="c
   background-color: transparent;
   box-shadow: none;
 }
+/* ...and in a panel the label around the magnifier is. */
+html[data-ui="liquid"][data-ui] .lg-popover label > input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus {
+  background-color: transparent;
+  box-shadow: none;
+}
+html[data-ui="liquid"] .lg-popover label:has(> input:not([type="checkbox"]):not([type="radio"]):focus) {
+  box-shadow: 0 0 0 1.5px rgba(165, 176, 255, 0.72);
+}
 html[data-ui="liquid"] .lg:not([data-shape="panel"]):has(input:focus-visible) {
   background-color: rgba(255, 255, 255, 0.05);
 }

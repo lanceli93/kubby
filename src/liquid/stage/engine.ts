@@ -4,7 +4,7 @@ import { GlassBodies } from "./glass-bodies";
 import { Timeline, type TimelineContext, type TimelineOptions } from "./marks";
 import { clamp, lerp, mixRect, smoothstep, Spring, unit, type Rect } from "./math";
 import type { Plate } from "./plate";
-import { GlassFrame, NO_VEIL, Renderer, SRC_HERO, SRC_POSTER, SRC_WIDE, type CardDraw, type Lamp, type TileQuad } from "./renderer";
+import { GlassFrame, NO_VEIL, Renderer, SRC_HERO, SRC_POSTER, SRC_WIDE, type BoxLayers, type CardDraw, type Lamp, type TileQuad } from "./renderer";
 import { Scenes, type SceneText, type SwitchKind } from "./scenes";
 import { Tile, TileField } from "./tile-field";
 import { breath, TIER_LOOKS, tierIndex, TOP_TIER } from "./tiers";
@@ -102,6 +102,9 @@ export class StageEngine {
   private wallAt = 0;
   private wallQuads: TileQuad[] = [];
   private headQuads: TileQuad[] = [];
+  private cases: BoxLayers | null = null;
+  /** Box on the shelf that is pointed at. */
+  private boxed: Tile | null = null;
   private selected = -1;
   private keyed = false;
   /** The slab was on the tile when it was opened: let it ride the card's first moments. */
@@ -552,6 +555,11 @@ export class StageEngine {
     return this.source?.key ?? null;
   }
 
+  /** Library whose films are up. */
+  get wallScope() {
+    return this.source?.scope;
+  }
+
   /** Boxes of the buttons on the slab, relative to the slab element. */
   setSlabButtons(list: { x: number; y: number; w: number; h: number }[]) {
     this.slabButtons = list;
@@ -804,6 +812,11 @@ export class StageEngine {
     if (still) this.scenes?.prefetch({ still });
   }
 
+  /** Posters that are likely to be shown next. */
+  preload(posters: readonly string[]) {
+    posters.forEach((p, i) => this.renderer?.poster(p, 6 + i * 0.1));
+  }
+
   setTimeline(o: TimelineOptions | null) {
     this.timeline.set(o);
     this.wake();
@@ -899,6 +912,7 @@ export class StageEngine {
   private aim(ctx: TimelineContext): DropTarget | null {
     const { pointer: p, u, field, source } = this;
     this.dock = null;
+    this.boxed = null;
     const free = (x: number, y: number, r: number): DropTarget => ({ x, y, hx: r, hy: r, r, flat: 0 });
     const slab = (r: Rect, radius: number): DropTarget => ({ x: r.x + r.w / 2, y: r.y + r.h / 2, hx: r.w / 2, hy: r.h / 2, r: radius, flat: 1 });
     const control = !this.keyed && p.in && !this.bodies.panelOpen ? this.bodies.hovered(p.target) : null;
@@ -909,7 +923,7 @@ export class StageEngine {
       return { ...free(x, b.y + b.h / 2, r), frost: round ? 0.42 : 0.5 };
     };
     const dockTile = (t: Tile): DropTarget | null => {
-      if (!t.item) return null;
+      if (!t.item || t.item.box) return null;
       const rect = this.slabRect(t);
       this.dock = { key: t.key, item: t.item, tile: t, rect, small: false, index: t.index };
       return slab(rect, 26 * u);
@@ -921,6 +935,7 @@ export class StageEngine {
       if (this.flood.x > 0.045) return this.land ? free(this.land.x.target + this.land.w.target / 2, this.land.y.target - field.scroll + this.land.h.target / 2, 0) : free(p.x, p.y, 0);
       if (this.keyed) {
         const t = field.byIndex(this.selected);
+        if (t?.item?.box) this.boxed = t;
         return (t && dockTile(t)) ?? free(this.drop.x.target, this.drop.y.target, 0);
       }
       if (control) return over();
@@ -935,6 +950,11 @@ export class StageEngine {
       const calm = p.speed < 1100 && this.scrollV < 500;
       if (at >= 0 && (calm || at === this.selected)) {
         const t = field.byIndex(at);
+        if (t?.item?.box) { // a box answers by itself: posters lift, the front lights up
+          this.boxed = t;
+          this.selected = at;
+          return free(p.x, p.y, 0);
+        }
         const d = t && dockTile(t);
         if (d) {
           this.selected = at;
@@ -1071,7 +1091,7 @@ export class StageEngine {
     this.tickBreath();
 
     // tiles
-    for (const t of field.tiles.values()) t.up.target = dock?.tile === t || (this.land === t && this.keyed) ? 1 : 0;
+    for (const t of field.tiles.values()) t.up.target = dock?.tile === t || this.boxed === t || (this.land === t && this.keyed) ? 1 : 0;
     for (const s of this.sceneTiles) {
       s.tile.up.target = dock?.tile === s.tile ? 1 : 0;
       if (s.tile.up.step(dt)) {
@@ -1144,8 +1164,9 @@ export class StageEngine {
     const { lamp, pointer: p } = this;
     // follows the pointer; rests near the upper left of a keyboard selection
     const guided = this.keyed || !p.in;
-    const tx = guided ? (dock ? dock.rect.x + dock.rect.w * 0.3 : lamp.x) : p.x;
-    const ty = guided ? (dock ? dock.rect.y + dock.rect.h * 0.12 : lamp.y) : p.y;
+    const at = dock?.rect ?? (this.boxed && this.field!.screenBox(this.boxed));
+    const tx = guided ? (at ? at.x + at.w * 0.3 : lamp.x) : p.x;
+    const ty = guided ? (at ? at.y + at.h * (dock ? 0.12 : 0.7) : lamp.y) : p.y;
     if (!lamp.on && (p.in || dock)) {
       lamp.on = true;
       lamp.x = tx;
@@ -1240,9 +1261,10 @@ export class StageEngine {
     if (q < 0.96) {
       if (!this.still && clock - this.wallAt > 34 && field.hasTopTier(this.dock?.tile ?? null)) this.wallDirty = true;
       if (this.wallDirty) {
-        this.wallQuads = field.quads((t) => (t.up.x > 0.001 ? this.slabRect(t) : undefined), opts);
+        this.wallQuads = field.quads((t) => (t.up.x > 0.001 && !t.item?.box ? this.slabRect(t) : undefined), opts);
         this.headQuads = field.headingQuads();
-        r.drawWall(this.wallQuads, this.headQuads, this.lamp, u, this.veil());
+        this.cases = field.boxes(this.rem, clock);
+        r.drawWall(this.wallQuads, this.headQuads, this.lamp, u, this.veil(), this.cases);
         this.wallDirty = false;
         this.wallAt = clock;
       }
@@ -1440,7 +1462,7 @@ export class StageEngine {
       this.progressSubs.forEach((f) => f(p));
     }
     this.publish();
-    this.setHover(dock && !dock.small && this.view === "wall" ? { item: dock.item, index: dock.index, rect: dock.rect } : null);
+    this.setHover(dock && !dock.small && this.view === "wall" ? { item: dock.item, index: dock.index, rect: dock.rect } : this.boxed?.item ? { item: this.boxed.item, index: this.boxed.index, rect: this.field!.screenBox(this.boxed) } : null);
     // get the picture and the sharp poster ready once the pointer has settled on something
     if (dock?.key !== this.settledKey) {
       this.settledKey = dock?.key ?? "";
@@ -1493,7 +1515,7 @@ export class StageEngine {
         const angle = breath(this.breathT, t.phase, false).angle;
         for (const q of this.wallQuads) if (q.mode === 0 && q.tier === TOP_TIER && q.rect.x === b.x && q.rect.y === b.y) q.angle = angle;
       }
-      if (own.length) r.drawWall(this.wallQuads, this.headQuads, this.lamp, u, this.veil(), own);
+      if (own.length) r.drawWall(this.wallQuads, this.headQuads, this.lamp, u, this.veil(), this.cases, own);
       boxes.push(...own);
     }
     if (this.dock && this.plate?.tier === TOP_TIER) {
@@ -1513,9 +1535,10 @@ export class StageEngine {
       this.warmTimer = 0;
       const { field, renderer: r } = this;
       if (!field || !r || this.view !== "wall" || this.raf && !this.restPending) return;
+      if (this.cases) r.prime();
       for (const t of field.tiles.values()) {
         const i = t.item;
-        if (!i || i.wide) continue;
+        if (!i || i.wide || i.box) continue;
         const w = this.slabRect(t).w;
         const key = `${i.version}|0`;
         if (r.plates.has(`${key}|${Math.round(w * this.dpr) / this.dpr}|${this.dpr}`)) continue;

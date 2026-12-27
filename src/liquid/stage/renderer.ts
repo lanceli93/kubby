@@ -7,6 +7,7 @@ import { StillCache } from "./still-cache";
 import { CARD_FS } from "./shaders/card";
 import { FULLSCREEN_VS } from "./shaders/common";
 import { GLASS_FS, MAX_SHAPES, MAX_THUMBS } from "./shaders/glass";
+import { BOX_FLOATS, BOX_FS, BOX_VS, MAX_CARDS } from "./shaders/box";
 import { MAX_BEADS } from "./shaders/marks";
 import { SCENE_FS } from "./shaders/scene";
 import { TILE_FLOATS, TILE_FS, TILE_VS } from "./shaders/tiles";
@@ -33,7 +34,8 @@ export interface TileQuad {
   layer: number;
   source: number;
   radius: number;
-  luminance: number;
+  /** Radians; posters fan out inside a box and straighten on their way to the wall. */
+  rot: number;
   alpha: number;
   mode: 0 | 1 | 2; // tile, ambient glow, text only
   tier: number;
@@ -44,6 +46,29 @@ export interface TileQuad {
   progress: number;
   labelLayer: number;
   labelAlpha: number;
+}
+
+/** A library: posters standing in a case behind a frosted front. Drawn in one go, so the front really blurs what is behind it. */
+export interface BoxQuad {
+  rect: Rect;
+  alpha: number;
+  radius: number;
+  /** Height of the frosted front. */
+  front: number;
+  /** 0 = only the front, the posters are flying on their own. */
+  shown: number;
+  /** Pointed at, 0..1. */
+  lit: number;
+  labelLayer: number;
+  /** Back to front; centre relative to the box centre. */
+  cards: { x: number; y: number; w: number; h: number; rot: number; layer: number; sharp: number }[];
+}
+
+export interface BoxLayers {
+  /** Under the posters. */
+  rest: BoxQuad[];
+  /** Over them: the box they are leaving or going into. */
+  top: BoxQuad[];
 }
 
 export interface Lamp {
@@ -157,24 +182,46 @@ export class GlassFrame {
   }
 }
 
-class TileBatch {
-  private readonly data = new Float32Array(TILE_FLOATS * MAX_TILES);
+class Batch {
+  protected readonly data: Float32Array;
   private readonly vao: WebGLVertexArrayObject;
   private readonly buf: WebGLBuffer;
   n = 0;
 
-  constructor(private readonly gl: GL) {
+  constructor(
+    protected readonly gl: GL,
+    private readonly floats: number,
+    protected readonly max: number,
+  ) {
+    this.data = new Float32Array(floats * max);
     this.vao = gl.createVertexArray()!;
     this.buf = gl.createBuffer()!;
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
     gl.bufferData(gl.ARRAY_BUFFER, this.data.byteLength, gl.DYNAMIC_DRAW);
-    for (let i = 0; i < TILE_FLOATS / 4; i++) {
+    for (let i = 0; i < floats / 4; i++) {
       gl.enableVertexAttribArray(i);
-      gl.vertexAttribPointer(i, 4, gl.FLOAT, false, TILE_FLOATS * 4, i * 16);
+      gl.vertexAttribPointer(i, 4, gl.FLOAT, false, floats * 4, i * 16);
       gl.vertexAttribDivisor(i, 1);
     }
     gl.bindVertexArray(null);
+  }
+
+  protected upload() {
+    this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.buf);
+    this.gl.bufferSubData(this.gl.ARRAY_BUFFER, 0, this.data.subarray(0, this.n * this.floats));
+  }
+
+  draw() {
+    if (!this.n) return;
+    this.gl.bindVertexArray(this.vao);
+    this.gl.drawArraysInstanced(this.gl.TRIANGLE_STRIP, 0, 4, this.n);
+  }
+}
+
+class TileBatch extends Batch {
+  constructor(gl: GL) {
+    super(gl, TILE_FLOATS, MAX_TILES);
   }
 
   fill(quads: readonly TileQuad[], labels: LabelCache) {
@@ -184,19 +231,38 @@ class TileBatch {
       if (q.alpha < 0.004 || this.n >= MAX_TILES) continue;
       let o = this.n++ * TILE_FLOATS;
       d[o++] = q.rect.x; d[o++] = q.rect.y; d[o++] = q.rect.w; d[o++] = q.rect.h;
-      d[o++] = Math.max(q.layer, 0); d[o++] = q.radius; d[o++] = q.luminance; d[o++] = q.alpha;
+      d[o++] = Math.max(q.layer, 0); d[o++] = q.radius; d[o++] = q.rot; d[o++] = q.alpha;
       d[o++] = q.mode; d[o++] = q.tier; d[o++] = q.angle; d[o++] = q.raised;
       d[o++] = q.source; d[o++] = q.blurLayer; d[o++] = q.layer < 0 ? 0 : q.sharp; d[o++] = q.progress;
       d[o++] = q.labelLayer; d[o++] = q.labelAlpha; d[o++] = labels.h; d[o++] = labels.w;
     }
-    this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.buf);
-    this.gl.bufferSubData(this.gl.ARRAY_BUFFER, 0, d.subarray(0, this.n * TILE_FLOATS));
+    this.upload();
+  }
+}
+
+class BoxBatch extends Batch {
+  constructor(gl: GL) {
+    super(gl, BOX_FLOATS, 96);
   }
 
-  draw() {
-    if (!this.n) return;
-    this.gl.bindVertexArray(this.vao);
-    this.gl.drawArraysInstanced(this.gl.TRIANGLE_STRIP, 0, 4, this.n);
+  fill(list: readonly BoxQuad[], labels: LabelCache) {
+    this.n = 0;
+    const d = this.data;
+    for (const q of list) {
+      if (q.alpha < 0.004 || this.n >= this.max) continue;
+      let o = this.n++ * BOX_FLOATS;
+      const c = q.cards[0];
+      d[o++] = q.rect.x; d[o++] = q.rect.y; d[o++] = q.rect.w; d[o++] = q.rect.h;
+      d[o++] = q.alpha; d[o++] = q.radius; d[o++] = q.front; d[o++] = q.lit;
+      d[o++] = q.labelLayer; d[o++] = labels.w; d[o++] = labels.h; d[o++] = q.cards.length;
+      d[o++] = (c?.w ?? 0) / 2; d[o++] = (c?.h ?? 0) / 2; d[o++] = q.shown; d[o++] = 0;
+      for (let i = 0; i < MAX_CARDS; i++) {
+        const s = q.cards[i];
+        d[o++] = s?.x ?? 0; d[o++] = s?.y ?? 0; d[o++] = s?.rot ?? 0;
+        d[o++] = !s || s.layer < 0 ? -1 : s.layer + Math.min(s.sharp, 0.99);
+      }
+    }
+    this.upload();
   }
 }
 
@@ -227,7 +293,9 @@ export class Renderer {
   private readonly pScene: Program;
   private readonly pCard: Program;
   private readonly pGlass: Program;
+  private readonly pBox: Program;
   private readonly batch: TileBatch;
+  private readonly boxes: BoxBatch;
   private readonly empty: WebGLVertexArrayObject;
   private readonly blank: WebGLTexture;
 
@@ -242,10 +310,12 @@ export class Renderer {
       beginProgram(gl, "scene", FULLSCREEN_VS, SCENE_FS),
       beginProgram(gl, "card", FULLSCREEN_VS, CARD_FS),
       beginProgram(gl, "glass", FULLSCREEN_VS, GLASS_FS),
+      beginProgram(gl, "box", BOX_VS, BOX_FS),
     ];
-    [this.pTile, this.pScene, this.pCard, this.pGlass] = list;
+    [this.pTile, this.pScene, this.pCard, this.pGlass, this.pBox] = list;
     this.programs = finishPrograms(gl, list);
     this.batch = new TileBatch(gl);
+    this.boxes = new BoxBatch(gl);
     this.empty = gl.createVertexArray()!;
     this.blank = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.blank);
@@ -344,6 +414,24 @@ export class Renderer {
     gl.disable(gl.BLEND);
   }
 
+  private cases(items: readonly BoxQuad[], lamp: Lamp, u: number, veil: Veil) {
+    if (!items.length) return;
+    const { gl, pBox: p } = this;
+    this.boxes.fill(items, this.labels);
+    const A = gl.TEXTURE_2D_ARRAY;
+    gl.useProgram(p.handle);
+    this.bind(0, A, this.posters.texture, p.u.uPoster);
+    this.bind(1, A, this.labels.texture, p.u.uLabel);
+    gl.uniform2f(p.u.uRes, this.width, this.height);
+    gl.uniform2f(p.u.uDpr, this.dpr, this.posters.width);
+    gl.uniform4f(p.u.uLamp, lamp.x, lamp.y, lamp.a, u);
+    gl.uniform2f(p.u.uVeil, veil.top, veil.topStrength);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.boxes.draw();
+    gl.disable(gl.BLEND);
+  }
+
   private scissored(boxes: readonly Rect[], flip: boolean, draw: () => void) {
     const { gl, dpr } = this;
     gl.enable(gl.SCISSOR_TEST);
@@ -360,13 +448,15 @@ export class Renderer {
    * The wall layer. With `boxes`, only those parts are redrawn and the mips
    * keep their last state (SSS breathing: far below what a blur would show).
    */
-  drawWall(items: readonly TileQuad[], headings: readonly TileQuad[], lamp: Lamp, u: number, veil: Veil, boxes?: readonly Rect[]) {
+  drawWall(items: readonly TileQuad[], headings: readonly TileQuad[], lamp: Lamp, u: number, veil: Veil, cases: BoxLayers | null = null, boxes?: readonly Rect[]) {
     const { gl } = this;
     this.wall.bind(this.canvas.width, this.canvas.height);
     gl.clearColor(...BACKDROP, 1);
     const go = () => {
       gl.clear(gl.COLOR_BUFFER_BIT);
+      if (cases) this.cases(cases.rest, lamp, u, veil);
       this.quads(items, lamp, u, veil);
+      if (cases) this.cases(cases.top, lamp, u, veil);
       if (headings.length) this.quads(headings, lamp, u, veil, this.headings);
     };
     if (boxes) this.scissored(boxes, false, go);
@@ -489,8 +579,29 @@ export class Renderer {
     gl.clear(gl.COLOR_BUFFER_BIT);
   }
 
+  private primed = false;
+  /**
+   * While the shelf is at rest: allocate what a wall of films needs and draw one
+   * tile, so that opening the first box does not have to wait for the driver.
+   */
+  prime() {
+    if (this.primed) return;
+    this.primed = true;
+    for (const c of [this.heroes, this.wide]) void c.texture;
+    void this.headings.texture;
+    const { gl } = this;
+    this.mix.bind(this.canvas.width, this.canvas.height);
+    const q: TileQuad = {
+      rect: { x: 0, y: 0, w: 8, h: 8 }, layer: 0, source: SRC_HERO, radius: 2, rot: 0, alpha: 1, mode: 0, tier: 5, angle: 0, raised: 0, blurLayer: 0, sharp: 1, progress: 0.5, labelLayer: 0, labelAlpha: 1,
+    };
+    this.quads([q, { ...q, mode: 1, source: SRC_POSTER }, { ...q, mode: 2 }, { ...q, source: SRC_WIDE }], { x: 0, y: 0, a: 1 }, 1, NO_VEIL);
+    this.mix.mip();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
   /** Give back everything big; the context and programs stay. */
   release() {
+    this.primed = false;
     for (const t of [this.wall, this.mix, ...this.scenes]) t.free();
     for (const c of [this.posters, this.large, this.wide, this.heroes, this.blurs]) c.free();
     this.labels.free();

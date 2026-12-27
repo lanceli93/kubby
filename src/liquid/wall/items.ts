@@ -43,6 +43,24 @@ export type WallEntry =
   | { kind: "movie"; section: "grid" | "continue" | "feature"; movie: WallMovie }
   | { kind: "person"; section: "grid"; person: WallPerson };
 
+/** A library as a box on the shelf. */
+export interface WallBox {
+  id: string;
+  name: string;
+  count: number;
+  /** Stage picture paths, the one in front first. */
+  posters: string[];
+}
+
+/** Fewer posters per box when there are many: they are small then, and all of them stay in memory. */
+export function boxItem(b: WallBox, among: number): StageItem {
+  const posters = b.posters.slice(0, among > 11 ? 3 : 5);
+  return {
+    key: `b:${b.id}`, id: b.id, kind: "movie", title: b.name, poster: null, blur: null, still: null, rating: null, rows: [],
+    box: { posters, note: String(b.count) }, version: `b:${b.id}|${b.name}|${b.count}`,
+  };
+}
+
 /** Translated words the slab needs. */
 export interface ItemText {
   locale: string;
