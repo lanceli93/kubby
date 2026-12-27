@@ -24,8 +24,6 @@ export interface StageItem {
   wide?: boolean;
   /** 0..1 resume line. */
   progress?: number;
-  /** Idle spotlight weight; 0 = never. */
-  weight?: number;
 }
 
 export interface WallLayout {

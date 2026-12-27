@@ -260,18 +260,6 @@ export class TileField {
     };
   }
 
-  /** A very wide, very faint wash of one poster's colour, behind everything. */
-  glowQuad(t: Tile, size: number, alpha: number): TileQuad | null {
-    const path = t.item?.poster;
-    const e = path ? this.r.posters.peek(path) : null;
-    if (!e?.ready) return null;
-    const b = this.screenBox(t);
-    return {
-      rect: { x: b.x + b.w / 2 - size / 2, y: b.y + b.h / 2 - size * 0.35, w: size, h: size * 0.7 },
-      layer: e.layer, source: SRC_POSTER, radius: 0, luminance: 2, alpha, mode: 1, tier: 0, angle: 0, raised: 0, blurLayer: -1, sharp: 1, progress: -1, labelLayer: -1, labelAlpha: 0,
-    };
-  }
-
   headingQuads(): TileQuad[] {
     const { headings: cache, height } = this.r;
     return (this.source?.headings ?? []).flatMap((h) => {

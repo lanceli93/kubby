@@ -78,12 +78,6 @@ const { tubeRef, lensRef, tipRef, iconRef, active, countOf, at, select, light, d
 4. 静止时不排帧。例外：可见的 SSS 光，只重画那几小块。页面隐藏、写真集打开（`html[data-book=open]`）时停。
 5. 上下文丢失：保留状态，恢复后重建。`prefers-reduced-motion`：全部改为淡入淡出。
 
-## 静置点亮（`spotlight.ts`）
-指针和键盘静止 6s 后，玻璃片在可见的一张海报上凝出，8s 换一张，缝隙里透一点那部片的颜色。旧的在原地变薄消失，新的在原地凝出，不横穿。任何输入在当帧结束它。
-- 不触发：指针在海报或控件上、面板/菜单/对话框打开、输入框有焦点、滚动中、键盘选中状态、页面隐藏、reduced-motion。
-- 选片权重是 `StageItem.weight`（`wall/items.ts`）：评分、收藏、没看过、新入库；最近 8 张不重复，偏向离上一张远的。
-- 开发时 `?spot=2000` 把等待改成 2 秒。
-
 ## 坐标与 DPR
 - 一律 CSS px，视口左上角为原点，y 向下。墙的布局用内容坐标，减 `scroll` 得到视口坐标。
 - 设计尺寸用 `u = rem / 16`，着色器里 `uLamp.w` 就是它；粗细、圆角都要乘。

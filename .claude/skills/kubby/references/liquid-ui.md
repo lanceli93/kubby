@@ -26,7 +26,7 @@ Read the two READMEs before touching either; they hold the API, tokens and rules
 ## Map of `src/liquid/`
 | Folder | What |
 |---|---|
-| `stage/` | engine, shaders, poster/still LRU, slab physics, bookmark timeline, idle spotlight |
+| `stage/` | engine, shaders, poster/still LRU, slab physics, bookmark timeline |
 | `wall/` | `<LiquidWall>` for `/` and `/movies` (films, people, favourites, continue watching), URL query, filter/sort panels, `dom-wall.tsx` fallback without WebGL2 |
 | `scene/` | layout shared by film and person pages (title glow, facts, strips) |
 | `detail/` | film page: first screen with a dock (play, bookmark tube, jump words), lens, sections below (`section.tsx`) |
@@ -50,8 +50,7 @@ Read the two READMEs before touching either; they hold the API, tokens and rules
 - Leaving stage routes frees GPU memory after 1.5 s; the first scene declared after a
   restart must count as an entrance, not an update (black page bug).
 - Rating tiers: `stage/tiers.ts` (`TIER_LOOKS`). Title light moves left → right only.
-- Idle spotlight: 6 s idle, 8 s per film; `?spot=2000` shortens it in dev,
-  `?stage=off` forces the DOM wall, `window.__stage` is the engine (dev only).
+- `?stage=off` forces the DOM wall, `window.__stage` is the engine (dev only).
 - `/api/movies?deep=1` makes `search` cover original title and credited people;
   `/api/search` does so for films always.
 - Saving rating dimensions recomputes every personal rating from the stored per-dimension

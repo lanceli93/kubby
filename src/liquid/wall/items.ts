@@ -74,8 +74,6 @@ const tmdbRuns = (r: number): PlateRun[] => [
 ];
 const plain = (text: string): PlateRun => ({ text, size: M * 0.96, weight: 480, ink: 0.76, glow: 0.06, gap: M * 0.95 });
 
-const DAY = 86400000;
-
 export function toItem(e: WallEntry, t: ItemText, prefs: Partial<UserPreferences> | undefined): StageItem {
   const fx = prefs?.showTierEffects !== false;
   if (e.kind === "person") {
@@ -89,7 +87,6 @@ export function toItem(e: WallEntry, t: ItemText, prefs: Partial<UserPreferences
       rows: [...(showMine ? [mineRuns(t, mine)] : []), [plain(t.films(p.movieCount))]],
       label: p.photoPath ? { title: p.name, align: "center", lines: 2 } : undefined,
       version: `p:${p.id}|${p.name}|${showMine ? mine : ""}|${fx}|${p.movieCount}|${t.locale}`,
-      weight: (mine ?? 5) / 5 + (p.isFavorite ? 1.2 : 0),
     };
   }
   const m = e.movie;
@@ -106,21 +103,17 @@ export function toItem(e: WallEntry, t: ItemText, prefs: Partial<UserPreferences
       rating: null, wide: true, progress: done, rows: sub ? [[plain(sub)]] : [],
       label: { title, sub, align: "left", lines: 1 },
       version: `c:${m.id}|${title}|${sub}|${t.locale}`,
-      weight: 0,
     };
   }
   const res = prefs?.showResolutionBadge !== false ? resolutionLabel(m.videoWidth, m.videoHeight) : null;
   const ratings = [...(showMine ? mineRuns(t, mine) : []), ...(m.communityRating ? tmdbRuns(m.communityRating) : [])];
   const facts = [...(m.year ? [plain(String(m.year))] : []), ...(minutes ? [plain(t.minutes(minutes))] : []), ...(res ? [plain(res)] : [])];
   const age = m.ageAtRelease != null ? [plain(t.age(m.ageAtRelease))] : [];
-  const fresh = m.dateAdded && Date.now() - Date.parse(m.dateAdded.replace(" ", "T") + "Z") < 30 * DAY;
   return {
     key: `m:${m.id}`, id: m.id, kind: "movie", title: m.title, poster: m.posterPath ?? (m.fanartPath ? stillPoster(m.fanartPath) : typePoster(m.title, m.year ? String(m.year) : "")), blur: m.posterBlur ?? null, still: m.fanartPath ?? null,
     rating: fx ? mine : null,
     rows: [ratings, facts, age].filter((r) => r.length),
     label: m.posterPath || !m.fanartPath ? undefined : { title: m.title, sub: m.year ? String(m.year) : undefined, align: "center", lines: 3 },
     version: `m:${m.id}|${m.title}|${showMine ? mine : ""}|${m.communityRating ?? ""}|${m.year ?? ""}|${minutes}|${res}|${m.ageAtRelease ?? ""}|${fx}|${t.locale}`,
-    // the idle spotlight prefers what you love and what you have not seen
-    weight: m.posterPath ? (mine ?? m.communityRating ?? 5) ** 2 / 40 + (m.isFavorite ? 1.6 : 0) + (m.isWatched ? 0 : 0.8) + (fresh ? 0.4 : 0) : 0,
   };
 }

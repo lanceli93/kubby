@@ -6,7 +6,6 @@ import { clamp, lerp, mixRect, smoothstep, Spring, unit, type Rect } from "./mat
 import type { Plate } from "./plate";
 import { GlassFrame, NO_VEIL, Renderer, SRC_POSTER, SRC_WIDE, type CardDraw, type Lamp, type TileQuad } from "./renderer";
 import { Scenes, type SceneText, type SwitchKind } from "./scenes";
-import { Spotlight } from "./spotlight";
 import { Tile, TileField } from "./tile-field";
 import { breath, TIER_LOOKS, tierIndex, TOP_TIER } from "./tiers";
 import type { HoverInfo, StageItem, StageScene, StageSnapshot, StageStatus, StageView, WallSource } from "./types";
@@ -78,7 +77,6 @@ export class StageEngine {
   private readonly drop = new Drop();
   readonly timeline: Timeline;
   private readonly glass = new GlassFrame();
-  readonly spotlight: Spotlight;
 
   private canvas: HTMLCanvasElement | null = null;
   private status: StageStatus = "off";
@@ -108,9 +106,6 @@ export class StageEngine {
   private keyed = false;
   /** The slab was on the tile when it was opened: let it ride the card's first moments. */
   private carry = false;
-  /** Colour of the lit film in the gaps between posters. */
-  private readonly spotGlow = unit(0, 30, 1);
-  private spotTile: Tile | null = null;
 
   // wall ⇄ picture
   private readonly flood = unit(0, 220, 1);
@@ -163,7 +158,6 @@ export class StageEngine {
 
   constructor() {
     this.timeline = new Timeline(() => this.wake());
-    this.spotlight = new Spotlight(this);
   }
 
   // ── React store ────────────────────────────────────────
@@ -432,24 +426,19 @@ export class StageEngine {
       this.keyed = false;
       this.focusTile = null;
       this.timeline.select(null);
-      this.spotlight.disturb();
       this.wake();
     }, { passive: true });
     on("pointerdown", (e) => {
-      this.spotlight.disturb();
       if (e.pointerType !== "touch" && this.drop.flat.x < 0.5) this.drop.press();
       this.wake();
     }, { passive: true });
     on("wheel", () => {
       this.scrollTo = null;
-      this.spotlight.disturb();
     }, { passive: true });
     on("touchstart", () => {
       this.scrollTo = null;
       this.pointer.in = false;
-      this.spotlight.disturb();
     }, { passive: true });
-    on("keydown", () => this.spotlight.disturb());
     on("resize", this.onResize);
     on("scroll", () => {
       this.keepMeasuring(120);
@@ -504,13 +493,11 @@ export class StageEngine {
       () => book.disconnect(),
       offGlass,
     );
-    this.spotlight.disturb();
   }
 
   private unlisten() {
     this.cleanup.forEach((f) => f());
     this.cleanup = [];
-    this.spotlight.stop();
   }
 
   private keepMeasuring(ms: number) {
@@ -644,7 +631,6 @@ export class StageEngine {
     const tile = field?.byIndex(index);
     const item = tile?.item;
     if (!field || !scenes || !tile || !item) return false;
-    this.spotlight.disturb();
     const s: StageScene = scene ?? { id: item.id, kind: item.kind, still: item.still, poster: item.poster, blur: item.blur, rating: item.rating };
     if (this.flood.x > 0.02) this.flood.set(0); // still closing the last one: start over from here
     this.selected = index;
@@ -937,14 +923,6 @@ export class StageEngine {
         const t = field.byIndex(this.selected);
         return (t && dockTile(t)) ?? free(this.drop.x.target, this.drop.y.target, 0);
       }
-      const spot = this.spotlight.index;
-      if (spot >= 0) {
-        const t = field.byIndex(spot);
-        const d = t && dockTile(t);
-        // leaving: sink back to the poster's own size while thinning out
-        if (d && this.spotlight.leaving) return slab(field.screenBox(t!), 9 * u);
-        if (d) return d;
-      }
       if (control) return over();
       const onSlab = !!p.target && !!this.wall?.slab.contains(p.target);
       const onWall = onSlab || (!!p.target && !!this.wall?.scroller.contains(p.target));
@@ -1087,19 +1065,13 @@ export class StageEngine {
     const ctx = this.context();
     const target = this.aim(ctx);
     const dock = this.dock as Dock | null;
-    if (this.spotlight.released >= 0) {
-      // someone moved: unless they are on that very poster, the slab is simply gone and forms at the pointer
-      if (dock?.index !== this.spotlight.released && this.view === "wall") this.drop.vanish();
-      this.spotlight.released = -1;
-    }
     if (target) this.drop.aim(target);
     act = this.drop.step(dt, this.still, !!dock || this.timeline.lensOpen, this.u) || act;
     act = this.stepLamp(dt, dock) || act;
-    act = this.spotlight.step(dt) || act;
     this.tickBreath();
 
     // tiles
-    for (const t of field.tiles.values()) t.up.target = (dock?.tile === t && !this.spotlight.leaving) || (this.land === t && this.keyed) ? 1 : 0;
+    for (const t of field.tiles.values()) t.up.target = dock?.tile === t || (this.land === t && this.keyed) ? 1 : 0;
     for (const s of this.sceneTiles) {
       s.tile.up.target = dock?.tile === s.tile ? 1 : 0;
       if (s.tile.up.step(dt)) {
@@ -1107,7 +1079,6 @@ export class StageEngine {
         act = true;
       }
     }
-    act = this.stepSpotGlow(dt, dock) || act;
     if (field.step(dt)) this.wallDirty = act = true;
 
     // travelling
@@ -1164,7 +1135,6 @@ export class StageEngine {
       if (this.drop.flat.target === 1) this.drop.shift(-dy);
       this.savedScroll = y;
       this.wallDirty = act = true;
-      this.spotlight.disturb();
     }
     if (dy || this.wallDirty) field.prefetch(this.scrollDir);
     return act || this.scrollV > 0;
@@ -1173,7 +1143,7 @@ export class StageEngine {
   private stepLamp(dt: number, dock: Dock | null): boolean {
     const { lamp, pointer: p } = this;
     // follows the pointer; rests near the upper left of a keyboard selection
-    const guided = this.keyed || !p.in || this.spotlight.index >= 0;
+    const guided = this.keyed || !p.in;
     const tx = guided ? (dock ? dock.rect.x + dock.rect.w * 0.3 : lamp.x) : p.x;
     const ty = guided ? (dock ? dock.rect.y + dock.rect.h * 0.12 : lamp.y) : p.y;
     if (!lamp.on && (p.in || dock)) {
@@ -1195,16 +1165,6 @@ export class StageEngine {
     lamp.a = this.lampA.x;
     if (moved && this.view === "wall") this.wallDirty = true;
     return moved;
-  }
-
-  private stepSpotGlow(dt: number, dock: Dock | null): boolean {
-    const lit = this.spotlight.index >= 0 && !this.spotlight.leaving && dock;
-    if (lit) this.spotTile = dock.tile;
-    this.spotGlow.target = lit ? 1 : 0;
-    this.spotGlow.stiffness = this.spotlight.index >= 0 ? 12 : 160;
-    const moving = this.spotGlow.step(dt);
-    if (moving) this.wallDirty = true;
-    return moving;
   }
 
   /** While closing, the card's destination is wherever the tile is this very frame. */
@@ -1281,10 +1241,6 @@ export class StageEngine {
       if (!this.still && clock - this.wallAt > 34 && field.hasTopTier(this.dock?.tile ?? null)) this.wallDirty = true;
       if (this.wallDirty) {
         this.wallQuads = field.quads((t) => (t.up.x > 0.001 ? this.slabRect(t) : undefined), opts);
-        if (this.spotGlow.x > 0.004 && this.spotTile) {
-          const g = field.glowQuad(this.spotTile, Math.max(r.width, r.height) * 1.1, this.spotGlow.x * 0.36);
-          if (g) this.wallQuads.unshift(g);
-        }
         this.headQuads = field.headingQuads();
         r.drawWall(this.wallQuads, this.headQuads, this.lamp, u, this.veil());
         this.wallDirty = false;
@@ -1314,7 +1270,7 @@ export class StageEngine {
     const f = this.glass;
     f.reset();
     // while a card lands, the slab thins out into it
-    const thick = ((this.land && this.keyed) || this.carry ? 1 - smoothstep(0, CARRY, q) : 1) * this.spotlight.presence;
+    const thick = ((this.land && this.keyed) || this.carry ? 1 - smoothstep(0, CARRY, q) : 1);
     // the slab lies over controls; the lens keeps melting with its stem
     f.slabOnTop = this.drop.flat.x > 0.6 && !this.timeline.lensOpen;
     this.drop.draw(f, u, (this.dock?.small ? 20 : 26) * u, thick, this.still);
@@ -1453,7 +1409,7 @@ export class StageEngine {
 
     const el = this.wall?.slab;
     if (el) {
-      const on = dock && !dock.small && this.view === "wall" && this.spotlight.index < 0;
+      const on = dock && !dock.small && this.view === "wall";
       if (on) {
         const a = smoothstep(0.45, 0.95, settled) * clamp(thick);
         el.style.transform = `translate(${dock.rect.x}px, ${dock.rect.y}px)`;
@@ -1484,7 +1440,7 @@ export class StageEngine {
       this.progressSubs.forEach((f) => f(p));
     }
     this.publish();
-    this.setHover(dock && !dock.small && this.view === "wall" && this.spotlight.index < 0 ? { item: dock.item, index: dock.index, rect: dock.rect } : null);
+    this.setHover(dock && !dock.small && this.view === "wall" ? { item: dock.item, index: dock.index, rect: dock.rect } : null);
     // get the picture and the sharp poster ready once the pointer has settled on something
     if (dock?.key !== this.settledKey) {
       this.settledKey = dock?.key ?? "";
@@ -1569,38 +1525,4 @@ export class StageEngine {
       }
     }, 34);
   }
-
-  // ── used by the spotlight ──────────────────────────────
-
-  spotCandidates(): { index: number; item: StageItem; rect: Rect }[] {
-    const { field, source } = this;
-    if (!field || !source) return [];
-    const out: { index: number; item: StageItem; rect: Rect }[] = [];
-    for (const t of field.tiles.values()) {
-      if (!t.item || t.leaving) continue;
-      const r = field.screenBox(t);
-      if (r.y < source.layout.top - 2 || r.y + r.h > this.H - 2) continue;
-      out.push({ index: t.index, item: t.item, rect: r });
-    }
-    return out;
-  }
-
-  /** May the wall light itself up right now? */
-  spotAllowed(): boolean {
-    if (this.still || document.hidden || this.view !== "wall" || this.flood.moving || !this.wall || this.keyed) return false;
-    if (this.bodies.panelOpen || modalOpen()) return false;
-    const a = document.activeElement;
-    if (a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement) return false;
-    const hovering = !!this.dock && this.spotlight.index < 0; // its own slab does not count
-    if (this.pointer.in && (this.bodies.inside(this.pointer.target) || hovering)) return false;
-    return true;
-  }
-
-  spotDrop(rect: Rect) {
-    this.drop.vanish();
-    this.drop.pin(rect.x + rect.w / 2, rect.y + rect.h / 2, rect.w / 2, rect.h / 2, 9 * this.u);
-    this.drop.settled.set(0);
-    this.plateKey = "";
-  }
-
 }
