@@ -3,6 +3,30 @@
 How to (re)generate the images and animated demos in `README.md` / `README.zh-CN.md`
 (assets live in `docs/screenshots/`). Windows + local ffmpeg + chrome-devtools MCP.
 
+## Current set (v0.9.0): 8 files, about 4 MB. Keep it that way.
+
+One animation of the home page plus a few stills; a feature without a picture is fine. The
+user cut the old set (27 files, 14 MB) because it made the GitHub page slow.
+
+| File | What |
+|---|---|
+| `home.webp` | animation: box opens into the wall, hover a top-rated film, open it, back (10 s, 960 px, 30 fps, 2.7 MB) |
+| `film-page.webp`, `photo-book.webp`, `tonight.webp` | stills, 1400 px, about 90 KB each |
+| `mobile-vr-360.webp` | the user's own phone footage, only ever recompressed |
+| `tv-detail`, `photos-timeline` (blurred), `music-nowplaying` | stills of the other domains |
+
+**How `home.webp` was made** (better than recording the screen: no dropped frames, no browser
+frame, repeatable). Headless Chrome through puppeteer-core with a fake clock: replace
+`requestAnimationFrame`, `performance.now` and `setTimeout` before load, pause every
+`document.getAnimations()` entry and move its `currentTime` by hand, then step 2 x 16.7 ms and take a
+screenshot per output frame. The mouse is moved per frame and a small arrow is drawn on top, since
+headless Chrome shows no cursor. Encode with **Pillow**, not `ffmpeg -c:v libwebp`: that encoder writes
+every frame in full (8.5 MB at 15 fps against 2 MB). `save_all`, `quality=46, method=6, kmin=999,
+kmax=1000`, and merge frames that look the same. Local scripts: `data/liquid-test/tools/rd-*.{js,py}`.
+
+Use a copy of the test database with English library names, one copy of each film and believable
+runtimes and progress. Never use the user's real library or Photos for README pictures.
+
 ## Golden rules (learned the hard way)
 
 - **Output format = animated WebP, not GIF.** Same clip is 5–10× smaller and GitHub

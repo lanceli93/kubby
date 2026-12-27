@@ -10,11 +10,10 @@ The UI was designed with [Kiro](https://kiro.dev) + [Pencil](https://pencil.dev)
 
 > **Important:** If you share a media library with Jellyfin, enable **Jellyfin Compatibility Mode** when adding the library (available in the setup wizard and library settings). Without it, Kubby will write and modify NFO files in your library folders, which can overwrite Jellyfin's metadata. With compatibility mode on, Kubby treats the library as read-only (no NFO writes) and copies actor photos to its own metadata directory instead of referencing Jellyfin's local paths.
 
-![Kubby screenshot](docs/screenshots/hero.webp)
+![Kubby home page: a library box opens into a poster wall, a film opens, and back](docs/screenshots/home.webp)
 
 ## Basics
 
-- Jellyfin-style dark UI with familiar browse/detail/play layout
 - Drop-in compatible with existing Jellyfin and Kodi movie libraries (NFO + folder structure)
 - TMDB scraper for automatic metadata, posters, actor photos, and biographies
 - In-browser playback with progress tracking and multi-disc support
@@ -22,163 +21,79 @@ The UI was designed with [Kiro](https://kiro.dev) + [Pencil](https://pencil.dev)
 - Full mobile support — browse your library and watch videos (including VR 360°) on your phone's browser, with responsive UI, touch-optimized controls, and HEVC hardware decoding on iOS/Android
 - English / Chinese interface
 
-## What Kubby adds
+## Movies
 
-### Cover Flow poster wall
+### Home page
 
-A fullscreen "record crate" browsing mode for your library — posters stack like vinyl records with mirror reflections, and you scrub through them with scroll/drag/keyboard. Sort by any of 8 dimensions (rating, year, resolution, size, runtime...) and the wall reorders itself with an animated flying transition; group dividers (decades, resolution tiers, rating bands) appear automatically based on the active sort. A minimal caption fades in under the focused poster with its title and metadata — no boxes, no clutter.
+Every library is a box with its newest posters standing in it. Hover and the posters fan out; click and they fly out of the box and lay themselves out as a wall. Go back and they return to the box. What you were watching and what was added last sit right below, so the first screen has everything you usually open Kubby for. The boxes resize to fit: three libraries or thirty, they stay on one page.
 
-![Cover Flow poster wall](docs/screenshots/coverflow.webp)
+The buttons, menus and panels are liquid glass, drawn in WebGL: they bend the posters behind them and melt into each other when they meet. Animations are short and can be interrupted at any point. On a browser without WebGL2 you get a plain poster grid with the same functions.
 
-### Dynamic poster mosaic wall
+### Poster wall
 
-The home page opens onto a living mosaic of your library — posters drift in 3D, and a spotlight rotates through recently-added titles, each one rising out of the wall with its synopsis and metadata. It's a screensaver and a launcher in one.
+Posters only, with title, year and score underneath. Hover one and it lifts into a pane of glass with its details. Films you rated highly get a colored rim and a glowing title, from thin lines for A and B up to flowing gold for SSS. Type to search titles, directors and cast; filter by genre, tag, studio, year and more; switch libraries from the title in the corner. Everything loads as you scroll, there are no pages. Arrow keys, Enter, Esc and right-click all work.
 
-![Dynamic poster mosaic wall](docs/screenshots/mosaic-wall.webp)
+### Film page
 
-### Spatial depth UI
+The first screen shows the picture, the facts and one bar: play, your bookmarks on the timeline, and the way to everything else. Scroll down for bookmarks, cast, related films and file details.
 
-Movie, actor, and library cards tilt toward your cursor in 3D with an ambient glow behind them, and clicking a poster morphs it into the detail page hero via the View Transitions API instead of a hard cut. The detail page itself has scroll- and pointer-driven parallax on its hero art. Everything degrades cleanly to flat/static on touch devices and when reduced-motion is on.
-
-### What to watch tonight
-
-Can't decide? Hit the gold dice button in the home hero and Kubby draws you a hand of five cards: mostly movies, an actor, and sometimes a clip card (one of your own video bookmarks, ready to play from the mark). The candidate pile comes from your filters: presets like Hidden gems or Quick watch, genre and tag pickers you can search, watched state, rating and runtime. The draw is weighted toward your own taste (genres you rate highly, actors you favorite) and kept varied, and each card says why it was picked. Lock the cards you like and redraw the rest, or throw one away and a fresh card takes its place. There are two themes: a nebula vortex where the pile swirls in 3D space, and a card table that gathers, riffles and deals the hand face down before flipping it.
-
-![What to watch tonight: nebula vortex](docs/screenshots/recommend-vortex.webp)
-
-![What to watch tonight: card table](docs/screenshots/recommend-tabletop.webp)
-
-The Clip rewind preset deals a hand of bookmarked moments instead of movies.
-
-![Clip cards](docs/screenshots/recommend-clips.webp)
-
-### 360° VR video playback
-
-Watch 360° / VR videos directly in the browser with full panoramic control. Toggle 360° mode from the player controls — the video renders onto a Three.js sphere with mouse/touch drag to look around, scroll wheel or pinch-to-zoom for FOV control, and `R` key to reset the view. The Three.js chunk (~500KB) is code-split and only loaded when 360° mode is active, so normal playback is unaffected. Works on desktop and mobile.
-
-![360° VR on mobile](docs/screenshots/mobile-vr-360.webp)
-
-### VR video bookmarks with view state
-
-Bookmarks in 360° mode capture both the timestamp and the exact camera angle (longitude, latitude, FOV). The thumbnail shows what you were actually looking at, not the raw equirectangular frame. Clicking a 360° bookmark from the movie detail page or the seek bar automatically enables 360° mode and restores the saved view angle — so you can bookmark and revisit specific moments from specific perspectives.
-
-### Multi-dimension ratings
-
-Define your own rating dimensions for movies (plot, cinematography, soundtrack, ...) and actors (looks, acting skill, ...). Scores average into an overall rating that maps to a tier (SSS/S/A/B/...) on cards. You can sort your entire library by any single dimension, so finding "best cinematography" or "best acting skill" is one click.
-
-![Multi-dimension ratings](docs/screenshots/dimension-ratings.webp)
-
-![person ratings](docs/screenshots/person-rating.webp)
-
-![Sort library by any dimension](docs/screenshots/personal-rating-sort.webp)
-
-### Poster and actor badges
-
-Personal rating, resolution (4K/1080p/etc.), and actor tier show directly on cards. Turn off the ones you don't care about in settings. Highly rated movies and actors also get a rarity frame on their cards: a flowing gold rim with sparkles on hover for SSS, orange for SS, red for S, thin hairlines for A and B. You can switch it off in Preferences → Card Badges.
-
-![Badge settings](docs/screenshots/badge-settings.webp)
-
-### Actor photo gallery
-
-Upload photos for actors. Justified row layout (like Google Photos) with a lightbox viewer.
-
-![Actor gallery](docs/screenshots/actor-gallery.webp)
-
-### Filmography sorted by age
-
-Actor detail pages show how old they were in each film. Sort by age to trace their career chronologically, or just to see what they looked like at 25 vs 45.
-
-![Filmography by age](docs/screenshots/filmography-age.webp)
+![Film page](docs/screenshots/film-page.webp)
 
 ### External player
 
-For HEVC, DTS, or anything else the browser won't play — one click opens IINA (macOS) or PotPlayer (Windows). Supports both local file mode and streaming from server.
+For HEVC, DTS, or anything else the browser won't play. The label next to the play button always names the player in use; click it to switch between the built-in player and PotPlayer (Windows) or IINA (macOS), for good or just this once. Opens the local file on the machine Kubby runs on, or a stream elsewhere.
 
-![External player](docs/screenshots/external-player.webp)
+### Photo books
+
+Give an actor a few photos and they become a printed book on a wooden desk, with pages that bend as you turn them.
+
+![Photo book](docs/screenshots/photo-book.webp)
+
+### What to watch tonight
+
+Can't decide? Click the dice and Kubby draws you a hand of five cards: mostly movies, an actor, and sometimes a clip (one of your own video bookmarks, ready to play from the mark). Presets like Hidden gems or Quick watch and your own filters decide what is in the pile. The draw is weighted toward your taste and kept varied, and each card says why it was picked. Lock the cards you like and redraw the rest. There are two themes: a card table and a nebula.
+
+![What to watch tonight](docs/screenshots/tonight.webp)
+
+### Multi-dimension ratings
+
+Define your own rating dimensions for movies (plot, cinematography, soundtrack, ...) and actors (looks, acting skill, ...). Scores average into an overall rating that maps to a tier (SSS/SS/S/A/B/...). You can sort your entire library by any single dimension, so finding "best cinematography" is one click.
 
 ### Video bookmarks
 
-Press B during playback for a quick bookmark, or Shift+B to pick an icon, add tags, and write a note. Bookmarks appear as colored dots on the progress bar. 9 built-in icons, and you can upload your own. All bookmarks are browsable from the movie detail page.
+Press B during playback for a quick bookmark, or Shift+B to pick an icon, add tags, and write a note. Bookmarks show up on the progress bar and on the film page's timeline. 9 built-in icons, and you can upload your own.
 
-![Custom bookmarks](docs/screenshots/custom-bookmark.webp)
+VR and high-bitrate videos can be too heavy for real-time transcoding. Bookmark mode lets you go through any movie frame by frame without playing it: drag the bar and the server extracts a single frame in 1-2 seconds. You can also save a frame straight into an actor's photos.
 
-![Bookmark settings](docs/screenshots/bookmark-settings.webp)
+### 360° VR video
 
-### Bookmark mode (frame scrubber)
+Watch 360° / VR videos in the browser: drag to look around, scroll or pinch to zoom, `R` to reset the view. Bookmarks made in 360° mode also remember the camera angle, so opening one brings back exactly what you were looking at. Works on desktop and mobile.
 
-VR and high-bitrate videos are too heavy for real-time browser transcoding. Bookmark mode lets you browse any movie frame-by-frame without playback — drag a progress bar, the server extracts a single frame via FFmpeg in 1-2 seconds. Create bookmarks with icons, tags, and notes right from the movie detail page. You can also screenshot any frame directly into an actor's photo gallery.
+![360° VR on mobile](docs/screenshots/mobile-vr-360.webp)
 
-![Bookmark mode](docs/screenshots/bookmark-mode.webp)
+### Filmography by age
 
-### Search with categories
-
-One search box for movies, actors, and bookmarks. Filter by category if you're looking for something specific.
-
-![Enhanced search](docs/screenshots/search.webp)
-
-### Lazy loading
-
-All movie and actor cards use lazy loading instead of pagination — a [long-requested Jellyfin feature](https://features.jellyfin.org/posts/216/remove-pagination-use-lazy-loading-for-library-view) since 2020 that still hasn't shipped as of February 2026.
+Actor pages show how old they were in each film, and can sort by it.
 
 ## TV & anime
 
-Point Kubby at a folder of TV series or anime and it parses the `Season NN`/`Specials` folders and `SxxExx` filenames into a three-tier library — shows → seasons → episodes — scraping `tvshow.nfo`/`episodedetails` and TMDB's `/tv` endpoint for posters, episode stills, and cast. It's the same dark theme, cards, cast pages, multi-dimension ratings, Cover Flow wall, and video player as the movie side; the TV-specific parts are everything below.
-
-### Season & episode browsing
-
-A show's detail page opens on a cinematic hero, then breaks the series down by season: tab between seasons and each episode lists its own still, title, runtime, and a play button. Watched state and a resume position are tracked **per episode**, not per show.
+Point Kubby at a folder of TV series or anime and it parses the `Season NN`/`Specials` folders and `SxxExx` filenames into shows → seasons → episodes, scraping `tvshow.nfo`/`episodedetails` and TMDB for posters, episode stills, and cast. Watched state and resume position are kept per episode, and **Next Up** on the TV home page offers the next one across all your shows. The show list can also be browsed as a full-screen Cover Flow wall.
 
 ![TV series detail with seasons and episodes](docs/screenshots/tv-detail.webp)
 
-### Next Up
-
-The TV home page has a **Continue Watching / Next Up** shelf: finish an episode and Kubby surfaces the next one across all your shows, with a progress bar on the ones you're partway through — so you always land on what to watch next.
-
 ## Photos
 
-Point Kubby at a folder of photos and videos and it builds a date-sorted library from their EXIF metadata. Everything below is the same dark theme as the movie side, so your whole media collection feels like one app.
+A date-sorted library of your photos and videos, built from their EXIF data: a timeline that scrolls smoothly through thousands of items, a lightbox with an info panel and inline video, and albums that never move or duplicate the files.
 
-> The screenshots below are intentionally blurred — the demo library is personal photos.
-
-### Timeline
-
-A virtual-scrolling grid grouped by month, with mixed portrait/landscape tiles in a justified layout. Scroll through thousands of photos smoothly — only the visible rows render.
-
-![Photo timeline](docs/screenshots/photos-timeline.webp)
-
-### Lightbox with EXIF
-
-Open any photo into a full-screen lightbox with previous/next navigation and an info panel showing the capture date, dimensions, and file size. Videos play inline. One click downloads the original.
-
-![Photo lightbox with EXIF panel](docs/screenshots/photos-lightbox.webp)
-
-### Albums
-
-Group photos into albums with a cover thumbnail and item count. A photo can live in any number of albums; the album itself never duplicates or moves the underlying files.
-
-![Photo albums](docs/screenshots/photos-albums.webp)
+![Photo timeline (blurred, these are personal photos)](docs/screenshots/photos-timeline.webp)
 
 ## Music
 
-Point Kubby at a music folder and it reads the embedded tags (`music-metadata`) to build an album / artist / song library, pulling cover art from embedded images or folder art. Audio streams over HTTP Range, with an ffmpeg→mp3 fallback for formats the browser can't play directly.
+Albums, artists and songs from the embedded tags, with cover art from the files or the folder. Collaborations are split so they show up under each artist. The full-screen player has a spinning record, synced lyrics and a spectrum; a compact one stays at the bottom while you browse anything else. Formats the browser can't play are converted on the fly.
 
-### Library
+![Now Playing](docs/screenshots/music-nowplaying.webp)
 
-Browse by album, artist, or song, with a "Recently Added" shelf and sortable grid. Symbol-joined artist names (feat., ×, /) are split on scan, CJK-aware, so collaborations group under each artist.
-
-![Music library](docs/screenshots/music-library.webp)
-
-### Now Playing
-
-A QQ-Music-style full-screen player: the cover art spins on a vinyl record, time-synced lyrics scroll beside it, and a spectrum visualizer floats above the transport bar. A compact player stays docked at the bottom of every page while you keep browsing.
-
-![Now Playing overlay](docs/screenshots/music-nowplaying.webp)
-
-## One app, four libraries
-
-Movies, TV, photos, and music each get their own homepage and navigation, but share the same account, theme, and image pipeline. Two domain switchers jump between them — a dropdown on the Kubby brand and the left drawer's "MEDIA" group — and the last one you used is remembered. The global music player keeps playing no matter which domain you browse.
-
-![Left-drawer domain switcher listing all four domains](docs/screenshots/domain-switcher.webp)
+Movies, TV, photos and music each have their own home page and share the same account. Switch between them from the menu.
 
 ## Quick start (development)
 
@@ -187,7 +102,7 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:8665](http://localhost:8665) — the setup wizard handles admin account creation and media library setup.
+Open [http://localhost:3000](http://localhost:3000) — the setup wizard handles admin account creation and media library setup.
 
 ## Installation (macOS)
 

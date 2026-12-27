@@ -1,6 +1,6 @@
 # 液态玻璃改版方案（影片库）
 
-依据：`data/demos/modern-ui/liquid2.html`（书签）、`liquid3.html`（影片墙、评分特效、卡片展开）、`data/demos/cinema-ui/book.html`（写真集）。用户已看过并选定。分支 `feat/liquid-ui`，完成后由用户验收，再决定合并和下一步。
+依据：`data/demos/modern-ui/liquid2.html`（书签）、`liquid3.html`（影片墙、评分特效、卡片展开）、`data/demos/cinema-ui/book.html`（写真集）。用户已看过并选定。用户 2026-12-27 验收通过，随 v0.9.0 发布。
 
 ## 范围
 - 改：影片域全部页面（主页、影片墙、详情、演员、搜索、播放器）、菜单与顶栏、元数据编辑/浏览/刮削、偏好、管理、个人资料、登录。
