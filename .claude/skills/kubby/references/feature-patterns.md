@@ -25,7 +25,6 @@ every task.
 - [Home hero mosaic wall (movies + people)](#home-hero-mosaic-wall-movies--people)
 - [今晚看什么 recommendations](#今晚看什么-recommendations)
 - [Tier rarity effects](#tier-rarity-effects)
-- [Favorites browser](#favorites-browser)
 - [UI Design System](#ui-design-system)
 
 ## 360° panorama player
@@ -57,6 +56,8 @@ resolution (transcode only). Skip duration also applies to desktop skip buttons.
 
 ## Navigation structure
 
+> **Classic UI only (Photos / Music / TV).** The film side is described in `liquid-ui.md`.
+
 Three-tier navigation — content (MEDIA: current domain's All-X entry) / admin
 (ADMIN: Libraries, Users, System) / user (Preferences, Profile). Admin items
 (Libraries, Users) are direct sidebar entries, not nested under Dashboard. System
@@ -87,6 +88,8 @@ Route migrations: `/settings` → `/profile` + `/preferences/*`; `/card-badges` 
 `/preferences/card-badges`; `/personal-metadata` → `/preferences/ratings-bookmarks`.
 
 ## Domain switcher + photos navigation
+
+> **Classic UI only (Photos / Music / TV).** The film side is described in `liquid-ui.md`.
 
 There are **two** cross-domain switchers, both listing Cinema → TV → Photos → Music
 (each non-cinema row gated on its `useHas*Library()` hook) and both marking the
@@ -155,6 +158,8 @@ adds no extra request. `DomainCookieSync` (see architecture.md → Domains) pers
 the domain cookie and self-heals a stale `photos` cookie.
 
 ## Movie poster card hover
+
+> **Classic UI only (Photos / Music / TV).** The film side is described in `liquid-ui.md`.
 
 `components/movie/movie-card.tsx` — the reference hover treatment for the whole
 app. On hover the card composes several affordances at once:
@@ -807,6 +812,8 @@ page. `className` prop for z-index override (e.g. `z-[100]` above Dialog).
 
 ## Metadata Browser
 
+> **Classic UI only (Photos / Music / TV).** The film side is described in `liquid-ui.md`.
+
 `src/app/(main)/metadata/browse/page.tsx` — card grid for browsing all
 movies/actors with filter chips (All, Incomplete, No Overview, No Date, No Fanart +
 actors-only: No Height, No Cup Size). Filter chips and card missing indicators share
@@ -819,6 +826,8 @@ NFO writeback toggle on Providers page (`/metadata/scraper`), gated via
 `settings.nfo_writeback_enabled`.
 
 ## Metadata editor Images tab
+
+> **Classic UI only (Photos / Music / TV).** The film side is described in `liquid-ui.md`.
 
 Both `MovieMetadataEditor` (General/Cast/Images/Personal) and `PersonMetadataEditor`
 (General/Images/Personal) embed poster+fanart upload/delete inline — no separate
@@ -855,7 +864,10 @@ read-modify-write (not SQLite JSON functions) for reliability.
 
 ## Home hero mosaic wall (movies + people)
 
-Home page (`src/app/(main)/page.tsx`) has 3 tabs: Home (hero mosaic wall of
+> **TV home only now** (`tv-hero.tsx`). The film and people walls below were retired with the
+> liquid UI (`home-hero.tsx`, `people-hero.tsx` deleted); kept as background for the shared renderer.
+
+Home page (`src/app/(main)/page.tsx`) had 3 tabs: Home (hero mosaic wall of
 movies + ScrollRows for libraries/continue-watching/favorites), Favorites
 (`FavoritesBrowser`), People (full-page actor mosaic wall, no other content rows).
 
@@ -1090,6 +1102,8 @@ Pitfalls found building it:
 
 ## Tier rarity effects
 
+> **Classic UI only (Photos / Music / TV).** The film side is described in `liquid-ui.md`.
+
 Card-face "rarity" treatment by the user's **personal rating** tier (`lib/tier.ts`
 `getTier`: SSS ≥ 9.5, SS ≥ 9.0, S ≥ 8.5, A ≥ 8.0, B ≥ 7.0; colours follow the tier
 badge palette). `src/components/ui/tier-fx.tsx` + `tier-fx.css`, ported from the
@@ -1150,18 +1164,9 @@ animated (SSS/SS) frames and sets `data-tfx-off` on the frame's parent →
 on `/preferences/card-badges`, rendered for BOTH domains (person cards appear in TV
 cast too); saved with the other badge prefs, included in "Reset to defaults".
 
-## Favorites browser
-
-`src/components/movie/favorites-browser.tsx` (optional `libraryId` prop) — two
-sub-tabs (Movies / Actors), each a full responsive grid
-(`grid-cols-2 md:grid-cols-[repeat(auto-fill,180px)]`) with infinite scroll and a
-count badge on the tab. Movies query reuses `GET /api/movies?filter=favorites`;
-actors query uses `GET /api/people?filter=favorites`. Mounted at both
-`/movies?tab=favorites` and the home page Favorites tab. Replaced the older
-single-row `FavoritesTabContent`/`FavoritesOverview` + drill-in
-`FavoritesMoviesGrid`/`FavoritesActorsGrid` components (deleted).
-
 ## UI Design System
+
+> **Classic UI only (Photos / Music / TV).** The film side is described in `liquid-ui.md`.
 
 Cinema Indigo + Gold color scheme with fluid glassmorphism. Primary `#6366f1`,
 gold `#ca8a04`.

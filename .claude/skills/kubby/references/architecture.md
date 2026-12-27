@@ -70,9 +70,8 @@ kubby/
 │   │   ├── movie/
 │   │   │   ├── movie-card.tsx            # Poster card (180x270, responsive prop for mobile grid)
 │   │   │   ├── bookmark-card.tsx         # Bookmark thumbnail card (320px, hover ambilight glow)
-│   │   │   ├── favorites-browser.tsx     # Favorites tab (Movies/Actors sub-tabs, full responsive grid + infinite scroll)
 │   │   │   └── frame-scrubber.tsx        # Frame browser panel (two-column: preview+overlay/form, screenshot to gallery)
-│   │   ├── home/                         # home-hero.tsx (+ 今晚看什么 entry pill → /movies/recommend), hero-mosaic.tsx (movie wall), people-hero.tsx (actor wall)
+│   │   ├── home/                         # hero-mosaic.tsx + ambient-field.tsx (TV home; film home is src/liquid/wall)
 │   │   ├── recommend/                    # 今晚看什么: recommend-page.tsx (shell: filters/pool/hand/draw), filter-bar.tsx, scene-types.ts (scene contract + draw protocol), vortex-scene.tsx (default), tabletop-scene.tsx, card-faces.tsx (shared hand-card faces), ambient-backdrop.tsx, recommend-api.ts, recommend.css
 │   │   ├── people/person-card.tsx        # Person card (sm/md/lg sizes)
 │   │   ├── library/
@@ -637,6 +636,8 @@ decideAudioPlayback({ codec, ext })
   exists, via `NowPlayingBarGate` — but the provider/`<audio>` is always mounted.
 
 ## Frontend Components
+
+> Film-side UI lives in `src/liquid/` — see `liquid-ui.md`.
 
 | Component | Size | Key features |
 |-----------|------|-------------|

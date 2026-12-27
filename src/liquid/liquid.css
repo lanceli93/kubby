@@ -714,6 +714,7 @@ html[data-ui="liquid"][data-stage="on"] .lg-popover[data-layer="stage"][data-sta
 
   /* ── Page container ── */
   .lq-page {
+    outline: none; /* Next focuses the scroller after a redirect */
     position: relative;
     height: 100%;
     overflow: hidden auto;

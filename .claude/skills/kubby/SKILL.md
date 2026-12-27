@@ -11,6 +11,10 @@ user_invocable: true
 
 # Kubby Project Reference
 
+> **Two interfaces.** The film side and all neutral pages (search, preferences, admin,
+> metadata) use the liquid glass UI in `src/liquid/`; Photos, Music and TV keep the
+> classic one. Read `references/liquid-ui.md` before any UI work.
+
 Self-hosted media server built with Next.js. Dark cinema theme (shared across all
 domains). Multi-domain: **🎬 Cinema** (Jellyfin-compatible movie libraries — NFO +
 folder structure, TMDB scraping, HLS transcoding, external/embedded subtitles, multi-dimension ratings, 今晚看什么
@@ -178,6 +182,7 @@ manual edits. Release flow: push `v0.x.y` tag → CI extracts version → passes
 |------|-------------|
 | `references/architecture.md` | Project structure, DB schema (34 tables), API endpoints, scanner (movie + tv + photo + music branches), playback internals (video HLS + audio direct/transcode, play counting), theme, i18n, data dirs, mobile responsive. Read when implementing features or fixing bugs that touch these. |
 | `references/feature-patterns.md` | How a specific feature is built — 360° player, player controls, navigation, domain switcher, photos timeline/albums/lightbox, music library + global player, 今晚看什么 recommendations (engine + swappable 3D scenes), tier rarity card FX, GlassToast, metadata browser/editor, people body metadata, dimension management, UI design system. Read the one section matching your task. |
+| `references/liquid-ui.md` | The film-side interface: UI switch, WebGL stage vs CSS glass, folder map, pitfalls, what was retired. Read before any UI work outside Photos/Music/TV. |
 | `references/release-workflow.md` | Packaging, testing builds, creating and publishing releases. |
 | `references/readme-media-capture.md` | (Re)generating README screenshots + animated demos: ffmpeg ddagrab recording, mp4→animated-WebP, chrome-devtools MCP screenshots, seeding demo data (ratings/bookmarks/gallery) via API, prod-build-on-8665 setup. Read when updating `docs/screenshots/`. |
 | `docs/architecture-v0.x-mvp.md` | Historical architecture snapshot — **no longer maintained**; keep this skill current instead. Read only for background on how earlier versions were structured. |
