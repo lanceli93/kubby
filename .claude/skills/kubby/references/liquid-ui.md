@@ -29,7 +29,7 @@ Read the two READMEs before touching either; they hold the API, tokens and rules
 | `stage/` | engine, shaders, poster/still LRU, slab physics, bookmark timeline, idle spotlight |
 | `wall/` | `<LiquidWall>` for `/` and `/movies` (films, people, favourites, continue watching), URL query, filter/sort panels, `dom-wall.tsx` fallback without WebGL2 |
 | `scene/` | layout shared by film and person pages (title glow, facts, strips) |
-| `detail/` | film page: bookmark tube, lens, tabs, dossier, play cluster |
+| `detail/` | film page: first screen with a dock (play, bookmark tube, jump words), lens, sections below (`section.tsx`) |
 | `person/` | person page, gallery manager |
 | `book/` | photo book (three.js, dynamic import, walnut desk) |
 | `meta/` | metadata editors, browser, rating pad, frame grab |
@@ -39,6 +39,12 @@ Read the two READMEs before touching either; they hold the API, tokens and rules
 - Opening a poster starts the card in the same frame as `router.push`; the page's text
   fades in on `sceneReady`. Going back starts on `popstate`. Pages on the stage must be
   transparent and call `useStageScene`, or the stage shuts down after 1.4 s.
+- Film page scrolls (`SceneFrame scroll`): one clean first screen, then bookmarks, cast,
+  related, dossier as wrapping rows (`Strip` with `grid`). The wheel is eased on the main
+  thread (`scene/glide.ts`) because the canvas draws the pictures and the DOM the words;
+  native smooth scrolling lets them drift apart. Scroll position comes back on `popstate`
+  only. The person page still has tabs and one sideways strip, no page scroll on desktop.
+- No bookmarks and no resume point: the tube is not rendered.
 - All frame requests go through the engine's guarded `schedule()`. A second rAF inside
   a frame doubles every frame and freezes the tab (happened once).
 - Leaving stage routes frees GPU memory after 1.5 s; the first scene declared after a

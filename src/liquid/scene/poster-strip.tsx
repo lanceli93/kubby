@@ -1,11 +1,12 @@
 "use client";
 
 import { useMemo, type MouseEvent, type ReactNode } from "react";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { resolveImageSrc } from "@/lib/image-utils";
 import { useStageSnapshot } from "@/liquid/stage/liquid-stage";
 import { useSceneTile, useUnderSlab } from "@/liquid/stage/hooks";
 import type { StageItem } from "@/liquid/stage/types";
-import { Strip, useStripHeight, type StripCell } from "./strip";
+import { Strip, useStripHeight, type StripCell, type StripGrid } from "./strip";
 import styles from "./scene.module.css";
 
 export interface StripEntry {
@@ -27,24 +28,35 @@ interface Props {
   aspect?: number;
   /** Columns on phones, where the strip becomes a grid that scrolls with the page. */
   columns?: number;
+  /** Desktop: wrap into rows that scroll with the page. `cell` = width of a picture in rem. */
+  wrap?: { cell: number; rows?: number };
+  /** Rows on phones before "show all". */
+  phoneRows?: number;
   className?: string;
 }
 
 const CAPTION = 2.5; // rem: two lines and the space above them
 
 /** Posters or photos drawn by the stage, with DOM captions. */
-export function PosterStrip({ entries, onOpen, label, aspect = 2 / 3, columns = 3, className }: Props) {
+export function PosterStrip({ entries, onOpen, label, aspect = 2 / 3, columns = 3, wrap, phoneRows, className }: Props) {
+  const phone = useIsMobile();
   const band = useStripHeight();
   const foot = entries.some((e) => e.caption) ? CAPTION : 0;
   // Captions reach a little below the band; pictures without them fill it.
   const h = foot ? band - 0.5 : band;
   const items = useMemo(() => entries.map((e) => ({ key: e.item.key, width: h * aspect })), [entries, h, aspect]);
+  const cell = wrap?.cell;
+  const rows = phone ? phoneRows : wrap?.rows;
+  const grid = useMemo<StripGrid | null>(() => {
+    const height = (w: number) => w / aspect + foot;
+    return phone ? { columns, height, rows } : cell ? { cell, height, rows, gap: 1 } : null;
+  }, [phone, columns, cell, rows, aspect, foot]);
   return (
     <Strip
       items={items}
       label={label}
       height={h + foot}
-      phoneGrid={{ columns, height: (w) => w / aspect + foot }}
+      grid={grid}
       className={className}
       render={(i, cell) => <Tile entry={entries[i]} index={i} cell={cell} aspect={aspect} onOpen={onOpen} />}
     />

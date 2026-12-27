@@ -38,7 +38,7 @@ export function SceneText({ children: text, lines, maxHeight, className }: Props
 
   return (
     <div className={cn(styles.text, className)} style={{ "--sc-lines": lines, maxHeight: open ? maxHeight : undefined } as CSSProperties} data-open={open || undefined} data-long={long || undefined}>
-      <div ref={box} className={styles.words} tabIndex={open ? 0 : undefined}>
+      <div ref={box} data-own-scroll className={styles.words} tabIndex={open ? 0 : undefined}>
         {text}
       </div>
       {(long || open) && (

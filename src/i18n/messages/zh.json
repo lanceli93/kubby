@@ -1128,6 +1128,7 @@
     "next": "下一个",
     "more": "展开",
     "less": "收起",
+    "showAll": "显示全部 {count} 个",
     "rate": "评分",
     "editRating": "我的评分 {value}，点按修改",
     "viewStill": "看剧照",

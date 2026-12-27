@@ -1128,6 +1128,7 @@
     "next": "Next",
     "more": "More",
     "less": "Less",
+    "showAll": "Show all {count}",
     "rate": "Rate",
     "editRating": "My rating {value}, edit",
     "viewStill": "View picture",

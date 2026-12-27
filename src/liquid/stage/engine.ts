@@ -121,6 +121,8 @@ export class StageEngine {
 
   // detail page
   private sceneTiles: LiveSceneTile[] = [];
+  /** Last time they moved up or down. */
+  private tilesMovedAt = -Infinity;
   private focusTile: LiveSceneTile | null = null;
   private readonly underText = new Set<HTMLElement>();
   private progressSubs = new Set<(p: number) => void>();
@@ -970,7 +972,8 @@ export class StageEngine {
       const mark = this.timeline.target(ctx);
       if (mark) return mark;
       if (control) return over();
-      const t = this.keyed ? this.focusTile : p.in ? this.sceneTiles.find((q) => q.el.contains(p.target)) : null;
+      const calm = performance.now() - this.tilesMovedAt > 90; // nothing is lifted while the page scrolls under the pointer
+      const t = !calm ? null : this.keyed ? (this.onScreen(this.focusTile) ? this.focusTile : null) : p.in ? this.sceneTiles.find((q) => q.el.contains(p.target)) : null;
       if (t?.rect && t.tile.item) {
         const rect = this.sceneSlab(t);
         this.dock = { key: t.item.key, item: t.item, tile: t.tile, rect, small: true, index: -1 };
@@ -1239,6 +1242,12 @@ export class StageEngine {
     return mixRect(this.home, { x: 0, y: 0, w: this.W, h: this.H }, g);
   }
 
+  /** At least half of it in the window. */
+  private onScreen(t: LiveSceneTile | null) {
+    const r = t?.rect;
+    return !!r && r.y + r.h / 2 > 0 && r.y + r.h / 2 < this.H;
+  }
+
   private measureSceneTiles() {
     if (this.view !== "scene" || !this.sceneTiles.length) return;
     let moved = false;
@@ -1247,10 +1256,15 @@ export class StageEngine {
       const r = b && b.w > 1 ? b : null;
       const o = t.rect;
       if (!!r !== !!o || (r && o && (r.x !== o.x || r.y !== o.y || r.w !== o.w || r.h !== o.h))) moved = true;
+      if (r && o && !this.keyed && Math.abs(r.y - o.y) > 0.5) this.tilesMovedAt = performance.now();
       t.rect = r;
       if (r) t.tile.place(r, true);
     }
-    if (moved) this.scenes!.markDirty();
+    if (!moved) return;
+    this.scenes!.markDirty();
+    // the page moved, the pointer did not: what is under it now?
+    const p = this.pointer;
+    if (p.in && !this.keyed) p.target = document.elementFromPoint(p.x, p.y);
   }
 
   // ── drawing ────────────────────────────────────────────

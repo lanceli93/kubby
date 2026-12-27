@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Play } from "lucide-react";
 import { resolveImageSrc } from "@/lib/image-utils";
@@ -27,21 +27,6 @@ export function Dossier({ movie: m, onDisc, onMediaInfo }: Props) {
   const tg = useTranslations("metadata");
   const locale = useLocale();
   const under = useUnderSlab<HTMLDivElement>();
-  const box = useRef<HTMLDivElement>(null);
-
-  // the wheel moves the columns sideways, like the strips
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const wheel = (e: WheelEvent) => {
-      if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || el.scrollWidth <= el.clientWidth) return;
-      e.preventDefault();
-      el.scrollLeft += e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY;
-    };
-    el.addEventListener("wheel", wheel, { passive: false });
-    return () => el.removeEventListener("wheel", wheel);
-  }, []);
-
   const people = (type: string) => m.allPeople.filter((p) => p.type === type);
   const names = (l: { id: string; name: string }[]) => l.map((p) => <SceneLink key={p.id} href={`/people/${p.id}`}>{p.name}</SceneLink>);
   const ch = channels(m.audioChannels);
@@ -59,7 +44,7 @@ export function Dossier({ movie: m, onDisc, onMediaInfo }: Props) {
   const audio = [codecName(m.audioCodec), sound].filter(Boolean).join("  ");
 
   return (
-    <div ref={box} className={styles.dossier}>
+    <div className={styles.dossier}>
       <div ref={under} className={styles.columns}>
         {several && (
           <Group title={tm("discs")}>
@@ -136,7 +121,7 @@ export function Dossier({ movie: m, onDisc, onMediaInfo }: Props) {
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className={styles.group}>
-      <h2>{title}</h2>
+      <h3>{title}</h3>
       {children}
     </section>
   );

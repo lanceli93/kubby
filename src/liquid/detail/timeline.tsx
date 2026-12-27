@@ -8,6 +8,7 @@ import { useStageTimeline, useUnderSlab } from "@/liquid/stage/hooks";
 import { cn } from "@/lib/utils";
 import { clock } from "./format";
 import { laneAt, makeBeads, onTube, total, type Bead, type Lane } from "./lanes";
+import { useScrolledAway } from "./play-cluster";
 import type { BookmarkLook } from "./bookmark-look";
 import type { PlayAt } from "./use-play";
 import { bookmarkAt } from "./use-play";
@@ -31,6 +32,8 @@ interface Props {
   /** Bookmark under the pointer in the strip: its bead lights up. */
   hovered: string | null;
   flat: boolean;
+  /** The dock it sits in is leaving. */
+  away?: boolean;
   play: (at: PlayAt) => void;
   onEdit: (b: Bookmark) => void;
   onRemove: (b: Bookmark) => void;
@@ -124,15 +127,9 @@ export function Timeline(p: Props) {
     };
   }, [touched]);
 
-  // on phones the page scrolls: the tube leaves before it slides behind the header
-  const line = useRef<HTMLDivElement>(null);
-  const [gone, setGone] = useState(false);
-  useEffect(() => {
-    if (!line.current) return;
-    const io = new IntersectionObserver(([e]) => setGone(!e.isIntersecting), { rootMargin: "-76px 0px 0px 0px", threshold: 0.9 });
-    io.observe(line.current);
-    return () => io.disconnect();
-  }, []);
+  // the page scrolls: the tube leaves before it slides behind the header
+  const [line, passed] = useScrolledAway<HTMLDivElement>(76);
+  const gone = passed || p.away;
 
   const words = useUnderSlab<HTMLDivElement>();
   const byTouch = useRef(false);
@@ -170,7 +167,6 @@ export function Timeline(p: Props) {
   return (
     <>
       <div ref={line} className={styles.timeline} data-glass-hidden={gone || undefined}>
-        <span className={styles.end} aria-hidden>{clock(0)}</span>
         <div className={styles.tubeBox}>
           <Glass
             ref={tubeRef}
@@ -206,7 +202,7 @@ export function Timeline(p: Props) {
             </div>
           )}
         </div>
-        <span className={cn(styles.end, styles.endRight)} aria-hidden>{clock(D)}</span>
+        <span className={styles.end} aria-hidden>{clock(D)}</span>
       </div>
       {!p.flat && (
         <Overlay host={p.host}>

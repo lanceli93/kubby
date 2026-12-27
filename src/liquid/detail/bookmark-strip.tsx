@@ -1,14 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Pencil, Trash2 } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { useRootScale } from "@/hooks/use-root-scale";
 import { cn } from "@/lib/utils";
 import { resolveImageSrc } from "@/lib/image-utils";
-import { Strip, useStripHeight, type StripCell } from "@/liquid/scene";
+import { Strip, type StripCell, type StripGrid } from "@/liquid/scene";
 import { useSceneTile, useUnderSlab } from "@/liquid/stage/hooks";
 import type { StageItem } from "@/liquid/stage/types";
 import { clock } from "./format";
@@ -24,7 +23,7 @@ interface Props {
   discName: ((n: number) => string) | null;
   flat: boolean;
   /** Scroll this one into view; `n` makes repeated requests distinct. */
-  reveal: { id: string; n: number } | null;
+  reveal: { key: string; n: number } | null;
   onPlay: (b: Bookmark) => void;
   onEdit: (b: Bookmark) => void;
   onRemove: (b: Bookmark) => void;
@@ -39,37 +38,30 @@ const BESIDE = 6.4; // rem next to a portrait frame
 
 const upright = (b: Bookmark) => (b.thumbnailAspect ?? 16 / 9) < 1;
 
-/** Frames in order of time, landscape and portrait mixed. */
+/** Height of a frame for a landscape width. */
+const high = (w: number) => (w * 9) / 16;
+const tallWidth = (h: number) => (h * 2) / 3 + 0.6 + BESIDE;
+const PHONE_H = 6.6;
+
+/** Frames in order of time, landscape and portrait mixed: rows on desktop, one row to swipe on phones. */
 export function BookmarkStrip(p: Props) {
   const t = useTranslations("movies");
   const phone = useIsMobile();
-  const band = useStripHeight();
-  const rem = useRootScale() * 16;
-  const h = phone ? 6.6 : Math.max(4.4, band - 2.9);
   const { bookmarks } = p;
-  const items = useMemo(() => bookmarks.map((b) => ({ key: b.id, width: upright(b) ? (h * 2) / 3 + 0.6 + BESIDE : (h * 16) / 9 })), [bookmarks, h]);
-
-  const root = useRef<HTMLDivElement>(null);
-  const { reveal } = p;
-  useEffect(() => {
-    if (!reveal) return;
-    const i = items.findIndex((x) => x.key === reveal.id);
-    const el = root.current?.querySelector<HTMLElement>("[role=list]");
-    if (i < 0 || !el) return;
-    const x = items.slice(0, i).reduce((a, w) => a + w.width + GAP, 0) * rem;
-    el.scrollTo({ left: Math.max(0, x - 2 * rem), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    // only when asked
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reveal]);
-
+  const items = useMemo(() => bookmarks.map((b) => ({ key: b.id, width: upright(b) ? tallWidth(PHONE_H) : (PHONE_H * 16) / 9 })), [bookmarks]);
+  const grid = useMemo<StripGrid | null>(
+    () => (phone ? null : { cell: 17, gap: 1.1, rows: 3, height: (w) => high(w) + NOTES, width: (i, w) => (upright(bookmarks[i]) ? tallWidth(high(w)) : w) }),
+    [phone, bookmarks],
+  );
   return (
-    <div ref={root} className="contents">
-      <Strip items={items} label={t("bookmarks")} height={h + NOTES} gap={GAP} className={p.className} render={(i, cell) => <Frame {...p} b={bookmarks[i]} cell={cell} h={h} />} />
-    </div>
+    <Strip
+      items={items} label={t("bookmarks")} height={PHONE_H + NOTES} gap={GAP} grid={grid} reveal={p.reveal} className={p.className}
+      render={(i, cell) => <Frame {...p} b={bookmarks[i]} cell={cell} h={cell.unit ? `${high(cell.unit)}px` : `${PHONE_H}rem`} />}
+    />
   );
 }
 
-function Frame({ b, cell, h, movieId, look, discName, flat, onPlay, onEdit, onRemove, onPick, onHover }: Props & { b: Bookmark; cell: StripCell; h: number }) {
+function Frame({ b, cell, h, movieId, look, discName, flat, onPlay, onEdit, onRemove, onPick, onHover }: Props & { b: Bookmark; cell: StripCell; h: string }) {
   const t = useTranslations("detail");
   const tall = upright(b);
   const { icon, color, label } = look(b.iconType);
@@ -92,7 +84,7 @@ function Frame({ b, cell, h, movieId, look, discName, flat, onPlay, onEdit, onRe
         prefetch={false}
         draggable={false}
         className={styles.shot}
-        style={{ height: `${h}rem` }}
+        style={{ height: h }}
         aria-label={[t("playFrom", { time }), disc, label, b.note].filter(Boolean).join(", ")}
         data-tile={cell.focus["data-tile"]}
         tabIndex={cell.focus.tabIndex}

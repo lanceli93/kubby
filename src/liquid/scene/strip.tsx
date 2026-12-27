@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useTranslations } from "next-intl";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useRootScale } from "@/hooks/use-root-scale";
 import { cn } from "@/lib/utils";
+import { glide } from "./glide";
 import styles from "./scene.module.css";
 
 const useIso = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -22,6 +24,8 @@ export function useStripHeight(): number {
 export interface StripCell {
   /** px */
   width: number;
+  /** Width of a standard cell, px; differs from `width` only in grids of mixed widths. */
+  unit: number;
   /** Hand to useSceneTile(item, { clip }). */
   clip: RefObject<HTMLDivElement | null>;
   /** Spread on the focusable element of the cell. */
@@ -37,62 +41,97 @@ interface Props {
   height: number;
   /** rem */
   gap?: number;
-  /** On phones: a grid that scrolls with the page instead of a row. `height` gets the cell width in rem. */
-  phoneGrid?: { columns: number; height: (width: number) => number };
+  /** Rows that scroll with the page instead of one that scrolls sideways. */
+  grid?: StripGrid | null;
+  /** Bring this cell on screen; `n` makes repeated requests distinct. */
+  reveal?: { key: string; n: number } | null;
   className?: string;
 }
 
-const GRID_GAP = 0.7;
+export interface StripGrid {
+  /** Fixed number of columns, or … */
+  columns?: number;
+  /** … the width a standard cell aims for, in rem; it is adjusted so that rows fill the line. */
+  cell?: number;
+  /** Height of the rows for a standard cell of this width, both in rem. */
+  height: (width: number) => number;
+  /** Cells that are not standard: their width in rem. */
+  width?: (index: number, unit: number) => number;
+  /** rem */
+  gap?: number;
+  /** Rows shown before "show all". */
+  rows?: number;
+}
+
+const HERE = { current: null };
 
 /**
- * Sideways strip under the tabs: wheel, touch and arrow keys scroll it, and only
- * the cells on screen are mounted. Cells may have different widths.
+ * Sideways strip under the tabs: wheel, touch and arrow keys scroll it. With
+ * `grid` it wraps into rows. Only the cells on screen are mounted, and they may
+ * have different widths.
  */
-export function Strip({ items, render, label, height, gap = 0.85, phoneGrid, className }: Props) {
+export function Strip({ items, render, label, height, gap = 0.85, grid, reveal, className }: Props) {
+  const t = useTranslations("scene");
   const phone = useIsMobile();
   const rem = useRootScale() * 16;
   const box = useRef<HTMLDivElement>(null);
   const [span, setSpan] = useState({ from: 0, to: 24 });
-  const [inner, setInner] = useState(0); // width of the phone grid, px
+  const [inner, setInner] = useState(0); // width of the grid, px
   const [current, setCurrent] = useState(0);
-  const count = items.length;
-  const columns = phone && phoneGrid ? phoneGrid.columns : 0;
-  const gridHeight = phoneGrid?.height;
+  const [open, setOpen] = useState(false);
+  const wraps = !!grid;
 
   const cells = useMemo(() => {
-    if (columns) {
-      const g = GRID_GAP * rem;
-      const w = inner ? (inner - g * (columns - 1)) / columns : 0;
-      const h = gridHeight!(w / rem) * rem;
-      const list = items.map((_, i) => ({ x: (i % columns) * (w + g), y: Math.floor(i / columns) * (h + g), w }));
-      return { list, h, size: Math.max(0, Math.ceil(count / columns) * (h + g) - g) };
+    if (grid) {
+      const g = (grid.gap ?? 0.7) * rem;
+      const n = grid.columns ?? Math.max(1, Math.round((inner + g) / (grid.cell! * rem + g)));
+      const unit = inner ? (inner - g * (n - 1)) / n : 0;
+      const h = grid.height(unit / rem) * rem;
+      let x = 0;
+      let row = 0;
+      const list = unit
+        ? items.map((_, i) => {
+            const w = grid.width ? Math.min(inner, grid.width(i, unit / rem) * rem) : unit;
+            if (x > 0 && x + w > inner + 1) {
+              x = 0;
+              row++;
+            }
+            const c = { x, y: row * (h + g), w, row };
+            x += w + g;
+            return c;
+          })
+        : [];
+      const all = list.length ? row + 1 : 0;
+      const rows = open ? all : Math.min(all, grid.rows ?? all);
+      const shown = rows < all ? list.filter((c) => c.row < rows) : list;
+      return { list: shown, h, unit, size: Math.max(0, rows * (h + g) - g), hidden: list.length - shown.length };
     }
     let x = 0;
     const list = items.map((it) => {
-      const c = { x, y: 0, w: it.width * rem };
+      const c = { x, y: 0, w: it.width * rem, row: 0 };
       x += c.w + gap * rem;
       return c;
     });
-    return { list, h: height * rem, size: Math.max(0, x - gap * rem) };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- gridHeight is a plain function of the width
-  }, [items, columns, inner, rem, height, gap, count]);
+    return { list, h: height * rem, unit: 0, size: Math.max(0, x - gap * rem), hidden: 0 };
+  }, [items, grid, inner, rem, height, gap, open]);
+  const count = cells.list.length;
 
   // ── which part is on screen
   useIso(() => {
     const el = box.current;
     if (!el) return;
-    const scroller = columns ? el.closest<HTMLElement>("[data-scene-scroll]") : el;
+    const scroller = wraps ? el.closest<HTMLElement>("[data-scene-scroll]") : el;
     let raf = 0;
     const look = () => {
       raf = 0;
-      if (columns) setInner(el.clientWidth);
-      const start = columns ? -el.getBoundingClientRect().top : el.scrollLeft;
-      const view = columns ? window.innerHeight : el.clientWidth;
-      const spare = columns ? cells.h * 2 : view * 0.25;
+      if (wraps) setInner(el.clientWidth);
+      const start = wraps ? -el.getBoundingClientRect().top : el.scrollLeft;
+      const view = wraps ? window.innerHeight : el.clientWidth;
+      const spare = wraps ? Math.max(cells.h * 1.2, view * 0.35) : view * 0.25;
       let from = 0;
       let to = cells.list.length;
-      const pos = (i: number) => (columns ? cells.list[i].y : cells.list[i].x);
-      const end = (i: number) => (columns ? cells.list[i].y + cells.h : cells.list[i].x + cells.list[i].w);
+      const pos = (i: number) => (wraps ? cells.list[i].y : cells.list[i].x);
+      const end = (i: number) => (wraps ? cells.list[i].y + cells.h : cells.list[i].x + cells.list[i].w);
       while (from < to && end(from) < start - spare) from++;
       while (to > from && pos(to - 1) > start + view + spare) to--;
       setSpan((s) => (s.from === from && s.to === to ? s : { from, to }));
@@ -109,7 +148,7 @@ export function Strip({ items, render, label, height, gap = 0.85, phoneGrid, cla
       scroller?.removeEventListener("scroll", soon);
       ro.disconnect();
     };
-  }, [columns, cells]);
+  }, [wraps, cells]);
 
   // ── wheel scrolls sideways
   const glide = useRef({ to: 0, raf: 0, at: 0 });
@@ -133,7 +172,7 @@ export function Strip({ items, render, label, height, gap = 0.85, phoneGrid, cla
   useEffect(() => {
     const el = box.current;
     const g = glide.current;
-    if (!el || phone) return;
+    if (!el || phone || wraps) return;
     const wheel = (e: WheelEvent) => {
       if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || el.scrollWidth <= el.clientWidth) return;
       e.preventDefault();
@@ -146,7 +185,7 @@ export function Strip({ items, render, label, height, gap = 0.85, phoneGrid, cla
       cancelAnimationFrame(g.raf);
       g.raf = 0;
     };
-  }, [phone, slide]);
+  }, [phone, wraps, slide]);
 
   // ── arrow keys: one tab stop, arrows move inside
   const wantFocus = useRef(-1);
@@ -159,41 +198,104 @@ export function Strip({ items, render, label, height, gap = 0.85, phoneGrid, cla
   });
   const onKeyDown = (e: KeyboardEvent) => {
     if (!(e.target as HTMLElement).closest("[data-tile]") || e.altKey || e.ctrlKey || e.metaKey) return;
-    const d = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns, ArrowUp: -columns, Home: -count, End: count }[e.key];
-    if (!d) return;
+    const i = wraps ? nextInGrid(cells.list, current, e.key) : Math.min(Math.max(current + ({ ArrowRight: 1, ArrowLeft: -1, Home: -count, End: count }[e.key] ?? NaN), 0), count - 1);
+    if (!(i >= 0)) return; // not ours: up and down leave the strip
     e.preventDefault();
     e.stopPropagation();
-    const i = Math.min(Math.max(current + d, 0), count - 1);
+    const d = i - current;
     wantFocus.current = i;
     setCurrent(i);
     const el = box.current;
-    if (!el || columns) return;
+    if (!el) return;
+    if (wraps) {
+      if (!phone) keepInView(el, cells.list[i].y, cells.h, rem);
+      return;
+    }
     const css = getComputedStyle(el);
     const c = cells.list[i];
     const at = glide.current.raf ? glide.current.to : el.scrollLeft;
     const left = c.x - c.w;
     const right = c.x + c.w * 2 + parseFloat(css.paddingLeft) + parseFloat(css.paddingRight) - el.clientWidth;
-    if (Math.abs(d) === count) el.scrollLeft = d < 0 ? 0 : el.scrollWidth;
+    if (e.key === "Home" || e.key === "End") el.scrollLeft = d < 0 ? 0 : el.scrollWidth;
     else if (left < at) slide(left);
     else if (right > at) slide(right);
   };
 
-  const { from, to } = { from: Math.min(span.from, count), to: Math.min(span.to, count) };
-  const stop = current >= from && current < to ? current : from;
-  const cellsOut = [];
-  for (let i = from; i < to; i++) {
+  // ── asked to show one cell
+  useEffect(() => {
+    if (!reveal) return;
+    const i = items.findIndex((x) => x.key === reveal.key);
+    const el = box.current;
+    if (i < 0 || !el) return;
+    if (!wraps) {
+      slide((cells.list[i]?.x ?? 0) - 2 * rem);
+      return;
+    }
     const c = cells.list[i];
+    if (c) keepInView(el, c.y, cells.h, rem, true);
+    else if (inner) setOpen(true); // runs again with every row laid out
+    // `cells` only matters while the row is still hidden
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reveal, open, inner > 0]);
+
+  const { from, to } = { from: Math.min(span.from, count), to: Math.min(span.to, count) };
+  const stop = current < count ? current : 0;
+  const cellsOut = [];
+  for (let i = 0; i < count; i++) {
+    // the tab stop stays mounted, so the list can be entered from outside
+    if ((i < from || i >= to) && !(wraps && i === stop)) continue;
+    const c = cells.list[i];
+    const tab = wraps || (stop >= from && stop < to) ? stop : from;
     cellsOut.push(
       <div key={items[i].key} role="listitem" className={styles.cell} style={{ transform: `translate(${c.x}px, ${c.y}px)`, width: c.w }}>
-        {render(i, { width: c.w, clip: box, focus: { "data-tile": i, tabIndex: i === stop ? 0 : -1, onFocus: () => setCurrent(i) } })}
+        {render(i, { width: c.w, unit: cells.unit, clip: wraps ? HERE : box, focus: { "data-tile": i, tabIndex: i === tab ? 0 : -1, onFocus: () => setCurrent(i) } })}
       </div>,
     );
   }
   return (
-    <div ref={box} role="list" aria-label={label} className={cn(styles.strip, className)} data-grid={columns ? "" : undefined} onKeyDown={onKeyDown}>
-      <div className={styles.track} style={columns ? { height: cells.size } : { width: cells.size, height: cells.h }}>
+    <div className={cn(styles.strip, className)} ref={box} role="list" aria-label={label} data-grid={wraps ? "" : undefined} onKeyDown={onKeyDown}>
+      <div className={styles.track} style={wraps ? { height: cells.size } : { width: cells.size, height: cells.h }}>
         {cellsOut}
       </div>
+      {wraps && (cells.hidden > 0 || (open && !!grid?.rows)) && (
+        <button type="button" className={cn(styles.all, "focus-ring")} aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? t("less") : t("showAll", { count: items.length })}
+        </button>
+      )}
     </div>
   );
+}
+
+type Cell = { x: number; y: number; w: number; row: number };
+
+/** Index an arrow key leads to; -1 = out of the grid. */
+function nextInGrid(list: readonly Cell[], from: number, key: string): number {
+  const at = list[from];
+  if (!at) return -1;
+  if (key === "Home") return 0;
+  if (key === "End") return list.length - 1;
+  if (key === "ArrowLeft") return Math.max(0, from - 1);
+  if (key === "ArrowRight") return Math.min(list.length - 1, from + 1);
+  if (key !== "ArrowUp" && key !== "ArrowDown") return -1;
+  const row = at.row + (key === "ArrowDown" ? 1 : -1);
+  const mid = at.x + at.w / 2;
+  let best = -1;
+  let off = Infinity;
+  list.forEach((c, i) => {
+    const d = Math.abs(c.x + c.w / 2 - mid);
+    if (c.row === row && d < off) [best, off] = [i, d];
+  });
+  return best;
+}
+
+/** Scroll the page so that a row of the grid is on screen, clear of the header. */
+function keepInView(el: HTMLElement, y: number, h: number, rem: number, centre = false) {
+  const page = el.closest<HTMLElement>("[data-scene-scroll]");
+  if (!page) return;
+  const top = el.getBoundingClientRect().top - page.getBoundingClientRect().top + y; // now, in the window
+  const at = page.scrollTop;
+  const high = page.clientHeight;
+  if (centre) glide(page, at + top - (high - h) / 2);
+  else if (top < 7.5 * rem) glide(page, at + top - 9 * rem);
+  else if (top + h > high - 2 * rem) glide(page, at + top + h - high + 4 * rem);
 }
