@@ -22,6 +22,12 @@
 .frame[data-leaving] {
   transition-duration: 0.09s;
 }
+/* mounted after the picture has already arrived: still fade in */
+@starting-style {
+  .frame[data-shown] {
+    opacity: 0;
+  }
+}
 .bare {
   position: absolute;
   inset: 0;

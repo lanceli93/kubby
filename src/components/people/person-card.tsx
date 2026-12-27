@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/dialog";
 import { ImageEditorDialog } from "@/components/shared/image-editor-dialog";
 import { PersonMetadataEditor } from "@/components/people/person-metadata-editor";
+import { useUiMode } from "@/liquid/shell/liquid-root";
 
 interface PersonCardProps {
   id: string;
@@ -86,7 +87,9 @@ export function PersonCard({
   const showMenu = !readonly && isAdmin;
   const showTierBadge = prefs?.showPersonTierBadge !== false;
   const showRatingBadge = prefs?.showPersonRatingBadge !== false;
-  const showTierFx = prefs?.showTierEffects !== false;
+  // Film pages (liquid UI): flat, still cards. TV keeps the tilting ones.
+  const liquid = useUiMode() === "liquid";
+  const showTierFx = !liquid && prefs?.showTierEffects !== false;
   const [imgError, setImgError] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [imageEditorOpen, setImageEditorOpen] = useState(false);
@@ -95,7 +98,7 @@ export function PersonCard({
   const [deleteFiles, setDeleteFiles] = useState(false);
 
   return (
-    <div className={`group flex-shrink-0 transition-[scale] duration-200 ease-out ${menuOpen ? "scale-[1.03]" : "hover:scale-[1.03]"}`} style={{ width: rem(width) }}>
+    <div className={`group flex-shrink-0 ${liquid ? "" : `transition-[scale] duration-200 ease-out ${menuOpen ? "scale-[1.03]" : "hover:scale-[1.03]"}`}`} style={{ width: rem(width) }}>
     <Link
       href={`${hrefBase}/${id}`}
     >
@@ -105,10 +108,10 @@ export function PersonCard({
           scrim, not backdrop-blur (preserve-3d breaks backdrop-filter on
           descendants in Chromium). */}
       <div className="relative" style={{ width: rem(width), height: rem(height) }}>
-        <TiltCard glow={photoBlur} disabled={menuOpen} className="h-full w-full">
+        <TiltCard glow={liquid ? null : photoBlur} disabled={liquid || menuOpen} className="h-full w-full">
           {/* Tier rarity FX — rim/glow behind the photo box, rides the tilt */}
           <TierFx rating={personalRating} enabled={showTierFx} seed={id} />
-          <div className="relative h-full w-full overflow-hidden rounded-md bg-[var(--surface)] ring-1 ring-white/[0.06]">
+          <div className="relative h-full w-full overflow-hidden rounded-md bg-[var(--surface)] ring-1 ring-white/[0.06] liquid:rounded-[0.7rem] liquid:ring-white/10 liquid:transition-shadow liquid:group-hover:ring-white/40">
             {photoPath && !imgError ? (
               <Image
                 src={resolveImageSrc(photoPath, width * 2)}
