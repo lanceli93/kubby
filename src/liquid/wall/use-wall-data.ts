@@ -41,6 +41,10 @@ export interface WallData {
   count: number;
   /** Favourite people after favourite films. */
   second: number;
+  /** One block per library; then `count` is what the blocks show together. */
+  groups?: { id: string; name: string; total: number; count: number; feature: boolean }[];
+  /** Films in the whole list when `count` is not that. */
+  total?: number;
   item: (index: number) => StageItem | null;
   entry: (index: number) => WallEntry | null;
   indexOf: (id: string) => number;
@@ -57,6 +61,22 @@ export interface WallDataState {
   retry: () => void;
 }
 
+export interface WallGroups {
+  libraries: { id: string; name: string }[];
+  /** Start every block with a large still. */
+  feature: boolean;
+  capacity: number;
+}
+
+/** The film a library opens with: one of its best, another one every day, unseen ones first. */
+function featured(films: WallMovie[], skip: Set<string>): WallMovie | null {
+  const score = (m: WallMovie) => (m.personalRating || m.communityRating || 5) + (m.isFavorite ? 1 : 0) + (m.isWatched ? 0 : 0.7);
+  const own = films.filter((m) => m.fanartPath);
+  const fresh = own.filter((m) => !skip.has(m.title));
+  const best = (fresh.length ? fresh : own).sort((a, b) => score(b) - score(a)).slice(0, 7);
+  return best[Math.floor(Date.now() / 864e5) % Math.max(best.length, 1)] ?? null;
+}
+
 const LOCAL_SORT: Record<string, (m: WallMovie) => number | string> = {
   title: (m) => m.title,
   rating: (m) => m.communityRating ?? -1,
@@ -65,7 +85,7 @@ const LOCAL_SORT: Record<string, (m: WallMovie) => number | string> = {
   resolution: (m) => m.videoWidth ?? 0,
 };
 
-export function useWallData(q: WallQuery, leadMax: number): WallDataState {
+export function useWallData(q: WallQuery, leadMax: number, groups: WallGroups | null, captions: boolean): WallDataState {
   const locale = useLocale();
   const t = useTranslations("wall");
   const { data: prefs } = useUserPreferences();
@@ -84,6 +104,7 @@ export function useWallData(q: WallQuery, leadMax: number): WallDataState {
 
   const paged = q.tab === "all" || q.tab === "actors";
   const plainAll = q.tab === "all" && !q.personId && !q.search && !q.libraryId && !q.studio && !q.genres.length && !q.tags.length && !q.years.length;
+  const blocks = plainAll && groups && groups.libraries.length > 1 ? groups : null;
   const wantLead = plainAll || q.tab === "continue";
 
   // ── continue watching
@@ -108,13 +129,19 @@ export function useWallData(q: WallQuery, leadMax: number): WallDataState {
   });
 
   // ── everything else: sparse pages, fetched where the wall is looking
-  const listKey = paged ? pageKey(q, 0)[2] : `${q.tab}|${q.libraryId}|${q.search}|${q.sort}|${q.order}`;
+  const listKey = blocks ? `blocks|${q.sort}|${q.order}|${q.dimension}` : paged ? pageKey(q, 0)[2] : `${q.tab}|${q.libraryId}|${q.search}|${q.sort}|${q.order}`;
   const [wanted, setWanted] = useState<{ key: string; pages: number[] }>({ key: listKey, pages: [0] });
   const pages = wanted.key === listKey ? wanted.pages : [0];
   const results = useQueries({
-    queries: paged
+    queries: paged && !blocks
       ? pages.map((n) => ({ queryKey: pageKey(q, n), queryFn: () => getJson<Page<WallMovie | WallPerson>>(pageUrl(q, n)) }))
       : [],
+  });
+  const shelves = useQueries({
+    queries: (blocks?.libraries ?? []).map((l) => {
+      const own = { ...q, libraryId: l.id };
+      return { queryKey: pageKey(own, 0), queryFn: () => getJson<Page<WallMovie>>(pageUrl(own, 0)) };
+    }),
   });
   const first = results[pages.indexOf(0)] ?? results[0];
 
@@ -137,12 +164,15 @@ export function useWallData(q: WallQuery, leadMax: number): WallDataState {
   const cache = useMemo(() => {
     void text;
     void prefs;
+    void captions;
     return new WeakMap<object, StageItem>();
-  }, [text, prefs]);
+  }, [text, prefs, captions]);
 
-  const ready = paged ? !!first?.data && (!wantLead || !cont.isPending) : q.tab === "continue" ? !cont.isPending : !!favMovies.data && !!favPeople.data;
-  const error = paged ? !!first?.isError : q.tab === "continue" ? cont.isError : favMovies.isError || favPeople.isError;
+  const ready = blocks ? shelves.every((x) => x.data) && !cont.isPending : paged ? !!first?.data && (!wantLead || !cont.isPending) : q.tab === "continue" ? !cont.isPending : !!favMovies.data && !!favPeople.data;
+  const error = blocks ? shelves.some((x) => x.isError) : paged ? !!first?.isError : q.tab === "continue" ? cont.isError : favMovies.isError || favPeople.isError;
   const loaded = results.map((r) => r.data);
+  const shelved = shelves.map((r) => r.data);
+  const shelfStamp = useStamp(shelved);
 
   // useQueries returns a new array every render; key the memo on the page objects themselves
   const stamp = useStamp(loaded);
@@ -152,7 +182,7 @@ export function useWallData(q: WallQuery, leadMax: number): WallDataState {
     const make = (e: WallEntry): StageItem => {
       const raw = e.kind === "movie" ? e.movie : e.person;
       let it = cache.get(raw);
-      if (!it) cache.set(raw, (it = toItem(e, text, prefs)));
+      if (!it) cache.set(raw, (it = toItem(e, text, prefs, captions)));
       return it;
     };
     const build = (o: { key: string; lead: number; count: number; second: number; entry: WallData["entry"]; all: () => Iterable<[number, WallEntry]>; request?: WallData["request"] }): WallData => ({
@@ -195,6 +225,26 @@ export function useWallData(q: WallQuery, leadMax: number): WallDataState {
 
     const row = lead.slice(0, leadMax);
     const n = row.length;
+    if (blocks) {
+      const seen = new Set(row.map((e) => (e.kind === "movie" ? e.movie.title : ""))); // not twice on one page
+      const parts = blocks.libraries.flatMap((l, k) => {
+        const page = shelved[k];
+        if (!page?.items.length) return [];
+        const top = blocks.feature ? featured(page.items, seen) : null;
+        if (top) seen.add(top.title);
+        const rest = page.items.filter((m) => m !== top).slice(0, blocks.capacity - (top ? 1 : 0));
+        const list: WallEntry[] = [
+          ...(top ? [{ kind: "movie" as const, section: "feature" as const, movie: top }] : []),
+          ...rest.map((movie): WallEntry => ({ kind: "movie", section: "grid", movie })),
+        ];
+        return [{ group: { id: l.id, name: l.name, total: page.totalCount, count: list.length, feature: !!top }, list }];
+      });
+      const all = [...row, ...parts.flatMap((p) => p.list)];
+      return {
+        ...build({ key: `${listKey}|${blocks.feature}|${blocks.capacity}`, lead: n, count: all.length - n, second: 0, entry: (i) => all[i] ?? null, all: () => all.entries() }),
+        groups: parts.map((p) => p.group), total: parts.reduce((a, p) => a + p.group.total, 0),
+      };
+    }
     const byPage = new Map(pages.map((p, k) => [p, loaded[k]]));
     const wrap = (raw: WallMovie | WallPerson): WallEntry =>
       q.tab === "actors" ? { kind: "person", section: "grid", person: raw as WallPerson } : { kind: "movie", section: "grid", movie: raw as WallMovie };
@@ -221,7 +271,7 @@ export function useWallData(q: WallQuery, leadMax: number): WallDataState {
     });
     // `stamp` stands for `loaded`
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, error, stamp, cont.data, favMovies.data, favPeople.data, cache, listKey, leadMax, wantLead]);
+  }, [ready, error, stamp, shelfStamp, blocks, cont.data, favMovies.data, favPeople.data, cache, listKey, leadMax, wantLead]);
 
   const [shown, setShown] = useState<WallData | null>(null);
   if (data && data !== shown) setShown(data);

@@ -4,7 +4,7 @@ import { HEADER, ROUND_BOX } from "./common";
 // poster, or coming in from the side, over whatever was on screen before.
 export const CARD_FS = `${HEADER}
 uniform sampler2D uUnder, uOver;
-uniform sampler2DArray uPoster, uLarge, uWide;
+uniform sampler2DArray uPoster, uLarge, uWide, uHero;
 uniform vec2 uRes;
 uniform float uDpr;
 uniform vec4 uRect;   // card: centre, half size
@@ -16,6 +16,7 @@ ${ROUND_BOX}
 vec3 face(vec2 t) {
   if (uFace.y < .5) return texture(uPoster, vec3(t, uFace.x)).rgb;
   if (uFace.y < 1.5) return texture(uLarge, vec3(t, uFace.x)).rgb;
+  if (uFace.y > 2.5) return texture(uHero, vec3(t, uFace.x)).rgb;
   return texture(uWide, vec3(t, uFace.x)).rgb;
 }
 void main() {

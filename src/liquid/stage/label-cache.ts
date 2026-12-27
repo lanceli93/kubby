@@ -9,6 +9,11 @@ export interface LabelSpec {
   lines: number;
   /** Width of the tile it sits on, CSS px. */
   width: number;
+  /** Title of a large still. */
+  big?: boolean;
+  /** Under the tile: flush with its edges, `right` at the end of the second line. */
+  below?: boolean;
+  right?: string;
 }
 
 interface Slot {
@@ -34,7 +39,8 @@ export class LabelCache {
 
   constructor(
     private readonly gl: GL,
-    private readonly layers = 96,
+    private readonly layers = 160,
+    private readonly heads = false,
   ) {
     this.slots = new Array<Slot | null>(layers).fill(null);
     this.canvas = document.createElement("canvas");
@@ -75,7 +81,7 @@ export class LabelCache {
 
   /** Layer holding this text, rasterised on first use. */
   want(spec: LabelSpec): number {
-    const key = `${spec.align}|${spec.lines}|${Math.round(spec.width)}|${spec.title}|${spec.sub ?? ""}`;
+    const key = `${spec.align}|${spec.lines}|${Math.round(spec.width)}|${spec.title}|${spec.sub ?? ""}|${spec.right ?? ""}|${spec.big ? 1 : 0}${spec.below ? 1 : 0}`;
     const hit = this.map.get(key);
     if (hit !== undefined) {
       this.slots[hit]!.used = this.clock;
@@ -102,7 +108,7 @@ export class LabelCache {
   }
 
   private draw(spec: LabelSpec) {
-    if (this.layers < 10) {
+    if (this.heads) {
       this.drawHeading(spec);
       return;
     }
@@ -115,17 +121,25 @@ export class LabelCache {
     x.setTransform(dpr, 0, 0, dpr, 0, 0);
     x.textBaseline = "alphabetic";
     x.textAlign = spec.align;
-    const pad = 0.62 * rem;
+    const pad = (spec.below ? 0.1 : spec.big ? 1.1 : 0.62) * rem;
     const ax = left + (spec.align === "center" ? w / 2 : pad);
-    let y = h - 0.62 * rem;
-    if (spec.sub) {
-      x.font = `460 ${0.72 * rem}px ${this.font}`;
-      x.fillStyle = "rgb(178,178,178)";
-      x.fillText(fitLine(x, spec.sub, w - 2 * pad), ax, y);
-      y -= 1.02 * rem;
+    let y = h - (spec.below ? 0.3 : spec.big ? 1.5 : 0.62) * rem;
+    if (spec.right) {
+      x.font = `640 ${0.78 * rem}px ${this.font}`;
+      x.fillStyle = "rgb(205,205,205)";
+      x.textAlign = "right";
+      x.fillText(spec.right, left + w - pad, y);
+      x.textAlign = spec.align;
     }
-    const size = (w < 7.5 * rem ? 0.74 : 0.82) * rem;
-    x.font = `590 ${size}px ${this.font}`;
+    if (spec.sub || spec.below) {
+      x.font = `${spec.big ? 520 : 460} ${(spec.big ? 0.95 : spec.below ? 0.78 : 0.72) * rem}px ${this.font}`;
+      x.fillStyle = "rgb(178,178,178)";
+      if (spec.big) x.fillStyle = "rgb(215,215,215)";
+      x.fillText(fitLine(x, spec.sub ?? "", w - 2 * pad - (spec.right ? 2 * rem : 0)), ax, y);
+      y -= (spec.big ? 1.4 : 1.08) * rem;
+    }
+    const size = (spec.big ? Math.min(2.1, w / rem / 12) : w < 7.5 * rem ? 0.74 : spec.below ? 0.86 : 0.82) * rem;
+    x.font = `${spec.big ? 700 : 590} ${size}px ${this.font}`;
     x.fillStyle = "#fff";
     const lines = wrapText(x, spec.title, w - 2 * pad, spec.lines);
     for (let i = lines.length - 1; i >= 0; i--) {

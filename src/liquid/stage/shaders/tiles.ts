@@ -64,7 +64,7 @@ export const TILE_FS = `${HEADER}
 in vec2 vLocal;
 in vec2 vPos;
 flat in vec4 vRect, vMat, vFx, vSrc, vLabel;
-uniform sampler2DArray uPoster, uLarge, uWide, uBlur, uLabel;
+uniform sampler2DArray uPoster, uLarge, uWide, uBlur, uLabel, uHero;
 uniform float uDpr;
 uniform vec4 uLamp;   // x, y, intensity, design-px scale
 uniform vec4 uVeil;   // top veil height, its strength, bottom veil height, its strength
@@ -77,7 +77,9 @@ const vec3 ACCENT = vec3(.27, .31, .98);
 vec3 sharp(vec2 uv) {
   if (vSrc.x < .5) return texture(uPoster, vec3(uv, vMat.x)).rgb;
   if (vSrc.x < 1.5) return texture(uLarge, vec3(uv, vMat.x)).rgb;
-  return texture(uWide, vec3(uv, vMat.x)).rgb;
+  if (vSrc.x < 2.5) return texture(uWide, vec3(uv, vMat.x)).rgb;
+  float k = vRect.z / vRect.w / (16. / 9.); // blocks are not exactly 16:9: crop, don't stretch
+  return texture(uHero, vec3((uv - vec2(.5, .4)) * vec2(min(k, 1.), min(1. / k, 1.)) + vec2(.5, .4), vMat.x)).rgb;
 }
 
 float veil(float y) {
@@ -91,7 +93,9 @@ void main() {
   float shade = veil(vPos.y);
   if (vFx.x > 1.5) { // a heading
     float t = textureLod(uLabel, vec3(vLocal / vRect.zw + .5, vLabel.x), 0.).r * vMat.w * shade;
-    o = vec4(vec3(.86, .86, .90) * t, t);
+    vec3 ink = vec3(.86, .86, .90);
+    if (vFx.y > .5 && vLocal.x > 0. && vLocal.y > hs.y - 18. * uLamp.w) { vec3 T = TIER[int(vFx.y + .5)]; ink = mix(ink, T / max(max(T.r, T.g), T.b), .8); } // my score under a poster
+    o = vec4(ink * t, t);
     return;
   }
   if (vFx.x > .5) { // the faint colour a poster throws on the dark behind it
@@ -115,7 +119,7 @@ void main() {
 
   if (vLabel.x > -.5 && vLabel.y > .002) {
     float fromBottom = hs.y - vLocal.y;
-    float fade = smoothstep(vLabel.z * 1.8, vLabel.z * .45, fromBottom);
+    float fade = smoothstep(vLabel.z * 1.45, vLabel.z * .36, fromBottom);
     c = mix(c, min(c, vec3(.5)) * .13, fade * vLabel.y); // bright pictures are capped first, or white on white stays unreadable
     vec2 t = vec2((vLocal.x + vLabel.w * .5) / vLabel.w, 1. - fromBottom / vLabel.z);
     if (all(greaterThan(t, vec2(0.))) && all(lessThan(t, vec2(1.))))

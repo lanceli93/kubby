@@ -4,7 +4,7 @@ import { GlassBodies } from "./glass-bodies";
 import { Timeline, type TimelineContext, type TimelineOptions } from "./marks";
 import { clamp, lerp, mixRect, smoothstep, Spring, unit, type Rect } from "./math";
 import type { Plate } from "./plate";
-import { GlassFrame, NO_VEIL, Renderer, SRC_POSTER, SRC_WIDE, type CardDraw, type Lamp, type TileQuad } from "./renderer";
+import { GlassFrame, NO_VEIL, Renderer, SRC_HERO, SRC_POSTER, SRC_WIDE, type CardDraw, type Lamp, type TileQuad } from "./renderer";
 import { Scenes, type SceneText, type SwitchKind } from "./scenes";
 import { Tile, TileField } from "./tile-field";
 import { breath, TIER_LOOKS, tierIndex, TOP_TIER } from "./tiers";
@@ -386,7 +386,7 @@ export class StageEngine {
 
   private configureLabels() {
     const w = this.source?.layout.labelW ?? 16 * this.rem;
-    this.renderer?.labels.configure(w, 3.7 * this.rem, this.dpr, this.rem, this.font);
+    this.renderer?.labels.configure(w, 4.6 * this.rem, this.dpr, this.rem, this.font);
     this.renderer?.headings.configure(Math.min(40 * this.rem, this.W), 2.4 * this.rem, this.dpr, this.rem, this.font);
   }
 
@@ -658,7 +658,7 @@ export class StageEngine {
 
   private faceOf(item: StageItem) {
     const f = this.field!.face(item, performance.now());
-    if (item.wide && item.still) return { layer: f.layer, source: SRC_WIDE, aspect: 16 / 9 };
+    if (item.wide && item.still) return { layer: f.layer, source: item.hero ? SRC_HERO : SRC_WIDE, aspect: 16 / 9 };
     return { layer: f.layer, source: f.source, aspect: 2 / 3 };
   }
 
@@ -886,7 +886,7 @@ export class StageEngine {
     const r = { ...b, y: b.y - this.field!.scroll };
     const top = this.source!.layout.top - 0.1 * this.rem;
     // small tiles grow by a third; ones that are big already only a little
-    const scale = t.item?.wide ? 1.12 : lerp(1.34, 1.12, clamp((r.w - 190 * this.u) / (120 * this.u)));
+    const scale = t.item?.hero ? 1.03 : t.item?.wide ? 1.12 : lerp(1.34, 1.12, clamp((r.w - 190 * this.u) / (120 * this.u)));
     return this.slabFrom(r, scale, top, this.H - 0.7 * this.rem);
   }
 
@@ -1368,7 +1368,7 @@ export class StageEngine {
       const key = `${dock.item.key}|${dock.item.version}|${dock.small}|${Math.round(dock.rect.w)}`;
       if (key !== this.plateKey || !this.plate) {
         this.plateKey = key;
-        this.plateBlank = !dock.item.title && !dock.item.rows.length;
+        this.plateBlank = !!dock.item.hero || (!dock.item.title && !dock.item.rows.length);
         this.plate = r.plates.get(
           { key: `${dock.item.version}|${dock.small ? 1 : 0}`, title: dock.item.title, rows: dock.item.rows, tier: tierIndex(dock.item.rating), small: dock.small },
           dock.rect.w, this.dpr, rem, this.font,

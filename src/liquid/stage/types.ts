@@ -19,7 +19,11 @@ export interface StageItem {
   /** Changes whenever title / rows / rating change. */
   version: string;
   /** Text shown at rest: people's names, films without a poster. */
-  label?: { title: string; sub?: string; align: "center" | "left"; lines: number };
+  label?: { title: string; sub?: string; align: "center" | "left"; lines: number; big?: boolean };
+  /** Two lines below the tile: title; year on the left, a score on the right in the tier's colour. */
+  caption?: { title: string; sub?: string; right?: string; tier: number };
+  /** The large still of a block: sharper picture. Goes with `wide`. */
+  hero?: boolean;
   /** Landscape card (continue watching): the picture is the still. */
   wide?: boolean;
   /** 0..1 resume line. */

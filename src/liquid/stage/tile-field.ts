@@ -1,6 +1,6 @@
 import { clamp, lerp, mixRect, Spring, unit, type Rect } from "./math";
 import { breath, phaseOf, tierIndex, TOP_TIER } from "./tiers";
-import { SRC_LARGE, SRC_POSTER, SRC_WIDE, type Renderer, type TileQuad } from "./renderer";
+import { SRC_HERO, SRC_LARGE, SRC_POSTER, SRC_WIDE, type Renderer, type TileQuad } from "./renderer";
 import type { StageItem, WallSource } from "./types";
 import { drawTypePoster, parsePoster } from "./type-poster";
 import { resolveImageSrc } from "@/lib/image-utils";
@@ -202,6 +202,7 @@ export class TileField {
 
   private picture(item: StageItem, priority?: number) {
     const { r } = this;
+    if (item.hero && item.still) return r.heroes.want(item.still, () => resolveImageSrc(item.still!, 1280), priority);
     if (item.wide) {
       const path = item.still ?? item.poster;
       if (path && parsePoster(path).kind === "file") return r.wide.want(path, () => resolveImageSrc(path, 640), priority);
@@ -225,10 +226,11 @@ export class TileField {
       const big = this.r.large.peek(item.poster);
       if (big?.ready) return { layer: big.layer, source: SRC_LARGE, sharp: 1 };
     }
-    if (!e?.ready) return { layer: -1, source: item.wide ? SRC_WIDE : SRC_POSTER, sharp: 0 };
+    const source = item.hero ? SRC_HERO : item.wide ? SRC_WIDE : SRC_POSTER;
+    if (!e?.ready) return { layer: -1, source, sharp: 0 };
     const k = clamp((now - e.since) / FADE_MS);
     if (k < 1) this.isFading = true;
-    return { layer: e.layer, source: item.wide ? SRC_WIDE : SRC_POSTER, sharp: k * k * (3 - 2 * k) };
+    return { layer: e.layer, source, sharp: k * k * (3 - 2 * k) };
   }
 
   quad(t: Tile, rect: Rect, o: { now: number; u: number; angle: number; slabRadius: number }): TileQuad {
@@ -256,7 +258,7 @@ export class TileField {
       sharp: f.sharp,
       progress: item?.progress ?? -1,
       labelLayer: label ? this.r.labels.want({ ...label, width: t.w.target }) : -1,
-      labelAlpha: label ? 1 - clamp(up * 2.2) : 0,
+      labelAlpha: label ? (item?.hero ? 1 : 1 - clamp(up * 2.2)) : 0, // a large still keeps its own words on the glass
     };
   }
 
@@ -273,16 +275,32 @@ export class TileField {
     });
   }
 
+  /** Title, year and score under a poster. */
+  private captionQuad(t: Tile, rect: Rect, u: number): TileQuad | null {
+    const c = t.item?.caption;
+    const cache = this.r.labels;
+    if (!c || rect.y + rect.h > this.r.height) return null;
+    const rem = u * 16;
+    return {
+      rect: { x: rect.x + rect.w / 2 - cache.w / 2, y: rect.y + rect.h + 2.5 * rem - cache.h, w: cache.w, h: cache.h },
+      layer: 0, source: SRC_POSTER, radius: 0, luminance: 1, alpha: t.alpha.x * (1 - clamp(t.up.x * 1.6)), mode: 2, tier: c.tier, angle: 0, raised: 0, blurLayer: -1, sharp: 0, progress: -1,
+      labelLayer: cache.want({ title: c.title, sub: c.sub, right: c.right, align: "left", lines: 1, width: t.w.target, below: true }), labelAlpha: 1,
+    };
+  }
+
   /** Ambient light first, then resting tiles, then whatever is lifted. */
   quads(dockOf: (t: Tile) => Rect | undefined, o: { now: number; u: number; time: number; still: boolean; slabRadius: number }): TileQuad[] {
     const glow: TileQuad[] = [];
     const rest: TileQuad[] = [];
     const out: TileQuad[] = [];
     const top: TileQuad[] = [];
+    const words: TileQuad[] = [];
     for (const t of this.tiles.values()) {
       if (t.alpha.x < 0.004) continue;
       const rect = this.screenBox(t, dockOf(t));
       if (rect.y > this.r.height + 60 || rect.y + rect.h < -60) continue;
+      const w = this.captionQuad(t, this.screenBox(t), o.u);
+      if (w) words.push(w);
       const angle = t.tier === TOP_TIER ? breath(o.time, t.phase, o.still).angle : 0;
       const q = this.quad(t, rect, { now: o.now, u: o.u, angle, slabRadius: o.slabRadius });
       const base = t.item?.poster && !t.item.wide ? this.r.posters.peek(t.item.poster) : null;
@@ -290,6 +308,6 @@ export class TileField {
       (t.up.x > 0.001 ? top : t.leaving ? out : rest).push(q);
     }
     top.sort((a, b) => a.raised - b.raised);
-    return [...glow, ...out, ...rest, ...top];
+    return [...glow, ...words, ...out, ...rest, ...top];
   }
 }

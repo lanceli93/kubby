@@ -26,6 +26,7 @@ const NO_ENDS: Vec4 = [-1e5, 1e5, 0, 0];
 export const SRC_POSTER = 0;
 export const SRC_LARGE = 1;
 export const SRC_WIDE = 2;
+export const SRC_HERO = 3;
 
 export interface TileQuad {
   rect: Rect;
@@ -205,6 +206,8 @@ export class Renderer {
   readonly posters: LayerCache;
   readonly large: LayerCache;
   readonly wide: LayerCache;
+  /** Large stills on the wall, one per library. */
+  readonly heroes: LayerCache;
   readonly blurs: LayerCache;
   readonly labels: LabelCache;
   /** Wider text lines between sections. */
@@ -254,9 +257,10 @@ export class Renderer {
     this.posters = new LayerCache(gl, this.loader, { width: pw, height: pw * 1.5, layers: 160 }, opts.onArrive);
     this.large = new LayerCache(gl, this.loader, { width: 640, height: 960, layers: 5 }, opts.onArrive);
     this.wide = new LayerCache(gl, this.loader, { width: 640, height: 360, layers: 64 }, opts.onArrive);
+    this.heroes = new LayerCache(gl, this.loader, { width: 1280, height: 720, layers: 8 }, opts.onArrive);
     this.blurs = new LayerCache(gl, this.loader, { width: 32, height: 48, layers: 256 }, opts.onArrive);
     this.labels = new LabelCache(gl);
-    this.headings = new LabelCache(gl, 6);
+    this.headings = new LabelCache(gl, 12, true);
     this.stills = new StillCache(gl, this.loader, () => Math.min(2560, Math.max(1280, canvas.width)), opts.onArrive);
     this.plates = new PlateRenderer(gl);
   }
@@ -291,20 +295,21 @@ export class Renderer {
     this.posters.tick();
     this.large.tick();
     this.wide.tick();
+    this.heroes.tick();
     this.blurs.tick();
     this.labels.tick();
     this.headings.tick();
   }
 
   get hasUploads() {
-    return this.blurs.hasUploads || this.posters.hasUploads || this.large.hasUploads || this.wide.hasUploads || this.stills.hasUploads;
+    return this.blurs.hasUploads || this.posters.hasUploads || this.large.hasUploads || this.wide.hasUploads || this.heroes.hasUploads || this.stills.hasUploads;
   }
 
   /** Move decoded pictures to the GPU within a time budget. Returns [tiles changed, a still landed]. */
   flushUploads(budgetMs: number): [boolean, boolean] {
     const until = performance.now() + budgetMs;
     let tiles = this.blurs.flush(until);
-    for (const c of [this.large, this.wide, this.posters]) if (performance.now() < until || !tiles) tiles = c.flush(until) || tiles;
+    for (const c of [this.large, this.heroes, this.wide, this.posters]) if (performance.now() < until || !tiles) tiles = c.flush(until) || tiles;
     return [tiles, this.stills.flush()];
   }
 
@@ -326,6 +331,7 @@ export class Renderer {
     this.bind(2, A, this.wide.texture, p.u.uWide);
     this.bind(3, A, this.blurs.texture, p.u.uBlur);
     this.bind(4, A, labels.texture, p.u.uLabel);
+    this.bind(5, A, this.heroes.texture, p.u.uHero);
     gl.uniform2f(p.u.uRes, this.width, this.height);
     gl.uniform1f(p.u.uHeight, this.height);
     gl.uniform1f(p.u.uDpr, this.dpr);
@@ -409,6 +415,7 @@ export class Renderer {
     this.bind(2, gl.TEXTURE_2D_ARRAY, this.posters.texture, p.u.uPoster);
     this.bind(3, gl.TEXTURE_2D_ARRAY, this.large.texture, p.u.uLarge);
     this.bind(4, gl.TEXTURE_2D_ARRAY, this.wide.texture, p.u.uWide);
+    this.bind(5, gl.TEXTURE_2D_ARRAY, this.heroes.texture, p.u.uHero);
     gl.uniform2f(p.u.uRes, this.width, this.height);
     gl.uniform1f(p.u.uDpr, this.dpr);
     gl.uniform4f(p.u.uRect, ...c.centre, ...c.half);
@@ -485,7 +492,7 @@ export class Renderer {
   /** Give back everything big; the context and programs stay. */
   release() {
     for (const t of [this.wall, this.mix, ...this.scenes]) t.free();
-    for (const c of [this.posters, this.large, this.wide, this.blurs]) c.free();
+    for (const c of [this.posters, this.large, this.wide, this.heroes, this.blurs]) c.free();
     this.labels.free();
     this.headings.free();
     this.stills.free();

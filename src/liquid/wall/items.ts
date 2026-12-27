@@ -1,5 +1,6 @@
 import type { PlateRun } from "../stage/plate";
 import { stillPoster, typePoster } from "../stage/type-poster";
+import { tierIndex } from "../stage/tiers";
 import type { StageItem } from "../stage/types";
 import type { UserPreferences } from "@/hooks/use-user-preferences";
 
@@ -39,7 +40,7 @@ export interface WallPerson {
 }
 
 export type WallEntry =
-  | { kind: "movie"; section: "grid" | "continue"; movie: WallMovie }
+  | { kind: "movie"; section: "grid" | "continue" | "feature"; movie: WallMovie }
   | { kind: "person"; section: "grid"; person: WallPerson };
 
 /** Translated words the slab needs. */
@@ -74,7 +75,7 @@ const tmdbRuns = (r: number): PlateRun[] => [
 ];
 const plain = (text: string): PlateRun => ({ text, size: M * 0.96, weight: 480, ink: 0.76, glow: 0.06, gap: M * 0.95 });
 
-export function toItem(e: WallEntry, t: ItemText, prefs: Partial<UserPreferences> | undefined): StageItem {
+export function toItem(e: WallEntry, t: ItemText, prefs: Partial<UserPreferences> | undefined, captions = false): StageItem {
   const fx = prefs?.showTierEffects !== false;
   if (e.kind === "person") {
     const p = e.person;
@@ -85,7 +86,8 @@ export function toItem(e: WallEntry, t: ItemText, prefs: Partial<UserPreferences
       poster: p.photoPath ?? typePoster(p.name), blur: p.photoBlur ?? null, still: null,
       rating: fx ? mine : null,
       rows: [...(showMine ? [mineRuns(t, mine)] : []), [plain(t.films(p.movieCount))]],
-      label: p.photoPath ? { title: p.name, align: "center", lines: 2 } : undefined,
+      label: p.photoPath && !captions ? { title: p.name, align: "center", lines: 2 } : undefined,
+      caption: captions ? { title: p.name, sub: t.films(p.movieCount), right: showMine ? mine.toFixed(1) : undefined, tier: fx ? tierIndex(mine) : 0 } : undefined,
       version: `p:${p.id}|${p.name}|${showMine ? mine : ""}|${fx}|${p.movieCount}|${t.locale}`,
     };
   }
@@ -109,11 +111,21 @@ export function toItem(e: WallEntry, t: ItemText, prefs: Partial<UserPreferences
   const ratings = [...(showMine ? mineRuns(t, mine) : []), ...(m.communityRating ? tmdbRuns(m.communityRating) : [])];
   const facts = [...(m.year ? [plain(String(m.year))] : []), ...(minutes ? [plain(t.minutes(minutes))] : []), ...(res ? [plain(res)] : [])];
   const age = m.ageAtRelease != null ? [plain(t.age(m.ageAtRelease))] : [];
+  if (e.section === "feature") {
+    const sub = [m.year, minutes ? t.minutes(minutes) : null, showMine ? `${t.mine} ${mine.toFixed(1)}` : m.communityRating ? `TMDB ${m.communityRating.toFixed(1)}` : null].filter(Boolean).join("    ");
+    return {
+      key: `f:${m.id}`, id: m.id, kind: "movie", title: m.title, poster: m.posterPath ?? null, blur: null, still: m.fanartPath ?? null, wide: true, hero: true,
+      rating: fx ? mine : null, rows: [ratings, facts].filter((r) => r.length),
+      label: { title: m.title, sub, align: "left", lines: 1, big: true }, version: `f:${m.id}|${m.title}|${sub}|${fx}|${t.locale}`,
+    };
+  }
+  const score = showMine ? mine.toFixed(1) : m.communityRating ? m.communityRating.toFixed(1) : undefined;
   return {
     key: `m:${m.id}`, id: m.id, kind: "movie", title: m.title, poster: m.posterPath ?? (m.fanartPath ? stillPoster(m.fanartPath) : typePoster(m.title, m.year ? String(m.year) : "")), blur: m.posterBlur ?? null, still: m.fanartPath ?? null,
     rating: fx ? mine : null,
     rows: [ratings, facts, age].filter((r) => r.length),
-    label: m.posterPath || !m.fanartPath ? undefined : { title: m.title, sub: m.year ? String(m.year) : undefined, align: "center", lines: 3 },
+    caption: captions ? { title: m.title, sub: m.year ? String(m.year) : undefined, right: score, tier: fx && showMine ? tierIndex(mine) : 0 } : undefined,
+    label: m.posterPath || !m.fanartPath || captions ? undefined : { title: m.title, sub: m.year ? String(m.year) : undefined, align: "center", lines: 3 },
     version: `m:${m.id}|${m.title}|${showMine ? mine : ""}|${m.communityRating ?? ""}|${m.year ?? ""}|${minutes}|${res}|${m.ageAtRelease ?? ""}|${fx}|${t.locale}`,
   };
 }
