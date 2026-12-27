@@ -11,9 +11,17 @@ import { usePlaybackSession } from "@/hooks/use-playback-session";
 import { useIsIOS } from "@/hooks/use-is-ios";
 import { useProgressSave } from "@/hooks/use-progress-save";
 import { useSubtitles, formatSubtitleDelay } from "@/hooks/use-subtitles";
-import { PlayerTopBar } from "@/components/player/player-top-bar";
-import { PlayerControls, formatTime, type BookmarkData } from "@/components/player/player-controls";
-import { CenterPlayButton, OsdOverlay, HelpOverlay, BookmarkPanel } from "@/components/player/player-overlays";
+import "@/components/player/liquid-player.css";
+import type { BookmarkData } from "@/components/player/player-controls";
+import { LiquidPlayerControls } from "@/components/player/liquid-controls";
+import {
+  LiquidBookmarkPanel,
+  LiquidCenterPlay,
+  LiquidHelp,
+  LiquidOsd,
+  LiquidPlayerTopBar,
+  type BookmarkDraft,
+} from "@/components/player/liquid-overlays";
 import { SubtitleOverlay } from "@/components/player/subtitle-overlay";
 
 const Panorama360Player = dynamic(
@@ -58,6 +66,8 @@ export default function PlayerPage() {
   const [currentDisc, setCurrentDisc] = useState<number>(1);
   const initializedRef = useRef(false);
   const [showControls, setShowControls] = useState(true);
+  // An open menu or a drag on the timeline keeps the controls up
+  const [controlsPinned, setControlsPinned] = useState(false);
   const [autoHideControls, setAutoHideControls] = useState(true);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [volume, setVolume] = useState(1);
@@ -71,12 +81,6 @@ export default function PlayerPage() {
   const isMobile = typeof navigator !== "undefined" && /iPad|iPhone|iPod|Android/i.test(navigator.userAgent);
   // Mobile caps at 2.5K to avoid choking on high-res (e.g. 8K VR) content
   const [selectedMaxWidth, setSelectedMaxWidth] = useState(isMobile ? 2560 : 0);
-
-  // Bookmark panel state
-  const [bookmarkIconType, setBookmarkIconType] = useState("bookmark");
-  const [bookmarkTags, setBookmarkTags] = useState<string[]>([]);
-  const [bookmarkNote, setBookmarkNote] = useState("");
-  const [tagInput, setTagInput] = useState("");
 
   // Data fetching
   const { data: movie } = useQuery<MovieData>({
@@ -288,7 +292,7 @@ export default function PlayerPage() {
     if (!session.videoRef.current) return;
     session.videoRef.current.playbackRate = rate;
     setPlaybackRate(rate);
-    showOsd(`${rate}x`);
+    showOsd(`${rate}×`);
   }
 
   function cycleSpeed(direction: 1 | -1) {
@@ -309,7 +313,7 @@ export default function PlayerPage() {
       session.videoRef.current.muted = false;
       setIsMuted(false);
     }
-    showOsd(`Volume ${Math.round(clamped * 100)}%`);
+    showOsd(tPlayer("volumeOsd", { value: Math.round(clamped * 100) }));
   }
 
   function toggleMute() {
@@ -317,7 +321,7 @@ export default function PlayerPage() {
     const muted = !session.videoRef.current.muted;
     session.videoRef.current.muted = muted;
     setIsMuted(muted);
-    showOsd(muted ? "Muted" : `Volume ${Math.round(volume * 100)}%`);
+    showOsd(muted ? tPlayer("muted") : tPlayer("volumeOsd", { value: Math.round(volume * 100) }));
   }
 
   // Fullscreen
@@ -393,14 +397,14 @@ export default function PlayerPage() {
   });
 
   const saveDetailedBookmark = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (draft: BookmarkDraft) => {
       const { blob: thumbnail, aspect } = await captureVideoFrame();
       const formData = new FormData();
       formData.append("timestampSeconds", String(Math.floor(session.getRealTime())));
       formData.append("discNumber", String(currentDisc));
-      formData.append("iconType", bookmarkIconType);
-      if (bookmarkTags.length > 0) formData.append("tags", JSON.stringify(bookmarkTags));
-      if (bookmarkNote) formData.append("note", bookmarkNote);
+      formData.append("iconType", draft.iconType);
+      if (draft.tags.length > 0) formData.append("tags", JSON.stringify(draft.tags));
+      if (draft.note) formData.append("note", draft.note);
       if (thumbnail) formData.append("thumbnail", thumbnail, "thumb.jpg");
       if (aspect) formData.append("thumbnailAspect", String(aspect));
       if (is360Mode && view360Ref.current) formData.append("viewState", JSON.stringify(view360Ref.current.getView()));
@@ -409,10 +413,6 @@ export default function PlayerPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["movie-bookmarks", movieId] });
       setShowBookmarkPanel(false);
-      setBookmarkIconType("bookmark");
-      setBookmarkTags([]);
-      setBookmarkNote("");
-      setTagInput("");
       showOsd(tMovies("bookmarkSaved"));
     },
     onError: () => showOsd(tMovies("bookmarkSaveFailed")),
@@ -481,7 +481,7 @@ export default function PlayerPage() {
           if (is360Mode) {
             e.preventDefault();
             resetViewRef.current?.();
-            showOsd("View reset");
+            showOsd(tPlayer("viewReset"));
           }
           break;
         case "c":
@@ -522,13 +522,13 @@ export default function PlayerPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [volume, isMuted, playbackRate, session.isPlaying, showHelp, showBookmarkPanel, is360Mode, subtitles.tracks, subtitles.selectedId, subtitles.delay]);
 
-  // Close popover menus when clicking outside (handled by controls component internally now,
-  // but we keep the global listener for encoder info popover backward compat)
+  const controlsShown = showControls || controlsPinned;
 
   return (
     <div
       ref={containerRef}
-      className={`fixed inset-0 z-50 bg-black overflow-hidden ${!showControls ? "cursor-none" : ""}`}
+      className="pl"
+      data-idle={!controlsShown || undefined}
       onMouseMove={(e) => {
         // In 360° mode, suppress controls during drag (mouse button held)
         if (is360Mode && e.buttons > 0) return;
@@ -644,53 +644,36 @@ export default function PlayerPage() {
         />
       )}
 
-      <SubtitleOverlay lines={subtitles.activeLines} raised={showControls && !isLocked} />
+      <SubtitleOverlay lines={subtitles.activeLines} raised={controlsShown} />
 
-      <PlayerTopBar
+      <LiquidPlayerTopBar
         title={movie?.title || ""}
-        isMultiDisc={isMultiDisc}
-        currentDisc={currentDisc}
-        totalDiscs={totalDiscs}
-        showControls={showControls}
-        isLocked={isLocked}
-        playbackMode={session.playbackMode}
-        encoderName={session.encoderName}
+        disc={isMultiDisc ? tPlayer("discOf", { current: currentDisc, total: totalDiscs }) : undefined}
+        hidden={!controlsShown}
+        locked={isLocked}
         onBack={() => {
           saveProgress.mutate({ seconds: session.getRealTime(), disc: currentDisc });
           router.back();
         }}
-        onToggleHelp={() => setShowHelp((v) => !v)}
+        onHelp={() => setShowHelp((v) => !v)}
       />
 
-      {!isLocked && <CenterPlayButton isPlaying={session.isPlaying} osdMessage={osdMessage} />}
-      <OsdOverlay message={osdMessage} />
-      <HelpOverlay show={showHelp} onClose={() => setShowHelp(false)} subtitleShortcuts />
+      <LiquidCenterPlay show={!session.isPlaying && !osdMessage && !isLocked && !showBookmarkPanel} />
+      <LiquidOsd message={osdMessage} />
+      <LiquidHelp show={showHelp} onClose={() => setShowHelp(false)} />
 
-      <BookmarkPanel
+      <LiquidBookmarkPanel
         show={showBookmarkPanel}
-        onClose={() => {
-          setShowBookmarkPanel(false);
-          setBookmarkIconType("bookmark");
-          setBookmarkTags([]);
-          setBookmarkNote("");
-          setTagInput("");
-        }}
-        formatTime={formatTime}
-        getRealTime={session.getRealTime}
-        bookmarkIconType={bookmarkIconType}
-        setBookmarkIconType={setBookmarkIconType}
-        bookmarkTags={bookmarkTags}
-        setBookmarkTags={setBookmarkTags}
-        bookmarkNote={bookmarkNote}
-        setBookmarkNote={setBookmarkNote}
-        tagInput={tagInput}
-        setTagInput={setTagInput}
-        disabledIconIds={disabledIconIds}
+        seconds={session.getRealTime}
         customIcons={customIcons}
-        onSave={() => saveDetailedBookmark.mutate()}
+        disabledIconIds={disabledIconIds}
+        saving={saveDetailedBookmark.isPending}
+        onSave={saveDetailedBookmark.mutate}
+        onClose={() => setShowBookmarkPanel(false)}
       />
 
-      <PlayerControls
+      <LiquidPlayerControls
+        onPinChange={setControlsPinned}
         currentTime={session.currentTime}
         duration={session.duration}
         isPlaying={session.isPlaying}
@@ -704,12 +687,11 @@ export default function PlayerPage() {
         isFullscreen={isFullscreen}
         isIOS={isIOS}
         autoHideControls={autoHideControls}
-        showControls={showControls}
+        showControls={controlsShown}
         bookmarks={bookmarks}
         currentDisc={currentDisc}
         subtleMarkers={subtleMarkers}
         customIcons={customIcons}
-        disabledIconIds={disabledIconIds}
         skipSeconds={skipSeconds}
         onSeek={session.seekTo}
         onSkip={session.skip}
@@ -728,7 +710,7 @@ export default function PlayerPage() {
         onToggle360Mode={() => {
           const next = !is360Mode;
           setIs360Mode(next);
-          showOsd(next ? "360° ON" : "360° OFF");
+          showOsd(next ? tPlayer("mode360On") : tPlayer("mode360Off"));
           queryClient.setQueryData<UserPreferences>(["userPreferences"], (old) =>
             old ? { ...old, player360Mode: next } : old
           );

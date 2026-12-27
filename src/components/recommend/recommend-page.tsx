@@ -8,9 +8,11 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Dices } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { GlassToast } from "@/components/ui/glass-toast";
 import { useNavDrawer } from "@/components/layout/nav-drawer";
 import { useUserPreferences, type UserPreferences } from "@/hooks/use-user-preferences";
+import { Glass } from "@/liquid/glass";
 import { resolveImageSrc } from "@/lib/image-utils";
 import { startPosterViewTransition } from "@/lib/view-transition";
 import {
@@ -31,7 +33,7 @@ import type {
 } from "@/lib/recommend/types";
 import { AmbientBackdrop, type AmbientBackdropHandle } from "./ambient-backdrop";
 import { clipPlayHref } from "./clip-layout";
-import { FilterBar } from "./filter-bar";
+import { FilterBar, PoolCount } from "./filter-bar";
 import { clearRecommendReturn, isRecommendReturn, markRecommendReturn } from "./session";
 import { fetchPool, poolQueryString, postDraw, postHistory } from "./recommend-api";
 import { cardKey, type DrawPhase, type HandSlot, type RecommendSceneDef } from "./scene-types";
@@ -636,13 +638,10 @@ export function RecommendPage() {
       <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#0a0a0f] px-6">
         <div className="max-w-md text-center">
           <h1 className="rc-intro-title">{t("noLibraryTitle")}</h1>
-          <p className="mt-3 text-sm text-muted-foreground">{t("noLibraryHint")}</p>
-          <Link
-            href="/"
-            className="mt-6 inline-flex h-10 items-center rounded-full border border-white/20 bg-white/5 px-6 text-sm font-medium text-white/90 transition-fluid hover:bg-white/15 active:scale-95"
-          >
-            {t("goHome")}
-          </Link>
+          <p className="mt-3 mb-6 text-[0.95rem] text-[var(--lq-text-2)]">{t("noLibraryHint")}</p>
+          <Button asChild variant="outline" size="lg">
+            <Link href="/">{t("goHome")}</Link>
+          </Button>
         </div>
       </div>
     );
@@ -672,16 +671,16 @@ export function RecommendPage() {
         />
       )}
 
-      {/* top scrim keeps the transparent header legible over the nebula */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-[5] h-24 bg-gradient-to-b from-black/60 to-transparent" />
+      {/* top scrim keeps the header row legible over the nebula */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-[5] h-28 bg-gradient-to-b from-black/50 to-transparent" />
 
       {/* intro, until the first draw */}
       <div
-        className="pointer-events-none absolute left-1/2 top-1/2 z-[4] w-[min(90%,40rem)] -translate-x-1/2 -translate-y-1/2 text-center transition-opacity duration-700"
+        className="rc-intro transition-opacity duration-300"
         style={{ opacity: hasDrawn || poolEmpty ? 0 : 1 }}
       >
         <h1 className="rc-intro-title">{t("introTitle")}</h1>
-        <p className="mt-2.5 text-sm tracking-wide text-[#a3a3bb]">
+        <p className="rc-intro-sub">
           {pool
             ? mix === "clips"
               ? t(theme === "tabletop" ? "introSubTableClips" : "introSubClips", { count: clipCount })
@@ -693,25 +692,21 @@ export function RecommendPage() {
       {/* empty pool */}
       {poolEmpty && !hasHand && (
         <div className="absolute left-1/2 top-1/2 z-[6] w-[min(90%,28rem)] -translate-x-1/2 -translate-y-1/2 text-center">
-          <h2 className="text-2xl font-bold text-white/90">
+          <h2 className="text-[1.6rem] font-semibold tracking-tight text-white">
             {noClips ? t("clipsEmptyTitle") : t("emptyTitle")}
           </h2>
-          <p className="mt-2 text-sm text-muted-foreground">{noClips ? t("clipsEmptyHint") : t("emptyHint")}</p>
+          <p className="mt-2 text-[0.95rem] text-[var(--lq-text-2)]">{noClips ? t("clipsEmptyHint") : t("emptyHint")}</p>
           {/* no bookmarks at all: loosening filters wouldn't help */}
           {!noClips && (
-            <button
-              type="button"
-              onClick={mix === "clips" ? onRelaxClips : onReset}
-              className="focus-ring mt-5 inline-flex h-10 cursor-pointer items-center rounded-full border border-white/20 bg-white/5 px-6 text-sm font-medium text-white/90 transition-fluid hover:bg-white/15 active:scale-95"
-            >
+            <Button variant="secondary" size="lg" className="mt-5" onClick={mix === "clips" ? onRelaxClips : onReset}>
               {t("relax")}
-            </button>
+            </Button>
           )}
         </div>
       )}
 
-      {/* filter bar — below the transparent app header, outside the 3D subtree */}
-      <div ref={barRef} className="pointer-events-none absolute inset-x-0 top-[3.25rem] z-10 px-3.5">
+      {/* presets + filters — in the header row, outside the 3D subtree */}
+      <div ref={barRef} className="rc-top">
         <FilterBar
           filters={filters}
           onChange={setFilters}
@@ -731,21 +726,29 @@ export function RecommendPage() {
       {/* draw */}
       <div
         ref={drawWrapRef}
-        className="absolute bottom-[calc(1.25rem+env(safe-area-inset-bottom))] left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-2"
+        className="absolute bottom-[calc(5.1rem+env(safe-area-inset-bottom))] left-1/2 md:bottom-[calc(1.1rem+env(safe-area-inset-bottom))] z-10 flex -translate-x-1/2 flex-col items-center gap-2.5"
       >
-        <button
+        <Glass
+          as="button"
           ref={drawBtnRef}
           type="button"
-          className="rc-draw inline-flex items-center gap-2.5 whitespace-nowrap"
+          interactive
+          className="rc-draw focus-ring"
           data-busy={busy}
           disabled={!pool || poolEmpty}
           onClick={() => draw()}
         >
+          <Dices />
           {hasDrawn ? t("redraw") : t("draw")}
-          <Dices className="h-5 w-5" />
-        </button>
-        <div className="hidden whitespace-nowrap text-[0.71875rem] tracking-wide text-muted-foreground sm:block">
-          {t.rich("hint", { k: (chunks) => <kbd className="rc-kbd">{chunks}</kbd> })}
+        </Glass>
+        <div className="rc-foot">
+          {/* the intro already says how many there are */}
+          {hasDrawn && pool && (
+            <PoolCount mix={mix} movieCount={pool.movieCount} actorCount={pool.actorCount} clipCount={clipCount} />
+          )}
+          <span className="hidden [@media(hover:hover)]:sm:inline">
+            {t.rich("hint", { k: (chunks) => <kbd className="rc-kbd">{chunks}</kbd> })}
+          </span>
         </div>
       </div>
 

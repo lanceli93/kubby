@@ -8,8 +8,8 @@
  * scales with --cw so a hand card reads the same at every size.
  *
  * Pitfall: the nebula subtree is `preserve-3d`, which kills backdrop-filter on
- * descendants — no glass in here; all glass UI (filter bar, draw button,
- * toasts) lives outside the 3D subtree in the page shell.
+ * descendants — no glass in here; the controls (src/liquid/glass.tsx) live
+ * outside the 3D subtree in the page shell.
  *
  * Layered as components so Tailwind utilities (hidden, md:inline-flex …) on
  * the same element still win — unlayered CSS would override them.
@@ -720,188 +720,305 @@
   transform: translateX(-50%) rotate(-3deg);
 }
 
-/* ---------- glass UI (outside the 3D subtree) ---------- */
-.rc-glass {
-  background: rgba(26, 26, 46, 0.5);
-  backdrop-filter: blur(18px) saturate(1.4);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
-    0 12px 40px -12px rgba(0, 0, 0, 0.7);
+/* ---------- controls (outside the 3D subtree) ---------- */
+.rc-top {
+  position: absolute;
+  z-index: 10;
+  inset: var(--lq-bar-top) 0 auto;
+  pointer-events: none;
+}
+.rc-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+}
+.rc-row {
+  display: flex;
+  gap: 0.7rem;
+}
+.rc-row > *,
+.rc-active > * {
+  pointer-events: auto;
+}
+.rc-active {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+  max-width: min(60rem, calc(100vw - 2 * var(--lq-gutter)));
+}
+.rc-active-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 16rem;
+  height: 1.9rem;
+  padding: 0 0.6rem 0 0.8rem;
+  border-radius: 99rem;
+  font-size: 0.82rem;
+  font-weight: 540;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  background: rgba(58, 59, 76, 0.86);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+}
+.rc-active-chip:hover {
+  background: rgba(82, 84, 104, 0.92);
+}
+.rc-active-chip svg {
+  flex: none;
+  width: 0.8rem;
+  height: 0.8rem;
+  opacity: 0.7;
+}
+@media (max-width: 1179px) {
+  /* the header buttons need the first row */
+  .rc-top {
+    top: calc(var(--lq-bar-top) + 3.4rem);
+  }
+}
+@media (max-width: 767px) {
+  .rc-row {
+    width: 100%;
+    padding: 0 var(--lq-gutter);
+  }
+  .rc-presets {
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .rc-filter-btn {
+    width: 2.75rem;
+    padding: 0;
+  }
+  .rc-filter-btn .lg-btn-text {
+    display: none;
+  }
+}
+
+.rc-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  width: 27rem;
+  max-height: min(42rem, var(--radix-popover-content-available-height));
+  padding: 1rem 1.25rem 1.3rem;
+}
+.rc-panel > * {
+  flex: none;
+}
+.rc-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: -0.3rem;
+  font-size: 0.93rem;
+  color: var(--lq-text-2);
+}
+.rc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.rc-field > h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 1.25rem;
+  font-size: 0.82rem;
+  font-weight: 560;
+  color: var(--lq-text-2);
+}
+.rc-field > h3 > b {
+  font-size: 0.93rem;
+  font-weight: 620;
+}
+.rc-link {
+  margin: -0.35rem -0.6rem;
+  padding: 0.35rem 0.6rem;
+  border-radius: 99rem;
+  font-size: 0.85rem;
+  font-weight: 540;
+  color: #bcc3ff;
+  cursor: pointer;
+}
+.rc-link:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.rc-fill {
+  display: flex;
+  width: 100%;
+}
+.rc-fill .lg-seg {
+  flex: 1;
+  padding: 0 0.3rem;
+}
+.rc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
 }
 .rc-chip-btn {
-  flex: none;
-  font-size: 0.75rem;
-  line-height: 1rem;
-  padding: 0.3125rem 0.6875rem;
-  border-radius: 999px;
-  color: #c4c4d6;
-  background: rgba(255, 255, 255, 0.04);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 100%;
+  height: 2rem;
+  padding: 0 0.75rem;
+  border-radius: 99rem;
+  font-size: 0.84rem;
   white-space: nowrap;
+  color: #dedee9;
+  background: rgba(255, 255, 255, 0.07);
   cursor: pointer;
-  transition: background 0.2s, color 0.2s, box-shadow 0.2s;
+}
+.rc-chip-btn small {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--lq-text-3);
 }
 .rc-chip-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.14);
+}
+.rc-chip-btn:is([aria-pressed="true"], [aria-checked="true"]) {
+  font-weight: 600;
   color: #fff;
+  background: rgba(255, 255, 255, 0.24);
 }
-.rc-chip-btn[data-on="true"] {
-  background: rgba(99, 102, 241, 0.32);
+.rc-chip-btn[aria-pressed="true"] small {
+  color: rgba(255, 255, 255, 0.75);
+}
+.rc-find {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.2rem;
+  padding: 0 0.8rem;
+  border-radius: 99rem;
+  font-size: 0.86rem;
+  background: rgba(0, 0, 0, 0.26);
+}
+.rc-find svg {
+  width: 0.9rem;
+  height: 0.9rem;
+  opacity: 0.6;
+}
+.rc-find input {
+  flex: 1;
+  min-width: 0;
+  background: none;
   color: #fff;
-  box-shadow:
-    inset 0 0 0 1px rgba(129, 140, 248, 0.7),
-    0 0 14px -2px rgba(99, 102, 241, 0.6);
+  outline: none;
 }
-.rc-chip-btn[data-gold="true"][data-on="true"] {
-  background: rgba(202, 138, 4, 0.3);
-  box-shadow:
-    inset 0 0 0 1px rgba(250, 204, 21, 0.6),
-    0 0 14px -2px rgba(202, 138, 4, 0.55);
+.rc-find input::placeholder {
+  color: var(--lq-text-3);
 }
-.rc-chip-btn[data-cyan="true"][data-on="true"] {
-  background: rgba(34, 211, 238, 0.2);
-  box-shadow:
-    inset 0 0 0 1px rgba(103, 232, 249, 0.6),
-    0 0 14px -2px rgba(34, 211, 238, 0.55);
-}
-.rc-chip-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-.rc-seg {
-  display: inline-flex;
-  flex: none;
-  padding: 0.125rem;
-  border-radius: 999px;
-  background: rgba(10, 10, 15, 0.35);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
-}
-.rc-seg > button {
-  font-size: 0.75rem;
-  line-height: 1rem;
-  padding: 0.25rem 0.625rem;
-  border-radius: 999px;
-  color: #a3a3bb;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background 0.2s, color 0.2s;
-}
-.rc-seg > button:hover {
-  color: #fff;
-}
-.rc-seg > button[data-on="true"] {
-  background: rgba(99, 102, 241, 0.38);
-  color: #fff;
-}
-.rc-seg > button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-.rc-scroll-mask {
-  scrollbar-width: none;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 0.75rem, #000 calc(100% - 1.125rem), transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 0.75rem, #000 calc(100% - 1.125rem), transparent);
-}
-.rc-scroll-mask::-webkit-scrollbar {
-  display: none;
+.rc-note {
+  font-size: 0.8rem;
+  color: var(--lq-text-3);
 }
 .rc-range {
-  -webkit-appearance: none;
+  width: 100%;
+  height: 1.3rem;
   appearance: none;
-  width: 6.875rem;
-  height: 0.25rem;
-  border-radius: 0.25rem;
-  outline: none;
+  background: none;
   cursor: pointer;
-  background: linear-gradient(90deg, var(--primary) 0 var(--p, 0%), rgba(255, 255, 255, 0.12) var(--p, 0%) 100%);
+}
+.rc-range::-webkit-slider-runnable-track {
+  height: 0.4rem;
+  border-radius: 99rem;
+  background: linear-gradient(90deg, #aab1ff var(--p, 0%), rgba(255, 255, 255, 0.15) var(--p, 0%));
+}
+.rc-range::-moz-range-track {
+  height: 0.4rem;
+  border-radius: 99rem;
+  background: linear-gradient(90deg, #aab1ff var(--p, 0%), rgba(255, 255, 255, 0.15) var(--p, 0%));
 }
 .rc-range::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 0.9375rem;
-  height: 0.9375rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: -0.35rem;
+  appearance: none;
   border-radius: 50%;
   background: #fff;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.55), 0 2px 6px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0.1rem 0.35rem rgba(0, 0, 0, 0.5);
 }
 .rc-range::-moz-range-thumb {
-  width: 0.9375rem;
-  height: 0.9375rem;
+  width: 1.1rem;
+  height: 1.1rem;
   border: 0;
   border-radius: 50%;
   background: #fff;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.55);
-}
-.rc-range:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--ring);
 }
 
 .rc-draw {
-  position: relative;
-  padding: 0.9375rem 2.75rem;
-  border-radius: 999px;
-  font-size: 1.125rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  color: #fff;
-  background: linear-gradient(135deg, #6366f1, #7c3aed 60%, #4f46e5);
-  box-shadow:
-    0 0 0 1px rgba(165, 170, 255, 0.5) inset,
-    0 12px 40px -8px rgba(99, 102, 241, 0.8),
-    0 0 60px -10px rgba(129, 140, 248, 0.7);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  min-width: 11.5rem;
+  height: 3.6rem;
+  padding: 0 2rem;
+  font-size: 1.15rem;
+  font-weight: 640;
+  white-space: nowrap;
   cursor: pointer;
-  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s, opacity 0.3s, filter 0.3s;
 }
-.rc-draw::before {
-  content: "";
-  position: absolute;
-  inset: -6px;
-  border-radius: inherit;
-  border: 1px solid rgba(129, 140, 248, 0.35);
-  opacity: 0;
-  transition: opacity 0.3s;
-}
-.rc-draw:hover {
-  transform: translateY(-2px) scale(1.03);
-}
-.rc-draw:hover::before {
-  opacity: 1;
-}
-.rc-draw:active {
-  transform: scale(0.97);
+.rc-draw svg {
+  width: 1.3rem;
+  height: 1.3rem;
 }
 .rc-draw[data-busy="true"] {
-  filter: saturate(0.6) brightness(0.8);
   pointer-events: none;
 }
 .rc-draw:disabled {
-  opacity: 0.35;
+  opacity: 0.4;
   pointer-events: none;
 }
-.rc-draw:focus-visible {
-  outline: none;
-  box-shadow:
-    0 0 0 2px var(--background),
-    0 0 0 4px var(--ring),
-    0 12px 40px -8px rgba(99, 102, 241, 0.8);
+.rc-foot {
+  display: flex;
+  gap: 1.4rem;
+  min-height: 1.3rem;
+  font-size: 0.82rem;
+  white-space: nowrap;
+  color: var(--lq-text-2);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
 }
 .rc-kbd {
+  padding: 0.08rem 0.42rem;
+  border-radius: 0.4rem;
   font-family: inherit;
-  font-size: 0.65625rem;
-  padding: 0.0625rem 0.375rem;
-  border-radius: 5px;
-  background: rgba(255, 255, 255, 0.07);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  font-size: 0.76rem;
+  background: rgba(255, 255, 255, 0.12);
+}
+.rc-intro {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 50%;
+  width: min(100%, 46rem);
+  padding: 4rem 1.5rem;
+  translate: -50% -50%;
+  text-align: center;
+  pointer-events: none;
+  background: radial-gradient(closest-side, rgba(8, 8, 13, 0.78), rgba(8, 8, 13, 0.5) 55%, transparent);
 }
 .rc-intro-title {
-  font-size: clamp(1.75rem, 4.4vw, 3.375rem);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  background: linear-gradient(180deg, #fff, #b9bbff);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  filter: drop-shadow(0 4px 30px rgba(99, 102, 241, 0.45));
+  font-size: clamp(1.9rem, 4vw, 3.4rem);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: #fff;
+  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.75), 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+.rc-intro-sub {
+  margin-top: 0.6rem;
+  font-size: 1rem;
+  color: rgba(240, 240, 248, 0.88);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9);
 }
 
 /* ---------- tabletop: tilted felt table (tabletop-scene.tsx) ----------
@@ -1044,4 +1161,15 @@
     animation: none;
   }
 }
+}
+
+/* Same weight as the glass rules in liquid.css. The one coloured control. */
+html[data-ui="liquid"] .lg.rc-draw {
+  background-color: rgba(99, 102, 241, 0.62);
+}
+html[data-ui="liquid"] .lg.rc-draw[data-interactive]:hover {
+  background-color: rgba(118, 121, 250, 0.74);
+}
+html[data-ui="liquid"] .lg.rc-draw[data-busy="true"] {
+  background-color: rgba(80, 82, 160, 0.5);
 }

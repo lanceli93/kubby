@@ -21,7 +21,7 @@ export function SubtitleOverlay({ lines, raised }: SubtitleOverlayProps) {
   return (
     <div
       className={`pointer-events-none absolute inset-x-0 flex justify-center px-4 transition-[bottom] duration-300 ease-out ${
-        raised ? "bottom-20 md:bottom-24" : "bottom-4 md:bottom-10"
+        raised ? "bottom-[8.5rem] lg:bottom-[7rem]" : "bottom-4 md:bottom-10"
       }`}
       aria-live="off"
     >
