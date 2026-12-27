@@ -215,8 +215,6 @@ interface GlassSegmentedProps<V extends string> {
   size?: "sm" | "md";
   /** "quiet" is a flat track for use inside panels and dialogs. */
   variant?: "glass" | "quiet";
-  /** More segments than fit: the bar scrolls sideways (wheel, touch) and keeps the selected one in view. */
-  scroll?: boolean;
   className?: string;
 }
 
@@ -229,7 +227,6 @@ export function GlassSegmented<V extends string>({
   layer = "dom",
   size = "md",
   variant = "glass",
-  scroll = false,
   className,
 }: GlassSegmentedProps<V>) {
   const root = useRef<HTMLElement | null>(null);
@@ -238,43 +235,6 @@ export function GlassSegmented<V extends string>({
     () => root.current?.querySelector<HTMLElement>("[data-segment][data-on]") ?? null,
     [],
   );
-
-  // The stage must not draw the thumb where the bar has scrolled it out of itself.
-  const visible = useCallback(() => {
-    const s = selected();
-    const r = root.current;
-    if (!s || !r || !scroll) return s;
-    return s.offsetLeft >= r.scrollLeft - 2 && s.offsetLeft + s.offsetWidth <= r.scrollLeft + r.clientWidth + 2 ? s : null;
-  }, [selected, scroll]);
-  useIsoLayoutEffect(() => {
-    const r = root.current;
-    if (!r || !scroll) return;
-    const ends = () => {
-      r.toggleAttribute("data-before", r.scrollLeft > 2);
-      r.toggleAttribute("data-after", r.scrollLeft + r.clientWidth < r.scrollWidth - 2);
-    };
-    const wheel = (e: WheelEvent) => {
-      if (e.ctrlKey || r.scrollWidth <= r.clientWidth) return;
-      e.preventDefault();
-      r.scrollLeft += (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode === 1 ? 32 : 1);
-    };
-    ends();
-    r.addEventListener("wheel", wheel, { passive: false });
-    r.addEventListener("scroll", ends, { passive: true });
-    const ro = new ResizeObserver(ends);
-    ro.observe(r);
-    return () => {
-      r.removeEventListener("wheel", wheel);
-      r.removeEventListener("scroll", ends);
-      ro.disconnect();
-    };
-  }, [scroll, items]);
-  useIsoLayoutEffect(() => {
-    const r = root.current;
-    const s = selected();
-    if (!r || !s || !scroll) return;
-    r.scrollTo({ left: s.offsetLeft - (r.clientWidth - s.offsetWidth) / 2, behavior: "auto" });
-  }, [value, scroll, selected]);
 
   // Place the thumb from layout; only slide once it has been placed.
   useIsoLayoutEffect(() => {
@@ -348,11 +308,10 @@ export function GlassSegmented<V extends string>({
       ref={root as Ref<HTMLDivElement>}
       shape="pill"
       layer={layer}
-      thumb={visible}
+      thumb={selected}
       role="group"
       aria-label={label}
       data-size={size}
-      data-scroll={scroll || undefined}
       className={cn("lg-segmented", className)}
     >
       {inner}
