@@ -78,7 +78,8 @@ export async function GET(
     const order = reconcileOrder(galleryDir);
     const images = order.map((filename) => ({
       filename,
-      path: path.join(galleryDir, filename),
+      // Filenames are reused after a delete, so stamp them like every other image.
+      path: `${path.join(galleryDir, filename)}|${Math.round(fs.statSync(path.join(galleryDir, filename)).mtimeMs)}`,
     }));
 
     return NextResponse.json({ images });

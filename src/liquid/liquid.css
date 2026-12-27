@@ -874,6 +874,10 @@ html[data-ui="liquid"][data-stage="on"] .lq-menu[data-open="false"] {
   opacity: 1;
   transition: visibility 0s linear 0.06s;
 }
+/* still warming up: laid out and painted, but not seen */
+html[data-ui="liquid"][data-stage="on"] .lq-menu[data-open="false"][data-warm] {
+  opacity: 0.004;
+}
 @media (prefers-reduced-motion: reduce) {
   html[data-ui="liquid"] .lq-menu,
   html[data-ui="liquid"] .lq-menu[data-open="false"] {
