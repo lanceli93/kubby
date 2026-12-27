@@ -1,0 +1,828 @@
+/* Film page. Areas, title and strips come from src/liquid/scene; this adds the
+   bookmark tube, the lens, the play drops and the archive columns. */
+
+.page {
+  position: absolute;
+  inset: 0;
+}
+:global(html[data-bare-still]) :is(:global(.lq-header), :global(.lq-tabs)) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ── words on the left ── */
+
+@media (min-width: 768px) {
+  .lead.lead {
+    bottom: calc(var(--sc-foot) + 4.75rem);
+  }
+}
+/* the tagline is the first thing to go when the window is short */
+@media (min-width: 768px) and (max-height: 700px) {
+  .lead .tagline {
+    display: none;
+  }
+}
+.genres {
+  font-weight: inherit;
+}
+.tmdb small {
+  font-size: 0.82em;
+  font-weight: 560;
+  color: rgba(240, 240, 248, 0.74);
+}
+.tagline {
+  max-width: 40rem;
+  margin-top: 0.55rem;
+  font-size: 1.02rem;
+  line-height: 1.5;
+  font-style: italic;
+  color: rgba(240, 240, 248, 0.78);
+}
+.credit {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+.loved {
+  color: #ff7d84;
+}
+.seen {
+  color: #6fdc9b;
+}
+.on {
+  color: #a9b2ff;
+}
+.count {
+  font-size: 1em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── tube ── */
+
+.timeline {
+  position: absolute;
+  left: 2.6rem;
+  right: 2.6rem;
+  bottom: calc(var(--sc-foot) + 1.05rem);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.tubeBox {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.tube {
+  display: block;
+  width: 100%;
+  height: 1.8rem;
+  cursor: pointer;
+}
+.end {
+  min-width: 3.6rem;
+  text-align: right;
+  font-size: 0.84rem;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+  color: rgba(244, 244, 250, 0.94);
+  text-shadow: 0 0 5px rgba(0, 0, 0, 0.65);
+}
+.endRight {
+  text-align: left;
+}
+/* positions along the inside of the tube, as the engine lays out the beads */
+.lanes span,
+.flatBead,
+.flatFill {
+  --x: calc(0.9rem + 5px + var(--at) * (100% - 1.8rem - 10px));
+}
+.lanes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.lanes span {
+  position: absolute;
+  left: var(--x);
+  bottom: calc(100% + 0.3rem);
+  font-size: 0.78rem;
+  font-weight: 560;
+  line-height: 1;
+  white-space: nowrap;
+  color: rgba(240, 240, 248, 0.8);
+  text-shadow: 0 0 5px rgba(0, 0, 0, 0.6);
+}
+.lanes span:not([data-first])::before {
+  content: "";
+  position: absolute;
+  left: -0.5px;
+  top: calc(100% + 0.5rem);
+  width: 1.5px;
+  height: 1.4rem;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.5);
+}
+
+/* ── what floats over the glass; moved by the engine ── */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+.bead {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  font-size: 0.76rem;
+  font-weight: 680;
+  font-style: normal;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  opacity: 0;
+}
+.bead svg,
+.bead img {
+  width: 0.68rem;
+  height: 0.68rem;
+  object-fit: contain;
+}
+.tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 0.82rem;
+  font-weight: 620;
+  line-height: 1.2;
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 5px rgba(0, 0, 0, 0.8);
+  opacity: 0;
+}
+.lens {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.lensText {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 0.15rem 1rem 0.85rem;
+  font-size: 0.88rem;
+  color: var(--lq-text);
+  cursor: default;
+}
+.lensHead {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  font-weight: 640;
+  text-align: left;
+  border-radius: 0.4rem;
+}
+button.lensHead {
+  cursor: pointer;
+}
+.lensHead svg,
+.lensHead img {
+  width: 0.95rem;
+  height: 0.95rem;
+  object-fit: contain;
+}
+.lensHead time {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+.lensHead small {
+  margin-right: 0.5rem;
+  font-size: 0.86em;
+  font-weight: 520;
+  color: rgba(255, 255, 255, 0.76);
+}
+.lensNote {
+  margin-top: 0.3rem;
+  line-height: 1.42;
+  color: rgba(255, 255, 255, 0.94);
+  overflow-wrap: break-word;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.lensFoot {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+.lensFoot > div {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+  min-width: 0;
+  max-height: 2.4rem;
+  overflow: hidden;
+}
+.lensFoot s {
+  font-size: 0.8rem;
+  line-height: 1.5;
+  text-decoration: none;
+  color: rgba(255, 255, 255, 0.78);
+}
+.lensFoot s::before {
+  content: "#";
+  opacity: 0.6;
+}
+.lensFoot button {
+  flex: none;
+  padding: 0.24rem 0.7rem;
+  border-radius: 99rem;
+  font-size: 0.8rem;
+  background: rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+}
+.lensFoot button:hover {
+  background: rgba(255, 255, 255, 0.27);
+}
+.lensList {
+  margin: 0.3rem -0.5rem 0;
+}
+.lensList button {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  height: 1.75rem;
+  padding: 0 0.5rem;
+  border-radius: 0.5rem;
+  text-align: left;
+  cursor: pointer;
+}
+.lensList button:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.lensList svg,
+.lensList img {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+.lensList span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lensList time {
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.8);
+}
+.lensMore {
+  margin-top: 0.25rem;
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.8);
+  border-radius: 0.3rem;
+  cursor: pointer;
+}
+.lensMore:hover {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* without WebGL2 */
+.flatFill {
+  position: absolute;
+  left: 0.2rem;
+  top: 0.2rem;
+  bottom: 0.2rem;
+  width: calc(var(--x) - 0.2rem);
+  border-radius: 99rem;
+  background: rgba(165, 176, 255, 0.35);
+}
+.flatBead {
+  position: absolute;
+  left: var(--x);
+  top: 50%;
+  width: 1rem;
+  height: 1rem;
+  margin: -0.5rem;
+  border-radius: 99rem;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+  cursor: pointer;
+}
+
+/* ── play drops ── */
+
+.cluster {
+  --orb: clamp(5.75rem, 14.4vh, 10.5rem);
+  --cluster: calc(var(--orb) * 2 + 0.84rem);
+  position: absolute;
+  z-index: 1;
+  right: 2.9rem;
+  bottom: calc(2.9rem + var(--sc-strip) / 2 - var(--orb) / 2);
+  width: var(--cluster);
+}
+.orbs {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+}
+.main.main {
+  width: var(--orb);
+  height: var(--orb);
+}
+.main.main svg {
+  width: 2.35rem;
+  height: 2.35rem;
+  translate: 4% 0;
+  filter: drop-shadow(0 1px 5px rgba(0, 0, 0, 0.45));
+}
+.side.side {
+  width: calc(var(--orb) / 2);
+  height: calc(var(--orb) / 2);
+}
+.side.side svg {
+  width: 1.35rem;
+  height: 1.35rem;
+  filter: drop-shadow(0 1px 5px rgba(0, 0, 0, 0.45));
+}
+.side.side:disabled {
+  opacity: 0;
+}
+.resume {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  left: 50%;
+  display: flex;
+  gap: 0.9rem;
+  translate: -50% 0;
+  font-size: 0.84rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: rgba(240, 240, 248, 0.92);
+  text-shadow: 0 0 5px rgba(0, 0, 0, 0.6);
+}
+.resume button {
+  border-radius: 0.3rem;
+  color: rgba(240, 240, 248, 0.74);
+  cursor: pointer;
+}
+.resume button:hover {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* ── strips ── */
+
+.strip.strip,
+.dossier {
+  right: calc(2.9rem + clamp(5.75rem, 14.4vh, 10.5rem) * 2 + 0.84rem + 1.6rem);
+}
+/* the stage fades the pictures at this edge; the captions follow */
+.strip.strip {
+  padding-right: 2rem;
+  mask: linear-gradient(90deg, #000 calc(100% - 2rem), transparent);
+}
+.mini {
+  display: none;
+}
+.part {
+  display: flex;
+  gap: 0.4rem;
+}
+.part > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.part > b {
+  flex: none;
+  font-weight: inherit;
+}
+.frame {
+  position: relative;
+}
+.shot {
+  display: block;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  outline: none;
+}
+.shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.frame[data-tall] {
+  display: flex;
+  gap: 0.6rem;
+}
+.frame[data-tall] .shot {
+  flex: none;
+  aspect-ratio: 2 / 3;
+}
+.words {
+  min-width: 0;
+  padding-top: 0.42rem;
+  font-size: 0.84rem;
+  line-height: 1.35;
+}
+.frame[data-tall] .words {
+  flex: 1;
+  padding-top: 0.1rem;
+}
+.when {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 1.2rem;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+}
+.when svg,
+.when img {
+  width: 0.85rem;
+  height: 0.85rem;
+  object-fit: contain;
+}
+.when small {
+  font-size: 0.92em;
+  font-weight: 500;
+  color: rgba(240, 240, 248, 0.74);
+}
+.words p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: rgba(240, 240, 248, 0.84);
+  text-wrap: pretty;
+}
+.frame[data-tall] .words p {
+  -webkit-line-clamp: 4;
+}
+.words p.quiet {
+  color: rgba(240, 240, 248, 0.6);
+}
+.tools {
+  display: flex;
+  gap: 0.1rem;
+  margin-left: auto;
+  opacity: 0;
+}
+.frame:hover .tools,
+.frame:focus-within .tools {
+  opacity: 1;
+}
+.tools button {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 99rem;
+  color: rgba(240, 240, 248, 0.86);
+  cursor: pointer;
+}
+.tools button:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.16);
+}
+.frame[data-tall] .when {
+  flex-wrap: wrap;
+  height: auto;
+}
+.frame[data-tall] .tools {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+}
+@media (hover: none) {
+  .tools {
+    opacity: 0.8;
+  }
+}
+
+/* ── archive ── */
+
+.dossier {
+  position: absolute;
+  left: 0;
+  top: 2.9rem;
+  bottom: 0.9rem;
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding-left: 2.6rem;
+  mask: linear-gradient(90deg, #000 calc(100% - 3rem), transparent);
+}
+.dossier::-webkit-scrollbar {
+  display: none;
+}
+.columns {
+  display: flex;
+  gap: 3rem;
+  width: max-content;
+  height: 100%;
+  padding-right: 3.5rem;
+}
+.group {
+  flex: none;
+  height: 100%;
+  font-size: 0.93rem;
+  line-height: 1.6;
+}
+.group h2 {
+  margin-bottom: 0.25rem;
+  font-size: 0.84rem;
+  font-weight: 480;
+  color: rgba(240, 240, 248, 0.7);
+}
+.group p {
+  font-weight: 540;
+  white-space: pre;
+}
+.group .big {
+  font-size: 1.5rem;
+  font-weight: 680;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+.big small {
+  margin-left: 0.6rem;
+  font-size: 0.93rem;
+  font-weight: 540;
+  letter-spacing: 0;
+}
+.quietLink {
+  margin-top: 0.2rem;
+  border-radius: 0.3rem;
+  color: rgba(240, 240, 248, 0.74);
+  cursor: pointer;
+}
+.quietLink:hover {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+.pairs > div {
+  display: flex;
+  gap: 0.9rem;
+}
+.pairs dt {
+  min-width: 4.4rem;
+  color: rgba(240, 240, 248, 0.7);
+}
+.pairs dd {
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 540;
+}
+/* fills downwards, then starts the next column */
+.names {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(var(--rows, 5), auto);
+  gap: 0 1.8rem;
+  justify-content: start;
+  font-weight: 540;
+}
+.names > * {
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.names[data-quiet] {
+  font-weight: 470;
+}
+.names[data-row] {
+  display: flex;
+  gap: 1rem;
+}
+.discs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(3, auto);
+  gap: 0.15rem 1.6rem;
+}
+.discs button {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.3rem;
+  margin-left: -0.45rem;
+  padding: 0 0.8rem 0 0.45rem;
+  border-radius: 99rem;
+  cursor: pointer;
+}
+.discs button:hover {
+  background: rgba(255, 255, 255, 0.13);
+}
+.discs i {
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 99rem;
+  background: rgba(255, 255, 255, 0.16);
+}
+.discs i svg {
+  width: 0.8rem;
+  height: 0.8rem;
+  fill: currentColor;
+  translate: 6% 0;
+}
+.discs img {
+  width: 1.4rem;
+  height: 2.1rem;
+  object-fit: cover;
+  border-radius: 0.2rem;
+}
+.discs b {
+  font-weight: 620;
+}
+.discs span {
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
+  color: rgba(240, 240, 248, 0.78);
+}
+
+/* ── the rest ── */
+
+.missing {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  color: var(--lq-text);
+}
+.missing h1 {
+  font-size: 1.3rem;
+  font-weight: 640;
+}
+.missing :is(a, button) {
+  padding: 0.55rem 1.2rem;
+  border-radius: 99rem;
+  background: var(--lq-fill-2);
+  cursor: pointer;
+}
+.missing :is(a, button):hover {
+  background: var(--lq-fill-3);
+}
+.toast :is(a, button) {
+  margin-left: 0.6rem;
+  font-weight: 640;
+  color: #b9c1ff;
+  border-radius: 0.3rem;
+  cursor: pointer;
+}
+.toast :is(a, button):hover {
+  color: #fff;
+}
+.editor.editor {
+  gap: 0;
+  padding: 0;
+  overflow: hidden auto;
+  max-width: min(32rem, calc(100vw - 1.5rem));
+}
+.editor.editor:not([data-wide]):has(.editorShot) {
+  grid-template-columns: 13rem 1fr;
+  max-width: min(44rem, calc(100vw - 1.5rem));
+}
+.editorShot {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.editor[data-wide] .editorShot {
+  max-height: 34dvh;
+}
+.editorForm {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1.3rem 1.4rem 1.4rem;
+}
+.editorTime {
+  font-size: 0.93rem;
+  font-weight: 540;
+  letter-spacing: 0;
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
+  color: var(--lq-text-2);
+}
+
+/* ── phone ── */
+
+@media (max-width: 767px) {
+  .timeline {
+    position: static;
+    margin: 1.5rem var(--sc-x) 0;
+    gap: 0.5rem;
+  }
+  .timeline .end {
+    display: none;
+  }
+  .below.below {
+    margin-top: 0.9rem;
+  }
+  .cluster {
+    --orb: 6.4rem;
+    position: relative;
+    right: auto;
+    bottom: auto;
+    margin: 0.9rem auto 0;
+    padding-bottom: 1.5rem;
+  }
+  .mini.mini {
+    display: inline-flex;
+    position: fixed;
+    right: 1.15rem;
+    bottom: calc(5.4rem + env(safe-area-inset-bottom));
+    z-index: 2;
+  }
+  .mini.mini:not([data-away]) {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .resume {
+    top: auto;
+    bottom: 0;
+  }
+  .strip.strip,
+  .dossier {
+    right: auto;
+  }
+  .strip.strip {
+    padding-right: var(--sc-x);
+  }
+  .strip.strip {
+    mask: none;
+  }
+  .strip.strip[data-grid] {
+    padding-right: 0;
+  }
+  .tools button {
+    width: 2rem;
+    height: 2rem;
+  }
+  .dossier {
+    position: static;
+    mask: none;
+    overflow: visible;
+    padding: 1.2rem var(--sc-x) 0;
+  }
+  .columns {
+    flex-direction: column;
+    gap: 1.3rem;
+    width: auto;
+    height: auto;
+    padding: 0;
+  }
+  .group {
+    height: auto;
+  }
+  .names {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.1rem 1.1rem;
+    line-height: 1.9;
+  }
+  .names > * {
+    max-width: 100%;
+  }
+  .discs {
+    grid-auto-flow: row;
+    grid-template-rows: none;
+  }
+  .discs button {
+    min-height: 2.75rem;
+  }
+  .editor.editor:not([data-wide]):has(.editorShot) {
+    grid-template-columns: 1fr;
+  }
+  .editor:not([data-wide]) .editorShot {
+    max-height: 30dvh;
+    object-position: 50% 25%;
+  }
+}
