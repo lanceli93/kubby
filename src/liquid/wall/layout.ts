@@ -18,17 +18,18 @@ export interface LayoutInput {
   heading?: boolean;
   /** A second grid below, e.g. favourite people. */
   second?: number;
-  /** Large stills between the posters, see `featureShape`. */
-  features?: boolean;
   /** Two lines of text under every poster. */
   caption?: boolean;
   /** The library name has a row of its own (narrow screens). */
   bar?: boolean;
-  /** The items are libraries: boxes, as large as fits on one screen. */
-  boxes?: boolean;
+  /** The items are libraries, then a few films: see `shelfPlan`. */
+  shelf?: ShelfPlan;
 }
 
 const CAPTION = 2.55; // rem
+const HEADING = 2.1;
+const ROW_GAP = 1.15;
+const gapOf = (width: number, rem: number) => Math.round((width < 640 ? 0.5 : 0.75) * rem);
 
 interface Section {
   start: number;
@@ -40,6 +41,7 @@ interface Section {
   h: number;
   /** Text under each tile. */
   cap: number;
+  gap: number;
 }
 
 export interface WallGeometry extends WallLayout {
@@ -55,34 +57,6 @@ export interface WallGeometry extends WallLayout {
 export function leadCapacity(width: number, height: number, rem: number): number {
   const cols = columnsFor(width, height, rem);
   return Math.max(2, Math.round(cols * 0.68));
-}
-
-/** The wall repeats: a large still with two rows of posters next to it, then a few plain rows. */
-export interface FeatureShape {
-  cols: number;
-  /** Columns the still takes. */
-  span: number;
-  /** Films in a block with a still, the still included. */
-  block: number;
-  /** Films until the next still. */
-  period: number;
-}
-
-export function featureShape(width: number, height: number, rem: number): FeatureShape {
-  const cols = columnsFor(width, height, rem);
-  if (width < 640) return { cols, span: cols, block: 1 + cols * 2, period: 1 + cols * 6 };
-  const gap = Math.round(0.75 * rem);
-  const w = (width - 2 * padOf(width, rem) - (cols - 1) * gap) / cols;
-  const high = 2 * w * 1.5 + CAPTION * rem + gap;
-  const span = clamp(Math.round((high * 1.6 + gap) / (w + gap)), 2, cols - 2);
-  const block = 1 + (cols - span) * 2;
-  return { cols, span, block, period: block + cols * 3 };
-}
-
-/** Size of the block that starts at film `start`, or 0 when it is not worth a still. */
-export function featureBlock(start: number, count: number, f: FeatureShape): number {
-  const left = count - start;
-  return left >= (start ? f.block : 4) ? Math.min(left, f.block) : 0;
 }
 
 function columnsFor(width: number, height: number, rem: number): number {
@@ -104,11 +78,10 @@ export function makeLayout(o: LayoutInput): WallGeometry {
   const pad = padOf(W, rem);
   const top = topOf(W, rem, o.safe, o.bar);
   const phone = W < 640;
-  const small = Math.round((phone ? 0.5 : 0.75) * rem);
-  const gap = o.boxes ? Math.round((phone ? 0.9 : 1.6) * rem) : small;
+  const gap = gapOf(W, rem);
   const aw = W - 2 * pad;
   const cols = columnsFor(W, H, rem);
-  const tileW = (aw - (cols - 1) * small) / cols;
+  const tileW = (aw - (cols - 1) * gap) / cols;
   const sections: Section[] = [];
   const headings: number[] = [];
   let y = top;
@@ -116,11 +89,11 @@ export function makeLayout(o: LayoutInput): WallGeometry {
   const lead = o.lead ?? 0;
 
   const capH = o.caption ? CAPTION * rem : 0;
-  const grid = (n: number, c: number, w: number, h: number, x = pad, cap = 0) => {
-    sections.push({ start, count: n, cols: c, x, y, w, h, cap });
+  const grid = (n: number, c: number, w: number, h: number, x = pad, cap = 0, g = gap) => {
+    sections.push({ start, count: n, cols: c, x, y, w, h, cap, gap: g });
     start += n;
     const rows = Math.ceil(n / c);
-    y += rows * (h + cap) + Math.max(0, rows - 1) * gap;
+    y += rows * (h + cap) + Math.max(0, rows - 1) * g;
   };
 
   if (lead) {
@@ -133,35 +106,16 @@ export function makeLayout(o: LayoutInput): WallGeometry {
     headings.push(y);
     y += 2.6 * rem;
   }
-  if (o.boxes) {
-    const b = boxGrid(count, aw, H - top - 1.8 * rem, gap, rem, phone);
-    const used = b.rows * b.h + (b.rows - 1) * gap;
-    y += Math.max(0, H - top - 1.8 * rem - used) * 0.42;
-    grid(count, b.cols, b.w, b.h, (W - b.cols * b.w - (b.cols - 1) * gap) / 2);
-  } else if (o.features && count >= 4) {
-    const f = featureShape(W, H, rem);
-    const th = tileW * 1.5;
-    for (let s = 0, i = 0; s < count; s += f.period, i++) {
-      if (s) y += gap;
-      const n = featureBlock(s, count, f);
-      if (n && phone) {
-        grid(1, 1, aw, (aw * 9) / 16);
-        y += gap;
-        grid(n - 1, cols, tileW, th, pad, capH);
-      } else if (n) {
-        const at = y;
-        const high = 2 * th + capH + gap; // ends with the last row of posters
-        const w = f.span * tileW + (f.span - 1) * gap;
-        const right = i % 2 === 1; // they take turns
-        grid(1, 1, w, high, right ? W - pad - w : pad);
-        y = at;
-        grid(n - 1, cols - f.span, tileW, th, right ? pad : pad + w + gap, capH);
-        y = at + high + capH;
-      }
-      const rest = Math.min(count, s + f.period) - s - n;
-      if (rest <= 0) continue;
-      if (n) y += gap;
-      grid(rest, cols, tileW, th, pad, capH);
+  if (o.shelf) {
+    const p = o.shelf;
+    y = p.y;
+    grid(p.boxes, p.cols, p.w, p.h, (W - p.cols * p.w - (p.cols - 1) * p.gap) / 2, 0, p.gap);
+    for (const row of p.rows) {
+      y += ROW_GAP * rem;
+      headings.push(y);
+      y += HEADING * rem;
+      if (row.kind === "continue") grid(row.count, row.cols, row.w, (row.w * 9) / 16);
+      else grid(row.count, cols, tileW, tileW * 1.5, pad, capH);
     }
   } else if (o.wide) {
     const c = phone ? 1 : clamp(Math.round(cols * 0.42), 2, 6);
@@ -196,11 +150,11 @@ export function makeLayout(o: LayoutInput): WallGeometry {
     const c = cell(i);
     if (!c) return { x: 0, y: 0, w: 1, h: 1 };
     const [s, k] = c;
-    return { x: s.x + (k % s.cols) * (s.w + gap), y: s.y + Math.floor(k / s.cols) * (s.h + s.cap + gap), w: s.w, h: s.h };
+    return { x: s.x + (k % s.cols) * (s.w + s.gap), y: s.y + Math.floor(k / s.cols) * (s.h + s.cap + s.gap), w: s.w, h: s.h };
   };
   const at = (s: Section, x: number, yy: number, clampIn: boolean): number => {
-    let c = Math.floor((x - s.x + gap / 2) / (s.w + gap));
-    let r = Math.floor((yy - s.y + gap / 2) / (s.h + s.cap + gap));
+    let c = Math.floor((x - s.x + s.gap / 2) / (s.w + s.gap));
+    let r = Math.floor((yy - s.y + s.gap / 2) / (s.h + s.cap + s.gap));
     const rows = Math.ceil(s.count / s.cols);
     if (clampIn) {
       c = clamp(c, 0, s.cols - 1);
@@ -213,15 +167,15 @@ export function makeLayout(o: LayoutInput): WallGeometry {
   };
 
   return {
-    count: total, contentHeight: Math.max(Math.ceil(y + (W < 768 ? 6 : 1.6) * rem), H), top, tileW: o.boxes ? tileW : (sections.at(-1)?.w ?? tileW), gap, pad, cols, headings, sections,
-    labelW: Math.ceil(Math.max(...sections.map((s) => s.w), tileW, widest(W, H, rem, tileW, small))), // the same on every wall, or all text would be drawn again on each change
+    count: total, contentHeight: Math.max(Math.ceil(y + (W < 768 ? 6 : 1.6) * rem), H), top, tileW: o.shelf ? tileW : (sections.at(-1)?.w ?? tileW), gap, pad, cols, headings, sections,
+    labelW: Math.ceil(Math.max(...sections.map((s) => s.w), tileW, widest(W, rem))), // the same on every wall, or all text would be drawn again on each change
     rect,
     range(y0, y1) {
       const out: number[] = [];
       for (const s of sections) {
         const rows = Math.ceil(s.count / s.cols);
-        const r0 = clamp(Math.floor((y0 - s.y + gap) / (s.h + s.cap + gap)), 0, rows);
-        const r1 = clamp(Math.floor((y1 - s.y) / (s.h + s.cap + gap)), -1, rows - 1);
+        const r0 = clamp(Math.floor((y0 - s.y + s.gap) / (s.h + s.cap + s.gap)), 0, rows);
+        const r1 = clamp(Math.floor((y1 - s.y) / (s.h + s.cap + s.gap)), -1, rows - 1);
         for (let r = r0; r <= r1; r++) for (let c = 0; c < s.cols; c++) {
           const k = r * s.cols + c;
           if (k < s.count) out.push(s.start + k);
@@ -240,7 +194,6 @@ export function makeLayout(o: LayoutInput): WallGeometry {
       if (i < 0) return total ? 0 : -1;
       if (dir === "left") return Math.max(0, i - 1);
       if (dir === "right") return Math.min(total - 1, i + 1);
-      if (o.features) return nearest(this, i, dir);
       const c = cell(i);
       if (!c) return i;
       const [s, k] = c;
@@ -256,10 +209,74 @@ export function makeLayout(o: LayoutInput): WallGeometry {
   };
 }
 
-const widest = (W: number, H: number, rem: number, tileW: number, gap: number) => {
-  const { span } = featureShape(W, H, rem);
-  return Math.max(span * tileW + (span - 1) * gap, W < 640 ? 0 : 27 * rem);
-};
+const widest = (W: number, rem: number) => (W < 640 ? W - 2 * padOf(W, rem) : 27 * rem);
+
+/** What the home page shows below the boxes, and how large everything is. */
+export interface ShelfPlan {
+  boxes: number;
+  cols: number;
+  w: number;
+  h: number;
+  gap: number;
+  /** Where the boxes start. */
+  y: number;
+  /** Posters standing in each box. */
+  fan: number;
+  rows: ({ kind: "continue"; count: number; cols: number; w: number } | { kind: "recent"; count: number })[];
+}
+
+/**
+ * Few libraries (one row of boxes): the row spans the page and films fill the
+ * rest of the screen, what was left half watched and what is new. More than
+ * that fill the screen by themselves.
+ */
+export function shelfPlan(o: { width: number; height: number; rem: number; safe?: number; boxes: number; watching: number; recent: number }): ShelfPlan {
+  const { width: W, height: H, rem, boxes } = o;
+  const phone = W < 640;
+  const aw = W - 2 * padOf(W, rem);
+  const top = topOf(W, rem, o.safe);
+  const gap = Math.round((phone ? 0.9 : 1.6) * rem);
+  const small = gapOf(W, rem);
+  const high = H - top - 1.8 * rem;
+  const wide = (aw - (boxes - 1) * gap) / boxes;
+  if (phone ? boxes > 6 : wide < 17 * rem) {
+    const b = boxGrid(boxes, aw, high, gap, rem, phone);
+    const used = b.rows * b.h + (b.rows - 1) * gap;
+    return { boxes, cols: b.cols, w: b.w, h: b.h, gap, y: top + Math.max(0, high - used) * 0.42, fan: boxes > 11 ? 3 : 5, rows: [] };
+  }
+  const cols = columnsFor(W, H, rem);
+  const tileW = (aw - (cols - 1) * small) / cols;
+  const poster = tileW * 1.5 + CAPTION * rem;
+  const rows: ShelfPlan["rows"] = [];
+  let used = 0;
+  if (o.watching) {
+    const n = phone ? 2 : leadCapacity(W, H, rem);
+    const w = (aw - (n - 1) * small) / n;
+    rows.push({ kind: "continue", count: Math.min(o.watching, n), cols: n, w });
+    used += (ROW_GAP + HEADING) * rem + (w * 9) / 16;
+  }
+  let lines = o.recent ? 1 : 0;
+  if (lines) used += (ROW_GAP + HEADING) * rem + poster;
+  if (phone) {
+    const w = (aw - gap) / 2;
+    if (o.recent) rows.push({ kind: "recent", count: Math.min(o.recent, cols * 3) });
+    return { boxes, cols: 2, w, h: w * BOX_RATIO, gap, y: top, fan: 3, rows };
+  }
+  // the boxes take what is left; a tall screen gets more new films instead of huge boxes
+  const most = Math.min(wide * BOX_RATIO, 23 * rem);
+  const more = () => {
+    const left = high - used;
+    const next = left - poster - small;
+    return next > most * 0.8 || (left - most > 8 * rem && next > 9.6 * rem);
+  };
+  while (lines && more() && o.recent > lines * cols) {
+    lines++;
+    used += poster + small;
+  }
+  const h = clamp(high - used, 9.6 * rem, most);
+  if (lines) rows.push({ kind: "recent", count: Math.min(o.recent, lines * cols) });
+  return { boxes, cols: boxes, w: wide, h, gap, y: top + Math.max(0, high - used - h) * 0.42, fan: wide / h > 1.75 ? 7 : 5, rows };
+}
 
 /** Columns and size for `n` boxes: the largest that need no scrolling, or a scrolling page of small ones. */
 function boxGrid(n: number, aw: number, high: number, gap: number, rem: number, phone: boolean) {
@@ -277,22 +294,4 @@ function boxGrid(n: number, aw: number, high: number, gap: number, rem: number, 
   if (best) return best;
   const c = Math.max(2, Math.floor((aw + gap) / (15 * rem + gap)));
   return at(c, (aw - (c - 1) * gap) / c);
-}
-
-/** Straight above or below, where tiles of different size stand side by side. */
-function nearest(l: WallLayout, from: number, dir: "up" | "down"): number {
-  const a = l.rect(from);
-  const x = a.x + a.w / 2;
-  const reach = 5 * l.tileW;
-  let best = from;
-  let off = Infinity;
-  for (const i of l.range(a.y - reach, a.y + a.h + reach)) {
-    const b = l.rect(i);
-    const dy = dir === "down" ? b.y - (a.y + a.h) : a.y - (b.y + b.h);
-    if (i === from || dy < -1) continue;
-    const dx = Math.max(b.x - x, x - b.x - b.w, 0);
-    const d = dy + dx * 2;
-    if (d < off) [best, off] = [i, d];
-  }
-  return best;
 }

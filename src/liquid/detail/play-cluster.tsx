@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Play as PlayIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { GlassButton } from "@/liquid/glass";
+import { PlayerPicker } from "@/liquid/player/player-picker";
 import { useUnderSlab } from "@/liquid/stage/hooks";
 import { cn } from "@/lib/utils";
 import { clock } from "./format";
@@ -34,21 +35,31 @@ export function useScrolledAway<T extends HTMLElement>(top: number) {
 }
 
 /**
- * Play. On desktop one drop at the head of the tube, on phones previous, play
- * and next as three drops that melt into each other.
+ * Play. On desktop one drop at the head of the tube with the name of the player
+ * melted onto it, on phones previous, play and next as three drops.
  */
 export function PlayCluster({ play, resume, prev, next, onStep }: Props) {
   const t = useTranslations("detail");
   const tm = useTranslations("movies");
   const phone = useIsMobile();
+  const player = play.choice.current;
   const from = resume ? `${resume.label ? `${resume.label} ` : ""}${clock(resume.seconds)}` : "";
-  const label = play.external ? tm("playExternal", { player: play.player ?? "" }) : resume ? t("resumeFrom", { time: from }) : tm("play");
-  const start = () => play.play(resume ? { disc: resume.disc, t: resume.seconds } : { disc: 1, t: 0 });
+  const label = player !== "web" ? tm("playExternal", { player }) : resume ? t("resumeFrom", { time: from }) : tm("play");
+  const at = resume ? { disc: resume.disc, t: resume.seconds } : { disc: 1, t: 0 };
+  const start = () => play.play(at);
 
   // a small drop stays within reach once the big one has scrolled away
   const [box, away] = useScrolledAway<HTMLDivElement>(phone ? 72 : 104);
 
   const under = useUnderSlab<HTMLDivElement>(); // on phones the lens opens over these
+
+  const picker = (
+    <PlayerPicker
+      choice={play.choice} layer="stage" group={phone ? undefined : "play"} away={away} onlyWhenOn={phone} align={phone ? "center" : "start"}
+      onOnce={(p) => play.play(at, p)} onFailed={play.notSaved} className={styles.player}
+      sideOffset={phone ? 12 : 30} panelClassName={phone ? undefined : styles.players}
+    />
+  );
 
   return (
     <div className={styles.cluster} data-glass-hidden={away || undefined}>
@@ -67,18 +78,19 @@ export function PlayCluster({ play, resume, prev, next, onStep }: Props) {
               disabled={!next} data-glass-hidden={!next || undefined} onClick={() => onStep(1)}
             />
           )}
+          {!phone && picker}
         </div>
       </div>
       <GlassButton size="lg" icon={<PlayIcon className="fill-white" />} label={label} className={styles.mini} data-away={away || undefined} inert={!away} onClick={start} />
-      <p className={styles.resume}>
+      <div className={styles.line}>
         {resume && (
-          <>
-            <span>{t("resumeFrom", { time: from })}{play.external && ` · ${play.player}`}</span>
+          <p className={styles.resume}>
+            <span>{t("resumeFrom", { time: from })}</span>
             <button type="button" className="focus-ring" onClick={() => play.play({ disc: 1, t: 0 })}>{t("fromStart")}</button>
-          </>
+          </p>
         )}
-        {!resume && play.external && <span>{t("opensIn", { player: play.player ?? "" })}</span>}
-      </p>
+        {phone && picker}
+      </div>
     </div>
   );
 }

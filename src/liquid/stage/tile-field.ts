@@ -1,7 +1,7 @@
 import { boxFront, boxRadius, boxSlots } from "./box";
 import { clamp, lerp, mixRect, Spring, unit, type Rect } from "./math";
 import { breath, phaseOf, tierIndex, TOP_TIER } from "./tiers";
-import { SRC_HERO, SRC_LARGE, SRC_POSTER, SRC_WIDE, type BoxLayers, type Renderer, type TileQuad } from "./renderer";
+import { SRC_LARGE, SRC_POSTER, SRC_WIDE, type BoxLayers, type Renderer, type TileQuad } from "./renderer";
 import type { StageItem, WallSource } from "./types";
 import { drawTypePoster, parsePoster } from "./type-poster";
 import { resolveImageSrc } from "@/lib/image-utils";
@@ -29,6 +29,8 @@ export class Tile {
   private late = 0;
   /** On its way out of or into a box: how far above the others it is drawn. 0 = an ordinary tile. */
   flight = 0;
+  /** Not on screen before the list changed. */
+  fresh = true;
 
   constructor(
     readonly key: string,
@@ -135,9 +137,13 @@ export class TileField {
     let n = 0;
     for (const t of this.tiles.values()) {
       if (t.leaving || t.item?.box) continue;
+      if (!t.fresh) { // it was on the shelf itself: from there, above the others
+        t.fly({ flight: 10, stiffness: 235 });
+        continue;
+      }
       const i = t.item?.poster ? inside.indexOf(t.item.poster) : -1;
       const { rect, rot } = slots[Math.max(i, 0)]; // the rest hides behind the one in front
-      const r = t.item?.wide && !t.item.hero ? { ...rect, h: (rect.w * 9) / 16 } : rect;
+      const r = t.item?.wide ? { ...rect, h: (rect.w * 9) / 16 } : rect;
       for (const k of ["x", "y", "w", "h"] as const) {
         t[k].x = r[k];
         t[k].v = 0;
@@ -158,10 +164,14 @@ export class TileField {
     if (!box || !inside?.length) return;
     const slots = boxSlots(box.home(), inside.length, 0);
     for (const t of this.tiles.values()) {
-      if (!t.leaving || t.item?.box) continue;
+      if (t.item?.box) continue;
+      if (!t.leaving) {
+        if (!t.fresh) t.fly({ flight: 10, stiffness: 300 });
+        continue;
+      }
       const i = t.item?.poster ? inside.indexOf(t.item.poster) : -1;
       const { rect, rot } = slots[Math.max(i, 0)];
-      t.place(t.item?.wide && !t.item.hero ? { ...rect, h: (rect.w * 9) / 16 } : rect, false);
+      t.place(t.item?.wide ? { ...rect, h: (rect.w * 9) / 16 } : rect, false);
       t.rot.target = rot;
       t.up.set(0);
       const wide = !!t.item?.wide; // a still has no place among the posters: it goes behind them and fades on the way
@@ -184,6 +194,7 @@ export class TileField {
     if (!animate && sig === this.lastRange) return;
     this.lastRange = sig;
     const seen = new Set<string>();
+    for (const t of this.tiles.values()) t.fresh = false;
     for (const i of idx) {
       const item = s.item(i);
       if (!item) s.request(i);
@@ -294,7 +305,6 @@ export class TileField {
 
   private picture(item: StageItem, priority?: number) {
     const { r } = this;
-    if (item.hero && item.still) return r.heroes.want(item.still, () => resolveImageSrc(item.still!, 1280), priority);
     if (item.wide) {
       const path = item.still ?? item.poster;
       if (path && parsePoster(path).kind === "file") return r.wide.want(path, () => resolveImageSrc(path, 640), priority);
@@ -318,7 +328,7 @@ export class TileField {
       const big = this.r.large.peek(item.poster);
       if (big?.ready) return { layer: big.layer, source: SRC_LARGE, sharp: 1 };
     }
-    const source = item.hero ? SRC_HERO : item.wide ? SRC_WIDE : SRC_POSTER;
+    const source = item.wide ? SRC_WIDE : SRC_POSTER;
     if (!e?.ready) return { layer: -1, source, sharp: 0 };
     const k = clamp((now - e.since) / FADE_MS);
     if (k < 1) this.isFading = true;
@@ -350,7 +360,7 @@ export class TileField {
       sharp: f.sharp,
       progress: item?.progress ?? -1,
       labelLayer: label ? this.r.labels.want({ ...label, width: t.w.target }) : -1,
-      labelAlpha: label ? (item?.hero ? 1 : 1 - clamp(up * 2.2)) * t.settled : 0, // a large still keeps its own words on the glass
+      labelAlpha: label ? (1 - clamp(up * 2.2)) * t.settled : 0,
     };
   }
 

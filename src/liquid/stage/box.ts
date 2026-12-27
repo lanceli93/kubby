@@ -22,11 +22,12 @@ export function boxSlots(r: Rect, n: number, lit: number): Slot[] {
   const w = (h * 2) / 3;
   const sides = Math.ceil((n - 1) / 2);
   const reach = sides ? Math.min((r.w * 0.94 - w) / 2 / sides, w * 0.62) : 0;
+  const lean = Math.min(1, 2 / Math.max(sides, 1)); // the outermost never lean further than two steps
   return Array.from({ length: n }, (_, i) => {
     const k = Math.ceil(i / 2) * (i % 2 ? -1 : 1);
-    const a = Math.abs(k);
+    const a = Math.abs(k) * lean;
     const x = r.x + r.w / 2 + k * reach * lerp(0.94, 1.07, lit);
     const y = r.y + r.h * (0.045 + 0.028 * a * a - 0.035 * lit);
-    return { rect: { x: x - w / 2, y, w, h }, rot: k * lerp(0.042, 0.064, lit) };
+    return { rect: { x: x - w / 2, y, w, h }, rot: k * lean * lerp(0.042, 0.064, lit) };
   });
 }

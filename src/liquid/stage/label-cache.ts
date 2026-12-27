@@ -9,8 +9,6 @@ export interface LabelSpec {
   lines: number;
   /** Width of the tile it sits on, CSS px. */
   width: number;
-  /** Title of a large still. */
-  big?: boolean;
   /** Under the tile: flush with its edges, `right` at the end of the second line. */
   below?: boolean;
   right?: string;
@@ -83,7 +81,7 @@ export class LabelCache {
 
   /** Layer holding this text, rasterised on first use. */
   want(spec: LabelSpec): number {
-    const key = `${spec.align}|${spec.lines}|${Math.round(spec.width)}|${spec.title}|${spec.sub ?? ""}|${spec.right ?? ""}|${spec.big ? 1 : 0}${spec.below ? 1 : 0}${spec.front ? Math.round(spec.front) : ""}`;
+    const key = `${spec.align}|${spec.lines}|${Math.round(spec.width)}|${spec.title}|${spec.sub ?? ""}|${spec.right ?? ""}|${spec.below ? 1 : 0}${spec.front ? Math.round(spec.front) : ""}`;
     const hit = this.map.get(key);
     if (hit !== undefined) {
       this.slots[hit]!.used = this.clock;
@@ -127,9 +125,9 @@ export class LabelCache {
       this.drawFront(spec, left, w);
       return;
     }
-    const pad = (spec.below ? 0.1 : spec.big ? 1.1 : 0.62) * rem;
+    const pad = (spec.below ? 0.1 : 0.62) * rem;
     const ax = left + (spec.align === "center" ? w / 2 : pad);
-    let y = h - (spec.below ? 0.3 : spec.big ? 1.5 : 0.62) * rem;
+    let y = h - (spec.below ? 0.3 : 0.62) * rem;
     if (spec.right) {
       x.font = `640 ${0.78 * rem}px ${this.font}`;
       x.fillStyle = "rgb(205,205,205)";
@@ -138,14 +136,13 @@ export class LabelCache {
       x.textAlign = spec.align;
     }
     if (spec.sub || spec.below) {
-      x.font = `${spec.big ? 520 : 460} ${(spec.big ? 0.95 : spec.below ? 0.78 : 0.72) * rem}px ${this.font}`;
+      x.font = `460 ${(spec.below ? 0.78 : 0.72) * rem}px ${this.font}`;
       x.fillStyle = "rgb(178,178,178)";
-      if (spec.big) x.fillStyle = "rgb(215,215,215)";
       x.fillText(fitLine(x, spec.sub ?? "", w - 2 * pad - (spec.right ? 2 * rem : 0)), ax, y);
-      y -= (spec.big ? 1.4 : 1.08) * rem;
+      y -= 1.08 * rem;
     }
-    const size = (spec.big ? Math.min(2.1, w / rem / 12) : w < 7.5 * rem ? 0.74 : spec.below ? 0.86 : 0.82) * rem;
-    x.font = `${spec.big ? 700 : 590} ${size}px ${this.font}`;
+    const size = (w < 7.5 * rem ? 0.74 : spec.below ? 0.86 : 0.82) * rem;
+    x.font = `590 ${size}px ${this.font}`;
     x.fillStyle = "#fff";
     const lines = wrapText(x, spec.title, w - 2 * pad, spec.lines);
     for (let i = lines.length - 1; i >= 0; i--) {

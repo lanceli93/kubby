@@ -4,7 +4,7 @@ import { HEADER, OPTICS, ROUND_BOX } from "./common";
 // frosted glass front that carries the name. One quad per box; the front looks
 // at the same posters again, bent and blurred, so no extra pass is needed.
 
-export const MAX_CARDS = 5;
+export const MAX_CARDS = 7;
 /** Floats per instance; attribute layout must match `BoxBatch` in renderer.ts. */
 export const BOX_FLOATS = 16 + MAX_CARDS * 4;
 

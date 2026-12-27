@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { BookmarkPlus, CheckCircle2, ChevronDown, Ellipsis, Expand, Heart, ImageIcon, Info, MonitorPlay, Pencil, Trash2 } from "lucide-react";
+import { BookmarkPlus, CheckCircle2, ChevronDown, Ellipsis, Expand, Heart, ImageIcon, Info, Pencil, Trash2 } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { GlassToast } from "@/components/ui/glass-toast";
 import { fetchOk, useErrorToast } from "@/components/shared/use-error-toast";
@@ -332,12 +332,6 @@ export function MovieDetail({ id }: { id: string }) {
                   {!!(movie.runtimeSeconds || movie.runtimeMinutes) && !partial && (
                     <SceneTool icon={<BookmarkPlus />} label={tm("addBookmark")} onClick={() => setPanel("grab")} />
                   )}
-                  {play.player && (
-                    <SceneTool
-                      icon={<MonitorPlay />} label={t("externalPlayer", { player: play.player })} active={play.external}
-                      className={play.external ? styles.on : undefined} onClick={() => void play.toggleExternal()}
-                    />
-                  )}
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <SceneTool icon={<Ellipsis />} label={tm("moreOptions")} />
@@ -350,9 +344,6 @@ export function MovieDetail({ id }: { id: string }) {
                         </>
                       )}
                       <DropdownMenuItem onClick={() => setPanel("info")}><Info className="h-4 w-4" />{tm("mediaInfo")}</DropdownMenuItem>
-                      {!play.player && (
-                        <DropdownMenuItem onClick={() => void play.toggleExternal()}><MonitorPlay className="h-4 w-4" />{t("useExternal")}</DropdownMenuItem>
-                      )}
                       {isAdmin && (
                         <>
                           <DropdownMenuSeparator />
@@ -459,10 +450,7 @@ export function MovieDetail({ id }: { id: string }) {
         {t("bookmarkRemoved")}
         <button type="button" className="focus-ring" onClick={marks.undo}>{t("undo")}</button>
       </GlassToast>
-      <GlassToast visible={!!play.notice && !marks.removed} success={play.notice?.good} position="top" className={styles.toast}>
-        {play.notice?.text}
-        {play.notice?.link && <Link href={play.notice.link.href} className="focus-ring">{play.notice.link.label}</Link>}
-      </GlassToast>
+      {!marks.removed && play.notice}
       {errorToast}
       {actions.errorToast}
     </div>

@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { CheckCircle, ExternalLink, Heart, ImageIcon, Info, Pencil, Play, Star, Trash2, X } from "lucide-react";
+import { CheckCircle, ExternalLink, Globe, Heart, ImageIcon, Info, MonitorPlay, Pencil, Play, Star, Trash2, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useIsAdmin } from "@/hooks/use-is-admin";
@@ -58,6 +58,7 @@ function MenuBody({ entry, actions, open }: { entry: WallEntry; actions: WallAct
   const tm = useTranslations("metadata");
   const tp = useTranslations("person");
   const tw = useTranslations("wall");
+  const to = useTranslations("openWith");
   const id = idOf(entry);
   const film = entry.kind === "movie" ? entry.movie : null;
   const resume = film && entry.kind === "movie" && entry.section === "continue";
@@ -68,7 +69,13 @@ function MenuBody({ entry, actions, open }: { entry: WallEntry; actions: WallAct
       {film && (
         <DropdownMenuItem onClick={() => actions.play(film, !!resume)}>
           <Play className="h-4 w-4" />
-          {actions.player ? t("playExternal", { player: actions.player }) : resume ? tw("resume") : t("play")}
+          {actions.player !== "web" ? t("playExternal", { player: actions.player }) : resume ? tw("resume") : t("play")}
+        </DropdownMenuItem>
+      )}
+      {film && actions.other && (
+        <DropdownMenuItem onClick={() => actions.play(film, !!resume, actions.other!)}>
+          {actions.other === "web" ? <Globe className="h-4 w-4" /> : <MonitorPlay className="h-4 w-4" />}
+          {actions.other === "web" ? to("playInWeb") : to("playIn", { player: actions.other })}
         </DropdownMenuItem>
       )}
       <DropdownMenuItem onClick={() => window.open(href, "_blank", "noopener")}>

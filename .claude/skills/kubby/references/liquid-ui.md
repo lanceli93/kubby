@@ -32,6 +32,7 @@ Read the two READMEs before touching either; they hold the API, tokens and rules
 | `detail/` | film page: first screen with a dock (play, bookmark tube, jump words), lens, sections below (`section.tsx`) |
 | `person/` | person page, gallery manager |
 | `book/` | photo book (three.js, dynamic import, walnut desk) |
+| `player/` | which player films open in: picker, preference, launch notices |
 | `meta/` | metadata editors, browser, rating pad, frame grab |
 | `settings/`, `shell/` | settings rows, auth panel / header, menu, phone tabs, `LiquidPage` |
 
@@ -62,17 +63,23 @@ Read the two READMEs before touching either; they hold the API, tokens and rules
 - `Renderer.prime()` runs while the shelf is idle, so the first opening does not stall. 2D
   canvases that end up in a texture need `willReadFrequently: true` (GPU readback: 60 ms).
 - Library name on a wall = `LibrarySwitch` (popover with covers, searchable from 9 on).
-- Desktop player: `src/lib/external-player.ts`, used by the film page, the wall
-  (`useWallActions().play`) and search.
-- Wall rhythm: `featureShape` / `featureBlock` in `wall/layout.ts` define the repeating
-  pattern (large still + two rows of posters, then three plain rows). `use-wall-data.ts`
-  must use the same functions: it brings the opener to the front and the best film of each
-  later block to its head, and returns null until a whole block is loaded so the order never
-  changes under the reader. Off for search, filters, people, favourites and libraries where
-  under 30% of the first page has fanart.
-- Captions under posters are drawn on the canvas (`StageItem.caption`), like headings; large
-  stills use `hero` + `SRC_HERO` (own 1280×720 texture array). Array sizes in `renderer.ts`
-  must cover everything on screen, or tiles stay blank.
+- Desktop player (PotPlayer, IINA) is a first-class choice, not a hidden setting: a pill melted
+  onto the play drop names the current player and opens `player/player-picker.tsx` (pick = new
+  default, "only this time", file or stream). `player/use-player.ts` = state and saving,
+  `player/use-launch.tsx` = launching plus notices, `src/lib/external-player.ts` = the launch
+  itself; film page, wall menu and search all go through them. `POST /api/movies/[id]/play-external`
+  accepts a whitelisted `player` name (never a path), waits for the process to spawn and answers
+  `player-missing` / `file-missing`. Without a saved path PotPlayer is found in the usual folders,
+  then through its `potplayer://` registry entry. Never start it from a test: intercept the request.
+- Walls are posters only. A mix with large stills existed for a day and was dropped at the
+  user's request; do not bring it back.
+- With few libraries (`shelfPlan` in `wall/layout.ts`: boxes at least 17rem wide in one row) the
+  shelf also shows "continue" and "recently added" rows and fills exactly one screen. The plan
+  decides counts, sizes and posters per box; `use-wall-data.ts` builds the item list from the same
+  plan. Boxes avoid posters that the rows already show (`withoutListed`). A film can be on the
+  shelf twice, so the engine remembers the index that was opened (`indexOf`).
+- Captions under posters are drawn on the canvas (`StageItem.caption`), like headings. Array
+  sizes in `renderer.ts` must cover everything on screen, or tiles stay blank.
 - All frame requests go through the engine's guarded `schedule()`. A second rAF inside
   a frame doubles every frame and freezes the tab (happened once).
 - Leaving stage routes frees GPU memory after 1.5 s; the first scene declared after a

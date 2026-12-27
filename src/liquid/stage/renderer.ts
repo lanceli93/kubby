@@ -27,7 +27,6 @@ const NO_ENDS: Vec4 = [-1e5, 1e5, 0, 0];
 export const SRC_POSTER = 0;
 export const SRC_LARGE = 1;
 export const SRC_WIDE = 2;
-export const SRC_HERO = 3;
 
 export interface TileQuad {
   rect: Rect;
@@ -272,8 +271,6 @@ export class Renderer {
   readonly posters: LayerCache;
   readonly large: LayerCache;
   readonly wide: LayerCache;
-  /** Large stills on the wall, one per library. */
-  readonly heroes: LayerCache;
   readonly blurs: LayerCache;
   readonly labels: LabelCache;
   /** Wider text lines between sections. */
@@ -327,7 +324,6 @@ export class Renderer {
     this.posters = new LayerCache(gl, this.loader, { width: pw, height: pw * 1.5, layers: 160 }, opts.onArrive);
     this.large = new LayerCache(gl, this.loader, { width: 640, height: 960, layers: 5 }, opts.onArrive);
     this.wide = new LayerCache(gl, this.loader, { width: 640, height: 360, layers: 64 }, opts.onArrive);
-    this.heroes = new LayerCache(gl, this.loader, { width: 1280, height: 720, layers: 8 }, opts.onArrive);
     this.blurs = new LayerCache(gl, this.loader, { width: 32, height: 48, layers: 256 }, opts.onArrive);
     this.labels = new LabelCache(gl);
     this.headings = new LabelCache(gl, 12, true);
@@ -365,21 +361,20 @@ export class Renderer {
     this.posters.tick();
     this.large.tick();
     this.wide.tick();
-    this.heroes.tick();
     this.blurs.tick();
     this.labels.tick();
     this.headings.tick();
   }
 
   get hasUploads() {
-    return this.blurs.hasUploads || this.posters.hasUploads || this.large.hasUploads || this.wide.hasUploads || this.heroes.hasUploads || this.stills.hasUploads;
+    return this.blurs.hasUploads || this.posters.hasUploads || this.large.hasUploads || this.wide.hasUploads || this.stills.hasUploads;
   }
 
   /** Move decoded pictures to the GPU within a time budget. Returns [tiles changed, a still landed]. */
   flushUploads(budgetMs: number): [boolean, boolean] {
     const until = performance.now() + budgetMs;
     let tiles = this.blurs.flush(until);
-    for (const c of [this.large, this.heroes, this.wide, this.posters]) if (performance.now() < until || !tiles) tiles = c.flush(until) || tiles;
+    for (const c of [this.large, this.wide, this.posters]) if (performance.now() < until || !tiles) tiles = c.flush(until) || tiles;
     return [tiles, this.stills.flush()];
   }
 
@@ -401,7 +396,6 @@ export class Renderer {
     this.bind(2, A, this.wide.texture, p.u.uWide);
     this.bind(3, A, this.blurs.texture, p.u.uBlur);
     this.bind(4, A, labels.texture, p.u.uLabel);
-    this.bind(5, A, this.heroes.texture, p.u.uHero);
     gl.uniform2f(p.u.uRes, this.width, this.height);
     gl.uniform1f(p.u.uHeight, this.height);
     gl.uniform1f(p.u.uDpr, this.dpr);
@@ -454,10 +448,10 @@ export class Renderer {
     gl.clearColor(...BACKDROP, 1);
     const go = () => {
       gl.clear(gl.COLOR_BUFFER_BIT);
+      if (headings.length) this.quads(headings, lamp, u, veil, this.headings); // below everything: a lifted poster covers them
       if (cases) this.cases(cases.rest, lamp, u, veil);
       this.quads(items, lamp, u, veil);
       if (cases) this.cases(cases.top, lamp, u, veil);
-      if (headings.length) this.quads(headings, lamp, u, veil, this.headings);
     };
     if (boxes) this.scissored(boxes, false, go);
     else {
@@ -505,7 +499,6 @@ export class Renderer {
     this.bind(2, gl.TEXTURE_2D_ARRAY, this.posters.texture, p.u.uPoster);
     this.bind(3, gl.TEXTURE_2D_ARRAY, this.large.texture, p.u.uLarge);
     this.bind(4, gl.TEXTURE_2D_ARRAY, this.wide.texture, p.u.uWide);
-    this.bind(5, gl.TEXTURE_2D_ARRAY, this.heroes.texture, p.u.uHero);
     gl.uniform2f(p.u.uRes, this.width, this.height);
     gl.uniform1f(p.u.uDpr, this.dpr);
     gl.uniform4f(p.u.uRect, ...c.centre, ...c.half);
@@ -587,12 +580,12 @@ export class Renderer {
   prime() {
     if (this.primed) return;
     this.primed = true;
-    for (const c of [this.heroes, this.wide]) void c.texture;
+    void this.wide.texture;
     void this.headings.texture;
     const { gl } = this;
     this.mix.bind(this.canvas.width, this.canvas.height);
     const q: TileQuad = {
-      rect: { x: 0, y: 0, w: 8, h: 8 }, layer: 0, source: SRC_HERO, radius: 2, rot: 0, alpha: 1, mode: 0, tier: 5, angle: 0, raised: 0, blurLayer: 0, sharp: 1, progress: 0.5, labelLayer: 0, labelAlpha: 1,
+      rect: { x: 0, y: 0, w: 8, h: 8 }, layer: 0, source: SRC_LARGE, radius: 2, rot: 0, alpha: 1, mode: 0, tier: 5, angle: 0, raised: 0, blurLayer: 0, sharp: 1, progress: 0.5, labelLayer: 0, labelAlpha: 1,
     };
     this.quads([q, { ...q, mode: 1, source: SRC_POSTER }, { ...q, mode: 2 }, { ...q, source: SRC_WIDE }], { x: 0, y: 0, a: 1 }, 1, NO_VEIL);
     this.mix.mip();
@@ -603,7 +596,7 @@ export class Renderer {
   release() {
     this.primed = false;
     for (const t of [this.wall, this.mix, ...this.scenes]) t.free();
-    for (const c of [this.posters, this.large, this.wide, this.heroes, this.blurs]) c.free();
+    for (const c of [this.posters, this.large, this.wide, this.blurs]) c.free();
     this.labels.free();
     this.headings.free();
     this.stills.free();

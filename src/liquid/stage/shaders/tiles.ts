@@ -65,7 +65,7 @@ export const TILE_FS = `${HEADER}
 in vec2 vLocal;
 in vec2 vPos;
 flat in vec4 vRect, vMat, vFx, vSrc, vLabel;
-uniform sampler2DArray uPoster, uLarge, uWide, uBlur, uLabel, uHero;
+uniform sampler2DArray uPoster, uLarge, uWide, uBlur, uLabel;
 uniform float uDpr;
 uniform vec4 uLamp;   // x, y, intensity, design-px scale
 uniform vec4 uVeil;   // top veil height, its strength, bottom veil height, its strength
@@ -78,9 +78,7 @@ const vec3 ACCENT = vec3(.27, .31, .98);
 vec3 sharp(vec2 uv) {
   if (vSrc.x < .5) return texture(uPoster, vec3(uv, vMat.x)).rgb;
   if (vSrc.x < 1.5) return texture(uLarge, vec3(uv, vMat.x)).rgb;
-  if (vSrc.x < 2.5) return texture(uWide, vec3(uv, vMat.x)).rgb;
-  float k = vRect.z / vRect.w / (16. / 9.); // blocks are not exactly 16:9: crop, don't stretch
-  return texture(uHero, vec3((uv - vec2(.5, .4)) * vec2(min(k, 1.), min(1. / k, 1.)) + vec2(.5, .4), vMat.x)).rgb;
+  return texture(uWide, vec3(uv, vMat.x)).rgb;
 }
 
 float veil(float y) {

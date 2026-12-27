@@ -7,8 +7,8 @@ import { mediaLibraries, movies } from "@/lib/db/schema";
 import { parseFolderPaths } from "@/lib/folder-paths";
 import { requireUser } from "@/lib/auth-guard";
 
-/** Pictures a box on the home shelf can show. */
-const PICTURES = 5;
+/** More than a box shows: the home page leaves out films it lists under "recently added". */
+const PICTURES = 32;
 
 // GET /api/libraries/shelf — movie libraries with their newest posters, for the boxes on the home page
 export async function GET() {

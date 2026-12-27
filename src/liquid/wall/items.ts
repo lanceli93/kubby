@@ -40,7 +40,7 @@ export interface WallPerson {
 }
 
 export type WallEntry =
-  | { kind: "movie"; section: "grid" | "continue" | "feature"; movie: WallMovie }
+  | { kind: "movie"; section: "grid" | "continue"; movie: WallMovie }
   | { kind: "person"; section: "grid"; person: WallPerson };
 
 /** A library as a box on the shelf. */
@@ -52,9 +52,8 @@ export interface WallBox {
   posters: string[];
 }
 
-/** Fewer posters per box when there are many: they are small then, and all of them stay in memory. */
-export function boxItem(b: WallBox, among: number): StageItem {
-  const posters = b.posters.slice(0, among > 11 ? 3 : 5);
+export function boxItem(b: WallBox, fan: number): StageItem {
+  const posters = b.posters.slice(0, fan);
   return {
     key: `b:${b.id}`, id: b.id, kind: "movie", title: b.name, poster: null, blur: null, still: null, rating: null, rows: [],
     box: { posters, note: String(b.count) }, version: `b:${b.id}|${b.name}|${b.count}`,
@@ -129,14 +128,6 @@ export function toItem(e: WallEntry, t: ItemText, prefs: Partial<UserPreferences
   const ratings = [...(showMine ? mineRuns(t, mine) : []), ...(m.communityRating ? tmdbRuns(m.communityRating) : [])];
   const facts = [...(m.year ? [plain(String(m.year))] : []), ...(minutes ? [plain(t.minutes(minutes))] : []), ...(res ? [plain(res)] : [])];
   const age = m.ageAtRelease != null ? [plain(t.age(m.ageAtRelease))] : [];
-  if (e.section === "feature") {
-    const sub = [m.year, minutes ? t.minutes(minutes) : null, showMine ? `${t.mine} ${mine.toFixed(1)}` : m.communityRating ? `TMDB ${m.communityRating.toFixed(1)}` : null].filter(Boolean).join("    ");
-    return {
-      key: `f:${m.id}`, id: m.id, kind: "movie", title: m.title, poster: m.posterPath ?? null, blur: null, still: m.fanartPath ?? null, wide: true, hero: true,
-      rating: fx ? mine : null, rows: [ratings, facts].filter((r) => r.length),
-      label: { title: m.title, sub, align: "left", lines: 1, big: true }, version: `f:${m.id}|${m.title}|${sub}|${fx}|${t.locale}`,
-    };
-  }
   const score = showMine ? mine.toFixed(1) : m.communityRating ? m.communityRating.toFixed(1) : undefined;
   return {
     key: `m:${m.id}`, id: m.id, kind: "movie", title: m.title, poster: m.posterPath ?? (m.fanartPath ? stillPoster(m.fanartPath) : typePoster(m.title, m.year ? String(m.year) : "")), blur: m.posterBlur ?? null, still: m.fanartPath ?? null,

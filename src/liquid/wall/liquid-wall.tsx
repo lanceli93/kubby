@@ -14,7 +14,7 @@ import { COMPACT, WALL_SEARCH_ID, WallControls, type OpenPanel } from "./control
 import { useCinemaLibraries } from "./filter-panel";
 import type { WallEntry } from "./items";
 import { ItemMenu, type MenuRequest } from "./item-menu";
-import { featureShape, leadCapacity, makeLayout, type WallGeometry } from "./layout";
+import { leadCapacity, makeLayout, shelfPlan, type WallGeometry } from "./layout";
 import { LibrarySwitch } from "./library-switch";
 import { clearFilters, EVERY, filterCount, readQuery, wantsShelf, writeQuery, type WallQuery } from "./query";
 import { SlabActions } from "./slab-actions";
@@ -77,13 +77,18 @@ export function LiquidWall() {
   const view = useSyncExternalStore(onResize, readViewport, () => SERVER_VIEW);
   const query = useMemo(() => readQuery(new URLSearchParams(params.toString())), [params]);
   const leadMax = leadCapacity(view.w, view.h, view.rem);
-  const shape = useMemo(() => featureShape(view.w, view.h, view.rem), [view]);
   const hydrated = useSyncExternalStore(never, () => true, () => false); // the libraries may be here before the page is taken over
   const libraries = useShelf();
   const many = hydrated && !!libraries?.length; // more than one library: there is something to choose
   const wants = wantsShelf(query);
-  const { data, loading, error, retry, warm } = useWallData(query, leadMax, shape, wants && many ? libraries : null, wants && !libraries);
-  const shelf = !!data?.shelf;
+  const boxes = useMemo(
+    () => wants && many && libraries
+      ? { boxes: libraries, plan: (watching: number, recent: number) => shelfPlan({ width: view.w, height: view.h, rem: view.rem, safe: view.safe, boxes: libraries.length, watching, recent }) }
+      : null,
+    [wants, many, libraries, view],
+  );
+  const { data, loading, error, retry, warm } = useWallData(query, leadMax, boxes, wants && !libraries);
+  const shelf = data?.shelf;
   const scoped = many && !wants && !query.personId && query.tab !== "continue";
   const bar = scoped && view.w / view.rem < COMPACT;
   const actions = useWallActions();
@@ -127,14 +132,16 @@ export function LiquidWall() {
       width: view.w, height: view.h, rem: view.rem, safe: view.safe,
       count: only ? data.second : data.count,
       second: only ? 0 : data.second,
-      lead: data.lead, wide: data.key === "continue", heading: !!query.personId || both,
-      features: data.features, caption: true, bar, boxes: data.shelf,
+      lead: data.shelf ? 0 : data.lead, wide: data.key === "continue", heading: !!query.personId || both,
+      caption: true, bar, shelf: data.shelf,
     });
   }, [data, view, favorites, both, query.personId, bar]);
 
   const source = useMemo<WallSource | null>(() => {
     if (!data || !layout) return null;
-    const titles = both
+    const titles = data.shelf
+      ? data.shelf.rows.map((r) => ({ text: t(r.kind === "continue" ? "continue" : "recent"), sub: t("seeAll") }))
+      : both
       ? [{ text: t("favoriteFilms"), sub: String(data.count) }, { text: t("favoritePeople"), sub: String(data.second) }]
       : personName
         ? [{ text: personName, sub: tm("moviesCount", { count: data.count }) }]
@@ -157,7 +164,7 @@ export function LiquidWall() {
   // first visit on a slow server: quiet empty frames instead of a black page
   useLayoutEffect(() => {
     if (!loading || fallback || wants || getStage().wallKey) return;
-    const shape = makeLayout({ width: view.w, height: view.h, rem: view.rem, safe: view.safe, count: 60, features: true, caption: true, bar });
+    const shape = makeLayout({ width: view.w, height: view.h, rem: view.rem, safe: view.safe, count: 60, caption: true, bar });
     getStage().setWall({ key: "loading", layout: shape, item: () => null, indexOf: () => -1, request: () => {} });
   }, [loading, fallback, wants, view, bar]);
 
@@ -254,7 +261,7 @@ export function LiquidWall() {
 
   const longPress = useRef(0);
   const total = data ? data.count + data.second : 0;
-  const label = shelf ? t("libraries", { count: total - 1 }) : query.tab === "actors" ? tm("actorsCount", { count: total }) : tm("moviesCount", { count: data?.count ?? 0 });
+  const label = shelf && libraries ? t("libraries", { count: libraries!.length - 1 }) : query.tab === "actors" ? tm("actorsCount", { count: total }) : tm("moviesCount", { count: data?.count ?? 0 });
 
   return (
     <div data-domain-home="cinema" className="absolute inset-0">
@@ -352,6 +359,14 @@ export function LiquidWall() {
                 />
               </li>
             ))}
+            {data?.shelf?.rows.map((r, i) => (
+              <li key={r.kind}>
+                <Link
+                  href={r.kind === "continue" ? "/?tab=continue" : `/?libraryId=${EVERY}`} className="focus-ring absolute block rounded-lg" aria-label={`${t(r.kind === "continue" ? "continue" : "recent")}, ${t("seeAll")}`}
+                  style={{ left: layout.pad, top: layout.headings[i] - 0.3 * view.rem, width: "13rem", height: "2.1rem" }}
+                />
+              </li>
+            ))}
             {query.personId && personName && layout.headings[0] !== undefined && (
               <li>
                 <Link
@@ -362,7 +377,7 @@ export function LiquidWall() {
             )}
           </ul>
         )}
-        {fallback && data && layout && total > 0 && shelf && libraries && <DomShelf shelf={libraries} layout={layout} onOpen={open} />}
+        {fallback && data && layout && total > 0 && shelf && libraries && <DomShelf shelf={libraries} data={data} layout={layout} actions={actions} onOpen={open} />}
         {fallback && data && layout && total > 0 && !shelf && <DomWall data={data} layout={layout} actions={actions} heading={personName ? t("filmsOf", { name: personName }) : undefined} />}
       </div>
       {!loading && !error && data && total === 0 && data.lead === 0 && !hidden && <EmptyWall query={query} onClear={() => setQuery({ ...clearFilters(query), search: "" })} />}

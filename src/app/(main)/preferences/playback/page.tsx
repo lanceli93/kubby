@@ -51,7 +51,8 @@ export default function PlaybackPreferencesPage() {
       setPlayerPath(prefs.externalPlayerPath || "");
 
       const savedName = prefs.externalPlayerName || "";
-      if (savedName && !isPlayerCompatible(savedName, effectiveMode)) {
+      // Switched off on a film page: the web player is the one in use.
+      if (!prefs.externalPlayerEnabled || (savedName && !isPlayerCompatible(savedName, effectiveMode))) {
         setPlayerName("");
       } else {
         setPlayerName(savedName);
@@ -62,13 +63,8 @@ export default function PlaybackPreferencesPage() {
 
   function handlePlayerChange(name: string) {
     setPlayerName(name);
-    if (name && PLAYER_PRESETS[name]) {
-      const preset = PLAYER_PRESETS[name];
-      const isMac = getEffectivePlatform(playerMode) === "mac";
-      setPlayerPath((isMac ? preset.macPath : preset.winPath) || "");
-    } else {
-      setPlayerPath("");
-    }
+    // Left empty, the server looks in the usual places.
+    setPlayerPath((name && name === prefs?.externalPlayerName && prefs.externalPlayerPath) || "");
   }
 
   function isPlayerCompatible(name: string, mode: string) {
@@ -93,8 +89,8 @@ export default function PlaybackPreferencesPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           externalPlayerEnabled: !!playerName,
-          externalPlayerName: playerName || null,
-          externalPlayerPath: playerPath || null,
+          // back to the web player: the desktop one and its path stay known
+          ...(playerName && { externalPlayerName: playerName, externalPlayerPath: playerPath || null }),
           externalPlayerMode: playerMode,
         }),
       });
@@ -191,7 +187,7 @@ export default function PlaybackPreferencesPage() {
                   value={playerPath}
                   onChange={(e) => setPlayerPath(e.target.value)}
                   className="h-10"
-                  placeholder="/Applications/IINA.app"
+                  placeholder={PLAYER_PRESETS[playerName]?.macPath ?? PLAYER_PRESETS[playerName]?.winPath}
                 />
               </Field>
             </div>

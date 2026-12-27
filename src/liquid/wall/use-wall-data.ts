@@ -4,11 +4,11 @@ import { useCallback, useMemo, useState } from "react";
 import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
 import { useUserPreferences } from "@/hooks/use-user-preferences";
-import { EVERY, libraryOf, movieParams, peopleParams, type WallQuery } from "./query";
+import { EVERY, libraryOf, movieParams, peopleParams, readQuery, type WallQuery } from "./query";
 import { boxItem, toItem, type ItemText, type WallEntry, type WallMovie, type WallPerson } from "./items";
-import { featureBlock, type FeatureShape } from "./layout";
+import type { ShelfPlan } from "./layout";
 import type { StageItem } from "../stage/types";
-import type { Shelf } from "./use-shelf";
+import { withoutListed, type Shelf } from "./use-shelf";
 
 interface Page<T> {
   items: T[];
@@ -43,10 +43,8 @@ export interface WallData {
   count: number;
   /** Favourite people after favourite films. */
   second: number;
-  /** The items are libraries. */
-  shelf?: boolean;
-  /** Large stills stand between the posters. */
-  features?: boolean;
+  /** The items are libraries, then a few films. */
+  shelf?: ShelfPlan;
   item: (index: number) => StageItem | null;
   entry: (index: number) => WallEntry | null;
   indexOf: (id: string) => number;
@@ -65,16 +63,6 @@ export interface WallDataState {
   warm: (libraryId: string) => Promise<string[]>;
 }
 
-const score = (m: WallMovie) => (m.personalRating || m.communityRating || 5) + (m.isFavorite ? 1 : 0) + (m.isWatched ? 0 : 0.7);
-
-/** The film a library opens with: one of its best, another one every day, unseen ones first, none that waits in "continue". Index or -1. */
-function opener(films: WallMovie[], skip: Set<string>): number {
-  const own = films.map((m, i) => ({ m, i })).filter(({ m }) => m.fanartPath);
-  const fresh = own.filter(({ m }) => !skip.has(m.id));
-  const best = (fresh.length ? fresh : own).sort((a, b) => score(b.m) - score(a.m)).slice(0, 7);
-  return best[Math.floor(Date.now() / 864e5) % Math.max(best.length, 1)]?.i ?? -1;
-}
-
 const LOCAL_SORT: Record<string, (m: WallMovie) => number | string> = {
   title: (m) => m.title,
   rating: (m) => m.communityRating ?? -1,
@@ -83,7 +71,7 @@ const LOCAL_SORT: Record<string, (m: WallMovie) => number | string> = {
   resolution: (m) => m.videoWidth ?? 0,
 };
 
-export function useWallData(q: WallQuery, leadMax: number, shape: FeatureShape, shelf: Shelf | null, waiting: boolean): WallDataState {
+export function useWallData(q: WallQuery, leadMax: number, shelf: { boxes: Shelf; plan: (watching: number, recent: number) => ShelfPlan } | null, waiting: boolean): WallDataState {
   const locale = useLocale();
   const t = useTranslations("wall");
   const { data: prefs } = useUserPreferences();
@@ -104,7 +92,7 @@ export function useWallData(q: WallQuery, leadMax: number, shape: FeatureShape, 
   const boxes = shelf !== null;
   const paged = !boxes && !waiting && (q.tab === "all" || q.tab === "actors");
   const plainAll = q.tab === "all" && !q.personId && !q.search && !q.studio && !q.genres.length && !q.tags.length && !q.years.length;
-  const wantLead = (plainAll && !lib) || q.tab === "continue";
+  const wantLead = (plainAll && !q.libraryId) || q.tab === "continue";
 
   // ── continue watching
   const cont = useQuery<WallMovie[]>({
@@ -112,6 +100,10 @@ export function useWallData(q: WallQuery, leadMax: number, shape: FeatureShape, 
     queryFn: () => getJson("/api/movies?filter=continue-watching"),
     enabled: wantLead,
   });
+
+  // ── new films, for the home page: the first page of "all films", so opening that box finds it ready
+  const newest = useMemo<WallQuery>(() => ({ ...readQuery(new URLSearchParams()), libraryId: EVERY }), []);
+  const recent = useQuery<Page<WallMovie>>({ queryKey: pageKey(newest, 0), queryFn: () => getJson(pageUrl(newest, 0)), enabled: boxes });
 
   // ── favourites: the API returns them whole and searches films (cast included); sorting happens here
   const favMovies = useQuery<WallMovie[]>({
@@ -157,10 +149,10 @@ export function useWallData(q: WallQuery, leadMax: number, shape: FeatureShape, 
   const cache = useMemo(() => {
     void text;
     void prefs;
-    return { grid: new WeakMap<object, StageItem>(), continue: new WeakMap<object, StageItem>(), feature: new WeakMap<object, StageItem>() };
+    return { grid: new WeakMap<object, StageItem>(), continue: new WeakMap<object, StageItem>() };
   }, [text, prefs]);
 
-  const ready = boxes ? true : waiting ? false : paged ? !!first?.data && (!wantLead || !cont.isPending) : q.tab === "continue" ? !cont.isPending : !!favMovies.data && !!favPeople.data;
+  const ready = boxes ? !recent.isPending && !cont.isPending : waiting ? false : paged ? !!first?.data && (!wantLead || !cont.isPending) : q.tab === "continue" ? !cont.isPending : !!favMovies.data && !!favPeople.data;
   const error = boxes || waiting ? false : paged ? !!first?.isError : q.tab === "continue" ? cont.isError : favMovies.isError || favPeople.isError;
   const loaded = results.map((r) => r.data);
 
@@ -168,10 +160,6 @@ export function useWallData(q: WallQuery, leadMax: number, shape: FeatureShape, 
   const stamp = useStamp(loaded);
   const data = useMemo<WallData | null>(() => {
     if (!ready || error) return null;
-    if (shelf) {
-      const items = shelf.map((b) => boxItem(b, shelf.length));
-      return { key: "shelf", lead: 0, count: items.length, second: 0, shelf: true, item: (i) => items[i] ?? null, entry: () => null, indexOf: (id) => items.findIndex((b) => b.key === id), request: () => {} };
-    }
     const lead: WallEntry[] = wantLead ? (cont.data ?? []).map((movie) => ({ kind: "movie", section: "continue", movie })) : [];
     const make = (e: WallEntry): StageItem => {
       const raw = e.kind === "movie" ? e.movie : e.person;
@@ -195,6 +183,27 @@ export function useWallData(q: WallQuery, leadMax: number, shape: FeatureShape, 
       },
       request: o.request ?? (() => {}),
     });
+
+    if (shelf) {
+      const plan = shelf.plan(lead.length, recent.data?.items.length ?? 0);
+      const films = plan.rows.flatMap((r) =>
+        r.kind === "continue" ? lead.slice(0, r.count) : recent.data!.items.slice(0, r.count).map((movie): WallEntry => ({ kind: "movie", section: "grid", movie })),
+      );
+      const listed = new Set(films.flatMap((e) => (e.kind === "movie" && e.section === "grid" ? (e.movie.posterPath ?? []) : [])));
+      const own = shelf.boxes.map((b) => withoutListed(b, listed, plan.fan));
+      for (const b of own) if (b.id !== EVERY) b.posters.forEach((p) => listed.add(p));
+      const items = shelf.boxes.map((b, i) => boxItem(b.id === EVERY ? withoutListed(b, listed, plan.fan) : own[i], plan.fan)); // "all films" shows others than the boxes next to it
+      const at = items.length;
+      return {
+        ...build({
+          key: "shelf", lead: at, count: films.length, second: 0, entry: (i) => films[i - at] ?? null,
+          *all() {
+            for (const [i, e] of films.entries()) yield [at + i, e];
+          },
+        }),
+        shelf: plan, item: (i) => items[i] ?? (films[i - at] ? make(films[i - at]) : null),
+      };
+    }
 
     if (q.tab === "continue") return build({ key: "continue", lead: 0, count: lead.length, second: 0, entry: (i) => lead[i] ?? null, all: () => lead.entries() });
 
@@ -226,59 +235,31 @@ export function useWallData(q: WallQuery, leadMax: number, shape: FeatureShape, 
     const count = first!.data!.totalCount;
     const raw = (k: number) => cached(Math.floor(k / PAGE))?.items[k % PAGE];
 
-    // Large stills: the first film is brought to the front, further down the best of each block goes to its head.
-    const head = first!.data!.items as WallMovie[];
-    const features = plainAll && count >= 4 && head.filter((m) => m.fanartPath).length >= head.length * 0.3;
-    const lifted = features ? opener(head, new Set(row.map((e) => (e.kind === "movie" ? e.movie.id : "")))) : -1;
-    const base = (k: number) => raw(lifted <= 0 || k > lifted ? k : k ? k - 1 : lifted);
-    const picks = new Map<number, number>();
-    const film = (k: number): { row: WallMovie | WallPerson | undefined; big: boolean } => {
-      const at = features ? k % shape.period : -1;
-      const start = k - at;
-      const size = at >= 0 && at < shape.block ? featureBlock(start, count, shape) : 0;
-      if (!size || at >= size) return { row: base(k), big: false };
-      if (!start) return { row: base(k), big: k === 0 };
-      let pick = picks.get(start);
-      if (pick === undefined) {
-        const list = Array.from({ length: size }, (_, i) => base(start + i) as WallMovie | undefined);
-        if (list.some((m) => !m)) return { row: undefined, big: false }; // all of it, or the order would change under the reader
-        pick = list.reduce((a, m, i) => (m!.fanartPath && (a < 0 || score(m!) > score(list[a]!)) ? i : a), -1);
-        if (pick < 0) pick = 0;
-        picks.set(start, pick);
-      }
-      return { row: base(start + (at === 0 ? pick : at <= pick ? at - 1 : at)), big: at === 0 };
-    };
     const entry = (i: number): WallEntry | null => {
       if (i < n) return row[i];
-      const f = film(i - n);
-      return !f.row ? null : f.big ? { kind: "movie", section: "feature", movie: f.row as WallMovie } : wrap(f.row);
+      const film = raw(i - n);
+      return film ? wrap(film) : null;
     };
-    return {
-      ...build({
-        key: listKey, lead: n, count, second: 0, entry,
-        *all() {
-          yield* row.entries();
-          const total = Math.ceil(count / PAGE);
-          for (let p = 0; p < total; p++) {
-            if (!cached(p)) continue;
-            for (let k = p * PAGE; k < Math.min(count, (p + 1) * PAGE); k++) {
-              const e = entry(n + k);
-              if (e) yield [n + k, e];
-            }
+    return build({
+      key: listKey, lead: n, count, second: 0, entry,
+      *all() {
+        yield* row.entries();
+        const total = Math.ceil(count / PAGE);
+        for (let p = 0; p < total; p++) {
+          if (!cached(p)) continue;
+          for (let k = p * PAGE; k < Math.min(count, (p + 1) * PAGE); k++) {
+            const e = entry(n + k);
+            if (e) yield [n + k, e];
           }
-        },
-        request: (i) => {
-          if (i < n) return;
-          const k = i - n;
-          const start = features ? k - (k % shape.period) : k;
-          for (const p of new Set([k, ...(k - start < shape.block ? [start, Math.min(count - 1, start + shape.block)] : [])].map((x) => Math.floor(x / PAGE)))) request(p);
-        },
-      }),
-      features,
-    };
+        }
+      },
+      request: (i) => {
+        if (i >= n) request(Math.floor((i - n) / PAGE));
+      },
+    });
     // `stamp` stands for `loaded`
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, error, shelf, stamp, shape, plainAll, cont.data, favMovies.data, favPeople.data, cache, listKey, leadMax, wantLead]);
+  }, [ready, error, shelf, stamp, recent.data, cont.data, favMovies.data, favPeople.data, cache, listKey, leadMax, wantLead]);
 
   const [shown, setShown] = useState<WallData | null>(null);
   if (data && data !== shown) setShown(data);

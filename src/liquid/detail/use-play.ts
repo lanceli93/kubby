@@ -1,12 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { fetchOk } from "@/components/shared/use-error-toast";
-import { useUserPreferences } from "@/hooks/use-user-preferences";
-import { chosenPlayer, externalPlayer, launchExternal } from "@/lib/external-player";
+import type { Player } from "@/lib/external-player";
+import { useLaunch } from "@/liquid/player/use-launch";
+import { usePlayer } from "@/liquid/player/use-player";
 import { getStage } from "@/liquid/stage/liquid-stage";
 import type { Bookmark, Movie } from "./types";
 
@@ -30,80 +29,38 @@ export function playHref(id: string, at: PlayAt = {}): string {
 
 export const bookmarkAt = (b: Bookmark): PlayAt => ({ disc: b.discNumber ?? 1, t: b.timestampSeconds, view: b.viewState, bookmark: true });
 
-export type Notice = { text: string; good: boolean; link?: { href: string; label: string } } | null;
-
 export function usePlay(movie: Movie | null) {
   const router = useRouter();
-  const client = useQueryClient();
-  const t = useTranslations("movies");
-  const ts = useTranslations("settings");
   const tm = useTranslations("metadata");
-  const { data: prefs } = useUserPreferences();
   const [leaving, setLeaving] = useState(false);
-  const [notice, setNotice] = useState<Notice>(null);
-  const timer = useRef(0);
+  const choice = usePlayer();
+  const { launch, tell, notice } = useLaunch();
+  const { current } = choice;
   const id = movie?.id;
-
-  const player = chosenPlayer(prefs);
-  const external = !!externalPlayer(prefs);
-  const mode = prefs?.externalPlayerMode;
-
-  const tell = useCallback((n: Notice, ms = 3000) => {
-    clearTimeout(timer.current);
-    setNotice(n);
-    if (n) timer.current = window.setTimeout(() => setNotice(null), ms);
-  }, []);
-  useEffect(() => () => clearTimeout(timer.current), []);
 
   // coming back from the player: shade the picture for the words again
   useEffect(() => void getStage().setScrim(1), []);
   useEffect(() => {
-    if (id && !external) router.prefetch(`/movies/${id}/play`);
-  }, [id, external, router]);
+    if (id && current === "web") router.prefetch(`/movies/${id}/play`);
+  }, [id, current, router]);
 
-  const launch = useCallback(
-    async (at: PlayAt) => {
-      try {
-        await launchExternal(player!, mode, id!, at);
-        tell({ text: t("launchedIn", { player: player! }), good: true });
-      } catch {
-        tell({ text: t("externalPlayerFailed"), good: false });
-      }
-    },
-    [id, mode, player, t, tell],
-  );
-
+  /** In the default player, or in the one named, just this once. */
   const play = useCallback(
-    (at: PlayAt = {}) => {
+    (at: PlayAt = {}, player: Player = current) => {
       if (!id) return;
-      if (external) {
-        void launch(at);
-        return;
-      }
-      // words go first, the shade lifts off the picture, then the player opens
-      setLeaving(true);
-      void getStage().setScrim(0).then(() => router.push(playHref(id, at)));
+      const here = () => {
+        // words go first, the shade lifts off the picture, then the player opens
+        setLeaving(true);
+        void getStage().setScrim(0).then(() => router.push(playHref(id, at)));
+      };
+      if (player === "web") here();
+      else void launch(player, id, at, here);
     },
-    [id, external, launch, router],
+    [id, current, launch, router],
   );
+  const notSaved = useCallback(() => tell({ text: tm("saveFailed"), good: false }), [tell, tm]);
 
-  /** Send films to the desktop player, or back to this one. */
-  const toggleExternal = useCallback(async () => {
-    if (!player) {
-      tell({ text: t("configureExternalPlayer"), good: false, link: { href: "/preferences/playback", label: ts("playback") } }, 5000);
-      return;
-    }
-    try {
-      await fetchOk("/api/settings/personal-metadata", {
-        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ externalPlayerEnabled: !external }),
-      });
-      await client.invalidateQueries({ queryKey: ["userPreferences"] });
-    } catch {
-      tell({ text: tm("saveFailed"), good: false });
-    }
-  }, [player, external, client, t, tm, ts, tell]);
-
-  return useMemo(() => ({ play, leaving, player, external, toggleExternal, notice, tell }), [play, leaving, player, external, toggleExternal, notice, tell]);
+  return useMemo(() => ({ play, leaving, choice, notice, notSaved }), [play, leaving, choice, notice, notSaved]);
 }
 
 export type Play = ReturnType<typeof usePlay>;

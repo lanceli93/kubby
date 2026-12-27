@@ -3,21 +3,19 @@
 import "./search.css";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { Check, ChevronDown, ChevronRight, Loader2, RefreshCw, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { useUserPreferences } from "@/hooks/use-user-preferences";
-import { externalPlayer, launchExternal } from "@/lib/external-player";
 import { resolveImageSrc } from "@/lib/image-utils";
 import { Glass, GlassSegmented } from "@/liquid/glass";
 import { LiquidPage } from "@/liquid/shell/liquid-page";
 import { useCinemaLibraries } from "@/liquid/wall/filter-panel";
 import { ItemMenu, type MenuRequest } from "@/liquid/wall/item-menu";
 import type { WallEntry } from "@/liquid/wall/items";
-import { useWallActions } from "@/liquid/wall/use-actions";
+import { useWallActions, type WallActions } from "@/liquid/wall/use-actions";
 import { BookmarkSearchCard, type BookmarkSearchResult, type CustomIconData } from "./bookmark-search-card";
 import { focusHit, hitsIn, isArrow, neighbour } from "./keyboard";
 import { clearRecentSearches, rememberSearch, useRecentSearches } from "./recent";
@@ -55,12 +53,11 @@ const isPhone = (width: number) => width < 46;
 const posterCols = (width: number, page: number) => columns(width, isPhone(page) ? 6.4 : 8.5, isPhone(page) ? 0.7 : 0.9);
 const bookmarkCols = (width: number, page: number) => columns(width, isPhone(page) ? 10 : 13.2, isPhone(page) ? 0.7 : 0.9);
 
-/** Play in the desktop player when the user turned that on; undefined otherwise. */
-function useExternalLaunch() {
-  const { data: prefs } = useUserPreferences();
-  const player = externalPlayer(prefs);
-  if (!player) return undefined;
-  return (movieId: string, disc?: number | null, start?: number) => void launchExternal(player, prefs?.externalPlayerMode, movieId, { disc, t: start }).catch(() => {});
+/** Play in the desktop player when that is the default; undefined otherwise. */
+function useExternalLaunch({ player, launch }: WallActions) {
+  const router = useRouter();
+  if (player === "web") return undefined;
+  return (movieId: string, disc: number | null | undefined, start: number, href: string) => void launch(player, movieId, { disc, t: start }, () => router.push(href));
 }
 
 export function SearchView() {
@@ -81,7 +78,7 @@ export function SearchView() {
   const libraryName = libraries.find((l) => l.id === libraryId)?.name;
   const { results, counts, pending, failed, settled, more, loadingMore } = useSearch(query, category, libraryId);
   const actions = useWallActions();
-  const launch = useExternalLaunch();
+  const launch = useExternalLaunch(actions);
   const { data: customIcons } = useQuery<CustomIconData[]>({
     queryKey: ["bookmark-icons"],
     queryFn: () => fetch("/api/settings/bookmark-icons").then((r) => r.json()),
@@ -430,7 +427,7 @@ interface ResultsProps {
   names: Record<Category, string>;
   width: number;
   customIcons?: CustomIconData[];
-  launch?: (movieId: string, disc?: number | null, start?: number) => void;
+  launch?: ReturnType<typeof useExternalLaunch>;
   onMenu: OpenMenu;
   onCategory: (c: Category) => void;
   more?: () => void;
@@ -522,6 +519,8 @@ function Groups({ kind, kindName, items, libraryId, width, onMenu }: { kind: "ge
   );
 }
 
+const playHref = (b: BookmarkSearchResult) => `/movies/${b.movieId}/play?t=${b.timestampSeconds}${b.discNumber && b.discNumber > 1 ? `&disc=${b.discNumber}` : ""}`;
+
 function BookmarkCards({ items, customIcons, launch, showFilm = true }: { items: BookmarkSearchResult[]; showFilm?: boolean } & Pick<ResultsProps, "customIcons" | "launch">) {
   const t = useTranslations("search");
   return (
@@ -529,8 +528,8 @@ function BookmarkCards({ items, customIcons, launch, showFilm = true }: { items:
       {items.map((b) => (
         <BookmarkSearchCard
           key={b.id}
-          href={`/movies/${b.movieId}/play?t=${b.timestampSeconds}${b.discNumber && b.discNumber > 1 ? `&disc=${b.discNumber}` : ""}`}
-          onLaunch={launch && (() => launch(b.movieId, b.discNumber, b.timestampSeconds))}
+          href={playHref(b)}
+          onLaunch={launch && (() => launch(b.movieId, b.discNumber, b.timestampSeconds, playHref(b)))}
           seconds={b.timestampSeconds}
           iconType={b.iconType}
           customIcons={customIcons}

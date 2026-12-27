@@ -120,9 +120,6 @@
 .seen {
   color: #6fdc9b;
 }
-.on {
-  color: #a9b2ff;
-}
 
 /* ── tube ── */
 
@@ -417,6 +414,17 @@ button.lensHead {
 }
 .side.side:disabled {
   opacity: 0;
+}
+/* melts onto the drop: one control that says what it opens */
+.player.player {
+  margin-left: -0.1rem;
+}
+/* the panel stands on the whole control: its edge is the drop's */
+.players.players {
+  margin-left: -5.35rem;
+}
+.line {
+  display: contents;
 }
 .resume {
   position: absolute;
@@ -859,7 +867,6 @@ button.lensHead {
   .cluster {
     --orb: 6.4rem;
     margin: 0.9rem auto 0;
-    padding-bottom: 1.5rem;
   }
   .mini.mini {
     right: 1.15rem;
@@ -869,11 +876,23 @@ button.lensHead {
     width: 2.1rem;
     height: 2.1rem;
   }
+  .orbs {
+    justify-content: center;
+  }
+  .line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem 1rem;
+    min-height: 1.1rem;
+    margin-top: 0.4rem;
+  }
   .resume {
-    top: auto;
-    bottom: 0;
-    left: 50%;
-    translate: -50% 0;
+    position: static;
+  }
+  .player.player {
+    margin: 0.1rem 0 -0.2rem;
   }
   .section,
   .section + .section {

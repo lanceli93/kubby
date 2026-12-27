@@ -1,0 +1,180 @@
+/* Which player a film opens in: the name beside the play button and its panel. */
+
+.name.name {
+  padding: 0 0.7rem 0 0.95rem;
+  font-weight: 600;
+}
+.name :global(.lg-btn-text) {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.name.name svg {
+  width: 0.95rem;
+  height: 0.95rem;
+  opacity: 0.75;
+  transition: rotate 0.14s;
+}
+.name[data-state="open"] svg {
+  rotate: 180deg;
+}
+
+.panel.panel {
+  width: 23rem;
+  padding: 0.5rem;
+}
+.list li {
+  border-radius: 1.1rem;
+}
+.list li[data-on] {
+  background: rgba(255, 255, 255, 0.12);
+}
+.list li + li {
+  margin-top: 0.15rem;
+}
+.list li:not([data-on]):hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.row {
+  display: flex;
+  align-items: center;
+}
+.pick {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.8rem;
+  min-width: 0;
+  padding: 0.62rem 0.8rem;
+  border-radius: 1.1rem;
+  text-align: left;
+  cursor: pointer;
+}
+.pick > :is(svg, img):first-child {
+  flex: none;
+  width: 1.7rem;
+  height: 1.7rem;
+}
+.pick > svg:first-child {
+  padding: 0.12rem;
+  stroke-width: 1.7;
+  opacity: 0.85;
+}
+.pick b {
+  display: block;
+  font-size: 0.97rem;
+  font-weight: 620;
+  line-height: 1.35;
+}
+.panel small {
+  display: block;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--lq-text-2);
+}
+.check {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0 0.3rem 0 auto;
+}
+.once {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.35rem;
+  height: 2rem;
+  margin-right: 0.45rem;
+  padding: 0 0.75rem;
+  border-radius: 99rem;
+  font-size: 0.84rem;
+  font-weight: 540;
+  white-space: nowrap;
+  color: var(--lq-text-2);
+  cursor: pointer;
+}
+.once:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+}
+.once svg {
+  width: 0.72rem;
+  height: 0.72rem;
+  fill: currentColor;
+}
+
+/* belongs to the chosen player, so it sits in the same field, under its name */
+.how {
+  padding: 0 0.45rem 0.6rem;
+}
+.how > button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 2rem;
+  padding: 0 0.7rem;
+  border-radius: 0.7rem;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+.how > button:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+.how i {
+  flex: none;
+  width: 0.95rem;
+  height: 0.95rem;
+  margin-right: 1.15rem;
+  border-radius: 99rem;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.45);
+}
+.how > button[aria-pressed="true"] i {
+  box-shadow: inset 0 0 0 0.29rem #fff;
+}
+.how b {
+  flex: none;
+  min-width: 4.5rem;
+  font-weight: 580;
+}
+.how > a {
+  display: inline-block;
+  margin: 0.25rem 0 0 2.8rem;
+  border-radius: 0.3rem;
+  font-size: 0.82rem;
+  color: var(--lq-text-2);
+}
+.how > a:hover {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+.only {
+  padding: 0 0.8rem 0.75rem 3.3rem;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--lq-text-2);
+}
+
+/* below the header row, whose tabs it would lie on */
+.notice.notice {
+  top: calc(var(--lq-bar-top) + var(--lq-bar) + 0.7rem);
+  z-index: 100;
+  max-width: calc(100vw - 1.5rem);
+}
+.notice button {
+  flex: none;
+  margin-left: 0.6rem;
+  border-radius: 0.3rem;
+  font-weight: 640;
+  color: #b9c1ff;
+  cursor: pointer;
+}
+.notice button:hover {
+  color: #fff;
+}
+@media (max-width: 767px) {
+  .panel.panel {
+    width: min(23rem, calc(100vw - 1.5rem));
+  }
+}

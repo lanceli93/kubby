@@ -33,10 +33,16 @@ export function useShelf(): Shelf | null {
     if (!data) return isError ? [] : null;
     if (data.length < 2) return [];
     // one from each library, not the ones their own boxes show in front
-    const mixed = [1, 2, 3, 4, 0].flatMap((k) => data.flatMap((l) => l.posters[k] ?? [])).slice(0, 5);
+    const mixed = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0].flatMap((k) => data.flatMap((l) => l.posters[k] ?? []));
     return [
       { id: EVERY, name: t("allFilms"), count: data.reduce((n, l) => n + l.count, 0), posters: mixed },
       ...data.map((l) => ({ id: l.id, name: l.name, count: l.count, posters: l.cover ? [stillPoster(l.cover), ...l.posters] : l.posters })),
     ];
   }, [data, isError, t]);
+}
+
+/** Prefer posters that are not on the same page already; a small library shows what it has. */
+export function withoutListed(b: WallBox, listed: ReadonlySet<string>, want: number): WallBox {
+  const fresh = b.posters.filter((p) => !listed.has(p));
+  return { ...b, posters: [...fresh, ...b.posters.filter((p) => listed.has(p))].slice(0, want) };
 }

@@ -4,7 +4,7 @@ import { GlassBodies } from "./glass-bodies";
 import { Timeline, type TimelineContext, type TimelineOptions } from "./marks";
 import { clamp, lerp, mixRect, smoothstep, Spring, unit, type Rect } from "./math";
 import type { Plate } from "./plate";
-import { GlassFrame, NO_VEIL, Renderer, SRC_HERO, SRC_POSTER, SRC_WIDE, type BoxLayers, type CardDraw, type Lamp, type TileQuad } from "./renderer";
+import { GlassFrame, NO_VEIL, Renderer, SRC_POSTER, SRC_WIDE, type BoxLayers, type CardDraw, type Lamp, type TileQuad } from "./renderer";
 import { Scenes, type SceneText, type SwitchKind } from "./scenes";
 import { Tile, TileField } from "./tile-field";
 import { breath, TIER_LOOKS, tierIndex, TOP_TIER } from "./tiers";
@@ -642,6 +642,7 @@ export class StageEngine {
     const s: StageScene = scene ?? { id: item.id, kind: item.kind, still: item.still, poster: item.poster, blur: item.blur, rating: item.rating };
     if (this.flood.x > 0.02) this.flood.set(0); // still closing the last one: start over from here
     this.selected = index;
+    this.opened = { index, id: item.id };
     this.land = null;
     this.solo = false;
     scenes.reset(s);
@@ -666,7 +667,7 @@ export class StageEngine {
 
   private faceOf(item: StageItem) {
     const f = this.field!.face(item, performance.now());
-    if (item.wide && item.still) return { layer: f.layer, source: item.hero ? SRC_HERO : SRC_WIDE, aspect: 16 / 9 };
+    if (item.wide && item.still) return { layer: f.layer, source: SRC_WIDE, aspect: 16 / 9 };
     return { layer: f.layer, source: f.source, aspect: 2 / 3 };
   }
 
@@ -713,10 +714,18 @@ export class StageEngine {
     this.showScene(scene);
   }
 
+  /** Tile that was opened last. A film may be on a wall twice (half watched and new). */
+  private opened = { index: -1, id: "" };
+  private indexOf(id: string): number {
+    const s = this.source;
+    if (!s) return -1;
+    return this.opened.id === id && s.item(this.opened.index)?.id === id ? this.opened.index : s.indexOf(id);
+  }
+
   private tileOf(id: string): Tile | null {
     const { field, source } = this;
     if (!field || !source) return null;
-    const i = source.indexOf(id);
+    const i = this.indexOf(id);
     if (i < 0) return null;
     const t = field.byIndex(i);
     if (!t) return null;
@@ -741,7 +750,7 @@ export class StageEngine {
     this.sceneTiles.forEach((t) => t.tile.up.set(0));
     let tile = this.tileOf(id);
     if (!tile && this.source) { // stepped to another film meanwhile: bring its row into view
-      const i = this.source.indexOf(id);
+      const i = this.indexOf(id);
       if (i >= 0) {
         this.reveal(i, false);
         tile = this.tileOf(id);
@@ -796,11 +805,12 @@ export class StageEngine {
   neighbours(): { prev: StageItem | null; next: StageItem | null } {
     const s = this.source;
     const id = this.scenes?.current?.id;
-    const i = s && id ? s.indexOf(id) : -1;
+    const i = s && id ? this.indexOf(id) : -1;
     if (!s || i < 0) return { prev: null, next: null };
     const get = (k: number) => {
       if (k < 0 || k >= s.layout.count) return null;
       const item = s.item(k);
+      if (item?.box) return null;
       if (!item) s.request(k);
       else this.prefetchStill(item.still);
       return item;
@@ -899,7 +909,7 @@ export class StageEngine {
     const r = { ...b, y: b.y - this.field!.scroll };
     const top = this.source!.layout.top - 0.1 * this.rem;
     // small tiles grow by a third; ones that are big already only a little
-    const scale = t.item?.hero ? 1.03 : t.item?.wide ? 1.12 : lerp(1.34, 1.12, clamp((r.w - 190 * this.u) / (120 * this.u)));
+    const scale = t.item?.wide ? 1.12 : lerp(1.34, 1.12, clamp((r.w - 190 * this.u) / (120 * this.u)));
     return this.slabFrom(r, scale, top, this.H - 0.7 * this.rem);
   }
 
@@ -955,7 +965,7 @@ export class StageEngine {
           this.selected = at;
           return free(p.x, p.y, 0);
         }
-        const d = t && dockTile(t);
+        const d = t && !t.flight && dockTile(t); // not while it is still flying out of its box
         if (d) {
           this.selected = at;
           return d;
@@ -1390,7 +1400,7 @@ export class StageEngine {
       const key = `${dock.item.key}|${dock.item.version}|${dock.small}|${Math.round(dock.rect.w)}`;
       if (key !== this.plateKey || !this.plate) {
         this.plateKey = key;
-        this.plateBlank = !!dock.item.hero || (!dock.item.title && !dock.item.rows.length);
+        this.plateBlank = !dock.item.title && !dock.item.rows.length;
         this.plate = r.plates.get(
           { key: `${dock.item.version}|${dock.small ? 1 : 0}`, title: dock.item.title, rows: dock.item.rows, tier: tierIndex(dock.item.rating), small: dock.small },
           dock.rect.w, this.dpr, rem, this.font,
