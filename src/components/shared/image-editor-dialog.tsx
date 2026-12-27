@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
-import { Upload, Trash2, ImageIcon, Info } from "lucide-react";
+import { Trash2, ImageIcon, Info } from "lucide-react";
 import { resolveImageSrc } from "@/lib/image-utils";
 import { useTranslations } from "next-intl";
 import {
@@ -14,6 +14,8 @@ import {
 } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { fetchOk, useErrorToast } from "@/components/shared/use-error-toast";
+import { LiquidImageEditor } from "@/liquid/meta/image-editor";
+import { useUiMode } from "@/liquid/shell/liquid-root";
 
 interface ImageEditorDialogProps {
   open: boolean;
@@ -34,12 +36,15 @@ interface PersonData {
   fanartSource?: "own" | "movie" | null;
 }
 
-export function ImageEditorDialog({
+export function ImageEditorDialog(props: ImageEditorDialogProps) {
+  return useUiMode() === "liquid" ? <LiquidImageEditor {...props} /> : <ClassicImageEditorDialog {...props} />;
+}
+
+function ClassicImageEditorDialog({
   open,
   onOpenChange,
   entityType,
   entityId,
-  entityName,
 }: ImageEditorDialogProps) {
   const queryClient = useQueryClient();
   const tMeta = useTranslations("metadata");

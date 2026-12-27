@@ -1,854 +1,264 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Star, CalendarDays, X, Trash2, ImageIcon, Info } from "lucide-react";
-import Image from "next/image";
-import { resolveImageSrc } from "@/lib/image-utils";
+import { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { getTier, getTierColor, getTierBorderColor, getTierGlow } from "@/lib/tier";
-import { useUserPreferences } from "@/hooks/use-user-preferences";
-import { GlassToast } from "@/components/ui/glass-toast";
-import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { fetchOk } from "@/components/shared/use-error-toast";
+import { useUserPreferences } from "@/hooks/use-user-preferences";
+import { ArtSlot, useArtwork } from "@/liquid/meta/artwork";
+import { CAST_TYPES } from "@/liquid/meta/cast-editor";
+import { useDraft } from "@/liquid/meta/draft";
+import { EditorShell, type EditorNav, type SaveState } from "@/liquid/meta/editor-shell";
+import { AreaField, ChipField, SelectField, TextField } from "@/liquid/meta/fields";
+import { Personal } from "@/liquid/meta/personal";
+import { ART_WIDTH, getRecord, useNeighbours } from "@/liquid/meta/prefetch";
+import { pickDims, weightedRating, type RatingDraft } from "@/liquid/meta/rating";
 
 interface PersonMetadataEditorProps {
   personId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Opened from a list: step through it without closing. */
+  nav?: EditorNav;
+  /** Called after every successful save. */
+  onSaved?: (person: SavedPerson) => void;
+}
+
+export interface SavedPerson {
+  id: string;
+  name: string;
+  missing: string[];
 }
 
 interface PersonData {
   id: string;
   name: string;
   type: string;
-  tmdbId?: string;
-  imdbId?: string;
-  overview?: string;
-  birthDate?: string;
-  birthYear?: number;
-  placeOfBirth?: string;
-  deathDate?: string;
+  tmdbId?: string | null;
+  imdbId?: string | null;
+  overview?: string | null;
+  birthDate?: string | null;
+  birthYear?: number | null;
+  placeOfBirth?: string | null;
+  deathDate?: string | null;
   height?: number | null;
   weight?: number | null;
   measurements?: string | null;
   cupSize?: string | null;
-  whr?: number | null;
   photoPath?: string | null;
+  photoBlur?: string | null;
   fanartPath?: string | null;
   fanartSource?: "own" | "movie" | null;
   tags?: string[];
-  userData?: {
-    personalRating?: number | null;
-    dimensionRatings?: Record<string, number> | null;
-  };
+  movies?: { id: string }[];
+  userData?: { personalRating?: number | null; dimensionRatings?: Record<string, number> | null } | null;
 }
 
-export function PersonMetadataEditor({ personId, open, onOpenChange }: PersonMetadataEditorProps) {
-  const queryClient = useQueryClient();
+const TEXT = ["name", "type", "overview", "placeOfBirth", "height", "weight", "measurements", "cupSize", "tmdbId", "imdbId"] as const;
+type TextKey = (typeof TEXT)[number] | "birth";
+interface Form extends Record<TextKey, string> {
+  tags: string[];
+  rating: RatingDraft;
+}
+
+const EMPTY: Form = {
+  ...(Object.fromEntries([...TEXT, "birth"].map((k) => [k, ""])) as Record<TextKey, string>),
+  tags: [],
+  rating: { single: null, dims: {} },
+};
+
+const toForm = (p: PersonData, dimensions: string[]): Form => ({
+  ...(Object.fromEntries(TEXT.map((k) => [k, p[k]?.toString() ?? ""])) as Record<(typeof TEXT)[number], string>),
+  type: p.type || "actor",
+  birth: p.birthDate || p.birthYear?.toString() || "",
+  tags: p.tags ?? [],
+  rating: { single: p.userData?.personalRating || null, dims: pickDims(dimensions, p.userData?.dimensionRatings) },
+});
+
+/** Same rule as /api/metadata/incomplete. */
+const missingFields = (f: Form, fanart: boolean) => [
+  ...(f.overview ? [] : ["overview"]),
+  ...(f.birth ? [] : ["date"]),
+  ...(fanart ? [] : ["fanart"]),
+  ...(f.height ? [] : ["height"]),
+  ...(f.cupSize ? [] : ["cupSize"]),
+];
+
+/** Full years from "YYYY" or "YYYY-MM-DD" until today, or until death. */
+function ageAt(birth: string, death?: string | null): number | null {
+  if (!/^\d{4}(-\d{2}-\d{2})?$/.test(birth)) return null;
+  const until = death || new Date().toISOString().slice(0, 10);
+  const years = Number(until.slice(0, 4)) - Number(birth.slice(0, 4));
+  return birth.length > 4 && until.slice(5) < birth.slice(5) ? years - 1 : years;
+}
+
+const NO_DIMENSIONS: string[] = [];
+
+export function PersonMetadataEditor({ open, ...props }: PersonMetadataEditorProps) {
+  return open ? <Editor {...props} /> : null;
+}
+
+function Editor({ personId, onOpenChange, nav, onSaved }: Omit<PersonMetadataEditorProps, "open">) {
+  const client = useQueryClient();
   const t = useTranslations("metadata");
-  const tCommon = useTranslations("common");
+  const te = useTranslations("metaEdit");
   const { data: prefs } = useUserPreferences();
-  const personDimensions = prefs?.personRatingDimensions ?? [];
+  const dimensions = prefs?.personRatingDimensions ?? NO_DIMENSIONS;
+  const weights = prefs?.personDimensionWeights;
 
-  const { data: person } = useQuery<PersonData>({
-    queryKey: ["person", personId],
-    queryFn: () => fetch(`/api/people/${personId}`).then((r) => r.json()),
-    enabled: open,
-  });
+  const { data: person, isError, refetch } = useQuery<PersonData>({ queryKey: ["person", personId], queryFn: () => getRecord(`/api/people/${personId}`) });
+  const { data: known } = useQuery<{ tags?: string[] }>({ queryKey: ["people-filters", ""], queryFn: () => getRecord("/api/people-filters"), staleTime: 60_000 });
+  useNeighbours<PersonData>(nav, "person", (p) => [
+    [p.photoPath, ART_WIDTH.poster],
+    [p.fanartPath, ART_WIDTH.fanart],
+    [p.fanartPath, 96],
+  ]);
 
-  const [form, setForm] = useState({
-    name: "",
-    type: "actor",
-    overview: "",
-    birthInput: "",
-    placeOfBirth: "",
-    deathDate: "",
-    height: "",
-    weight: "",
-    measurements: "",
-    cupSize: "",
-    tmdbId: "",
-    imdbId: "",
-    personalRating: "",
-  });
+  const source = useMemo(() => (person && prefs ? toForm(person, dimensions) : undefined), [person, prefs, dimensions]);
+  const form = useDraft(personId, source, EMPTY);
+  const { draft, dirty, set } = form;
+  const [section, setSection] = useState("basics");
+  const [state, setState] = useState<SaveState>("idle");
+  const [errors, setErrors] = useState<Partial<Record<TextKey, string>>>({});
+  const [shownId, setShownId] = useState(personId);
+  if (shownId !== personId) {
+    setShownId(personId);
+    setState("idle");
+    setErrors({});
+  }
+  const art = useArtwork("person", personId);
+  const borrowed = person?.fanartSource === "movie";
 
-  const [tags, setTags] = useState<string[]>([]);
-  const [tagInput, setTagInput] = useState("");
-  const [toast, setToast] = useState<{ text: string; success: boolean } | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const datePickerRef = useRef<HTMLInputElement>(null);
-  const [hoverRating, setHoverRating] = useState<number | null>(null);
-  const [dimensionRatings, setDimensionRatings] = useState<Record<string, number>>({});
-
-  useEffect(() => {
-    if (person) {
-      setForm({
-        name: person.name || "",
-        type: person.type || "actor",
-        overview: person.overview || "",
-        birthInput: person.birthDate || person.birthYear?.toString() || "",
-        placeOfBirth: person.placeOfBirth || "",
-        deathDate: person.deathDate || "",
-        height: person.height?.toString() || "",
-        weight: person.weight?.toString() || "",
-        measurements: person.measurements || "",
-        cupSize: person.cupSize || "",
-        tmdbId: person.tmdbId || "",
-        imdbId: person.imdbId || "",
-        personalRating: person.userData?.personalRating?.toString() || "",
-      });
-      setTags(person.tags || []);
-      if (person.userData?.dimensionRatings) {
-        setDimensionRatings(person.userData.dimensionRatings);
-      }
-    }
-  }, [person]);
-
-  const mutation = useMutation({
-    mutationFn: (data: Record<string, unknown>) =>
-      fetch(`/api/people/${personId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      }).then((r) => {
-        if (!r.ok) throw new Error("Failed to save");
-        return r.json();
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["person", personId] });
-      onOpenChange(false);
-    },
-    onError: () => showToast(t("saveFailed"), false),
-  });
-
-  const showToast = (text: string, success: boolean) => {
-    clearTimeout(toastTimer.current);
-    setToast({ text, success });
-    toastTimer.current = setTimeout(() => setToast(null), 3000);
+  const edit = (patch: Partial<Form>) => {
+    if (typeof state === "object" || state === "saved") setState("idle");
+    if (Object.keys(errors).length) setErrors({});
+    set(patch);
   };
 
-  // Image editing state & handlers
-  const [imgUploading, setImgUploading] = useState<"poster" | "fanart" | null>(null);
-  const [imgDeleting, setImgDeleting] = useState<"poster" | "fanart" | null>(null);
-  const [confirmImageDelete, setConfirmImageDelete] = useState<"poster" | "fanart" | null>(null);
-  const posterInputRef = useRef<HTMLInputElement>(null);
-  const fanartInputRef = useRef<HTMLInputElement>(null);
-  const imgBusy = imgUploading !== null || imgDeleting !== null;
-  const isMovieDerivedFanart = person?.fanartSource === "movie";
+  const validate = () => {
+    const bad: typeof errors = {};
+    const birth = draft.birth.trim();
+    if (!draft.name.trim()) bad.name = te("required");
+    if (birth && !/^\d{4}(-\d{2}-\d{2})?$/.test(birth)) bad.birth = te("birthFormat");
+    if (draft.height && !(Number(draft.height) > 0 && Number(draft.height) <= 300)) bad.height = "0–300";
+    if (draft.weight && !(Number(draft.weight) > 0 && Number(draft.weight) <= 500)) bad.weight = "0–500";
+    if (draft.measurements && !/^\d+-\d+-\d+$/.test(draft.measurements.trim())) bad.measurements = "88-60-90";
+    if (draft.cupSize && !/^[A-Z]$/.test(draft.cupSize.trim())) bad.cupSize = "A–Z";
+    return bad;
+  };
 
-  const handleImageUpload = async (type: "poster" | "fanart", file: File) => {
-    setImgUploading(type);
+  const save = async (): Promise<boolean> => {
+    const bad = validate();
+    const first = Object.keys(bad)[0] as TextKey | undefined;
+    if (first) {
+      const text: Partial<Record<TextKey, string>> = {
+        name: te("nameRequired"),
+        birth: t("birthInputFormatError"),
+        height: t("heightFormatError"),
+        weight: t("weightFormatError"),
+        measurements: t("measurementsFormatError"),
+        cupSize: t("cupSizeFormatError"),
+      };
+      setErrors(bad);
+      setSection("basics");
+      setState({ error: text[first] ?? t("saveFailed") });
+      return false;
+    }
+    setState("saving");
+    const put = (path: string, body: unknown) =>
+      fetchOk(`/api/people/${personId}${path}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-      await fetchOk(`/api/people/${personId}/images?type=${type}`, { method: "POST", body: formData });
-      queryClient.invalidateQueries({ queryKey: ["person", personId] });
-      queryClient.invalidateQueries({ queryKey: ["movie"] });
-    } catch {
-      showToast(t("uploadFailed"), false);
-    } finally {
-      setImgUploading(null);
-    }
-  };
-
-  const handleImageDelete = async (type: "poster" | "fanart") => {
-    setImgDeleting(type);
-    try {
-      await fetchOk(`/api/people/${personId}/images`, {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type }),
-      });
-      queryClient.invalidateQueries({ queryKey: ["person", personId] });
-      queryClient.invalidateQueries({ queryKey: ["movie"] });
-    } catch {
-      showToast(t("imageDeleteFailed"), false);
-    } finally {
-      setImgDeleting(null);
-    }
-  };
-
-  const onImageFileSelected = (type: "poster" | "fanart") => (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) handleImageUpload(type, file);
-    e.target.value = "";
-  };
-
-  const handleSave = async () => {
-    // Validate birth input
-    let birthDate: string | null = null;
-    let birthYear: number | null = null;
-    const trimmed = form.birthInput.trim();
-    if (trimmed) {
-      if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-        birthDate = trimmed;
-        birthYear = Number(trimmed.slice(0, 4));
-      } else if (/^\d{4}$/.test(trimmed)) {
-        birthYear = Number(trimmed);
-      } else {
-        showToast(t("birthInputFormatError"), false);
-        return;
+      const body: Record<string, unknown> = {};
+      for (const k of TEXT) if (dirty.includes(k)) body[k] = k === "height" || k === "weight" ? (draft[k] ? Number(draft[k]) : null) : draft[k].trim() || null;
+      if (dirty.includes("birth")) {
+        const b = draft.birth.trim();
+        body.birthDate = b.length > 4 ? b : null;
+        body.birthYear = b ? Number(b.slice(0, 4)) : null;
       }
-    }
-
-    // Validate death date
-    if (form.deathDate && !/^\d{4}-\d{2}-\d{2}$/.test(form.deathDate)) {
-      showToast(t("deathDateFormatError"), false);
-      return;
-    }
-
-    // Validate height
-    if (form.height) {
-      const h = Number(form.height);
-      if (isNaN(h) || h <= 0 || h > 300) {
-        showToast(t("heightFormatError"), false);
-        return;
+      if (dirty.includes("tags")) body.tags = draft.tags.length ? draft.tags : null;
+      if (dirty.includes("rating")) {
+        const personalRating = dimensions.length ? weightedRating(dimensions, draft.rating.dims, weights) : draft.rating.single;
+        await put("/user-data", { personalRating, dimensionRatings: dimensions.length ? draft.rating.dims : null });
       }
+      if (Object.keys(body).length) await put("", body);
+    } catch (e) {
+      setState({ error: String(e).includes("403") ? te("noRights") : t("saveFailed") });
+      return false;
     }
-
-    // Validate weight
-    if (form.weight) {
-      const w = Number(form.weight);
-      if (isNaN(w) || w <= 0 || w > 500) {
-        showToast(t("weightFormatError"), false);
-        return;
-      }
-    }
-
-    // Validate measurements
-    if (form.measurements && !/^\d+-\d+-\d+$/.test(form.measurements.trim())) {
-      showToast(t("measurementsFormatError"), false);
-      return;
-    }
-
-    // Validate cup size (single uppercase letter A-Z)
-    if (form.cupSize && !/^[A-Z]$/.test(form.cupSize.trim())) {
-      showToast(t("cupSizeFormatError"), false);
-      return;
-    }
-
-    // Compute personal rating: if dimensions configured, use average of dimension values
-    let personalRating: number | null = form.personalRating ? Number(form.personalRating) : null;
-    let dimRatingsToSend: Record<string, number> | null = null;
-
-    if (personDimensions.length > 0) {
-      const cleanRatings: Record<string, number> = {};
-      for (const dim of personDimensions) {
-        if (dimensionRatings[dim] != null && dimensionRatings[dim] > 0) cleanRatings[dim] = dimensionRatings[dim];
-      }
-      const personWeights = prefs?.personDimensionWeights ?? {};
-      let weightedSum = 0, weightSum = 0;
-      for (const [dim, val] of Object.entries(cleanRatings)) {
-        const w = personWeights[dim] ?? 1;
-        weightedSum += val * w;
-        weightSum += w;
-      }
-      personalRating = weightSum > 0 ? Math.round((weightedSum / weightSum) * 10) / 10 : null;
-      dimRatingsToSend = cleanRatings;
-    }
-
-    // Save personal rating via user-data API first
-    try {
-      await fetchOk(`/api/people/${personId}/user-data`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          personalRating,
-          dimensionRatings: dimRatingsToSend,
-        }),
-      });
-    } catch {
-      showToast(t("saveFailed"), false);
-      return;
-    }
-
-    mutation.mutate({
-      name: form.name,
-      type: form.type,
-      overview: form.overview || null,
-      birthDate,
-      birthYear,
-      placeOfBirth: form.placeOfBirth || null,
-      deathDate: form.deathDate || null,
-      height: form.height ? Number(form.height) : null,
-      weight: form.weight ? Number(form.weight) : null,
-      measurements: form.measurements || null,
-      cupSize: form.cupSize || null,
-      tmdbId: form.tmdbId || null,
-      imdbId: form.imdbId || null,
-      tags: tags.length > 0 ? tags : null,
-    });
+    form.commit(draft);
+    setState("saved");
+    onSaved?.({ id: personId, name: draft.name.trim(), missing: missingFields(draft, !!person?.fanartPath && !borrowed) });
+    void client.invalidateQueries({ queryKey: ["person", personId] });
+    void client.invalidateQueries({ queryKey: ["people"] });
+    if (form.isDirty("tags", "type")) void client.invalidateQueries({ queryKey: ["people-filters"] });
+    // Names, ages and ratings are embedded in the casts of their films.
+    if (form.isDirty("name", "type", "birth", "rating")) void client.invalidateQueries({ queryKey: ["movie"] });
+    return true;
   };
 
-  // Star rating helpers for Personal tab
-  const ratingNum = form.personalRating ? Number(form.personalRating) : null;
-  const displayRating = hoverRating ?? ratingNum;
-  const currentTier = ratingNum && ratingNum > 0 ? getTier(ratingNum) : null;
-
-  const handleStarClick = (starIndex: number, isHalf: boolean) => {
-    const newRating = (starIndex + 1) * 2 - (isHalf ? 1 : 0);
-    setForm((f) => ({ ...f, personalRating: newRating.toString() }));
-  };
-
-  const handleFine = (delta: number) => {
-    const base = ratingNum ?? 0;
-    const next = Math.max(0, Math.min(10, Math.round((base + delta) * 10) / 10));
-    setForm((f) => ({ ...f, personalRating: next.toString() }));
-  };
+  const f = (k: TextKey) => ({
+    value: draft[k],
+    onChange: (v: string) => edit({ [k]: v }),
+    dirty: form.isDirty(k),
+    onUndo: () => form.reset(k),
+    error: errors[k],
+  });
+  const fail = (error: string) => setState({ error });
+  const body = draft.measurements.match(/^\d+-(\d+)-(\d+)$/);
+  const age = ageAt(draft.birth, person?.deathDate);
+  const missing = (k: TextKey) => form.ready && !draft[k];
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="!bg-black/40 border-white/[0.06] backdrop-blur-xl max-h-[100dvh] w-full rounded-none sm:max-w-[43.75rem] sm:rounded-lg overflow-y-auto overflow-x-hidden">
-        <DialogHeader>
-          <DialogTitle>{t("editMetadata")}</DialogTitle>
-        </DialogHeader>
-
-        <Tabs defaultValue="general">
-          <TabsList>
-            <TabsTrigger value="general">{t("general")}</TabsTrigger>
-            <TabsTrigger value="images">{t("images")}</TabsTrigger>
-            <TabsTrigger value="personal">{t("personal")}</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="general" className="space-y-4 pt-4">
-            <div className="space-y-2">
-              <Label>{t("name")}</Label>
-              <Input
-                value={form.name}
-                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-              />
+    <EditorShell
+      onClose={() => onOpenChange(false)}
+      name={t("editMetadata")}
+      title={form.ready ? draft.name || t("name") : (person?.name ?? "")}
+      ambient={person && (person.fanartPath ?? person.photoBlur)}
+      nav={nav}
+      art={
+        <div className="mt-arts">
+          <ArtSlot key={`p${personId}`} kind="poster" src={person?.photoPath} label={te("photo")} width={ART_WIDTH.poster} art={art} onError={fail} />
+          <ArtSlot key={`f${personId}`} kind="fanart" src={person?.fanartPath} label={te("fanart")} width={ART_WIDTH.fanart} art={art} onError={fail} removable={!borrowed} note={borrowed ? te("borrowed") : undefined} />
+        </div>
+      }
+      facts={person?.movies ? [{ label: te("filmsLabel"), value: te("films", { count: person.movies.length }) }] : []}
+      section={section}
+      onSection={setSection}
+      changes={dirty.length}
+      state={state}
+      ready={form.ready}
+      failed={isError && !person}
+      onRetry={() => void refetch()}
+      onSave={save}
+      sections={[
+        {
+          id: "basics",
+          label: te("basics"),
+          dirty: form.isDirty(...TEXT, "birth", "tags"),
+          content: (
+            <div className="mt-grid">
+              <TextField label={t("name")} className="mt-w2" {...f("name")} />
+              <SelectField label={te("kind")} className="mt-w2" {...f("type")} options={CAST_TYPES.map((v) => ({ value: v, label: t(v) }))} />
+              <TextField label={t("birthDate")} placeholder="1990-05-15 / 1990" className="mt-w2" {...f("birth")} missing={missing("birth")} hint={age && age > 0 && age < 130 ? te("age", { count: age }) : undefined} />
+              <TextField label={t("placeOfBirth")} className="mt-w2" {...f("placeOfBirth")} />
+              <AreaField label={t("biography")} rows={7} className="mt-w4" {...f("overview")} missing={missing("overview")} />
+              <TextField label={t("height")} type="number" {...f("height")} missing={missing("height")} />
+              <TextField label={t("weight")} type="number" {...f("weight")} />
+              <TextField label={t("measurements")} placeholder="88-60-90" {...f("measurements")} hint={body ? `${t("whr")} ${(Number(body[1]) / Number(body[2])).toFixed(2)}` : undefined} />
+              <TextField label={t("cupSize")} placeholder="C" maxLength={1} {...f("cupSize")} onChange={(v) => edit({ cupSize: v.toUpperCase() })} missing={missing("cupSize")} />
+              <TextField label="TMDB ID" className="mt-w2" {...f("tmdbId")} link={draft.tmdbId && `https://www.themoviedb.org/person/${draft.tmdbId}`} />
+              <TextField label="IMDb ID" className="mt-w2" {...f("imdbId")} link={draft.imdbId && `https://www.imdb.com/name/${draft.imdbId}`} />
+              <ChipField label={t("tags")} className="mt-w4" values={draft.tags} onChange={(tags) => edit({ tags })} suggestions={known?.tags} dirty={form.isDirty("tags")} onUndo={() => form.reset("tags")} />
             </div>
-
-            <div className="space-y-2">
-              <Label>{t("type")}</Label>
-              <Select value={form.type} onValueChange={(v) => setForm((f) => ({ ...f, type: v }))}>
-                <SelectTrigger className="h-11 w-full rounded-lg border border-white/[0.06] bg-[var(--input-bg)] px-3.5 text-sm text-foreground">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="actor">{t("actor")}</SelectItem>
-                  <SelectItem value="director">{t("director")}</SelectItem>
-                  <SelectItem value="writer">{t("writer")}</SelectItem>
-                  <SelectItem value="producer">{t("producer")}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label>{t("biography")}</Label>
-              <Textarea
-                rows={4}
-                value={form.overview}
-                onChange={(e) => setForm((f) => ({ ...f, overview: e.target.value }))}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label>{t("birthDate")}</Label>
-              <div className="flex items-center gap-2">
-                <Input
-                  className="flex-1"
-                  value={form.birthInput}
-                  onChange={(e) => setForm((f) => ({ ...f, birthInput: e.target.value }))}
-                  placeholder="1990-05-15 or 1990"
-                />
-                <div
-                  className="relative flex-shrink-0 cursor-pointer"
-                  onClick={() => datePickerRef.current?.showPicker()}
-                >
-                  <input
-                    ref={datePickerRef}
-                    type="date"
-                    className="absolute inset-0 h-full w-full opacity-0 pointer-events-none"
-                    style={{ colorScheme: "dark" }}
-                    tabIndex={-1}
-                    onChange={(e) => {
-                      if (e.target.value) {
-                        setForm((f) => ({ ...f, birthInput: e.target.value }));
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="flex h-9 w-9 items-center justify-center rounded-md border border-input text-muted-foreground transition-colors hover:bg-white/10 hover:text-foreground pointer-events-none"
-                  >
-                    <CalendarDays className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label>{t("placeOfBirth")}</Label>
-              <Input
-                value={form.placeOfBirth}
-                onChange={(e) => setForm((f) => ({ ...f, placeOfBirth: e.target.value }))}
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>{t("height")}</Label>
-                <Input
-                  type="number"
-                  value={form.height}
-                  onChange={(e) => setForm((f) => ({ ...f, height: e.target.value }))}
-                  placeholder="165"
-                  className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>{t("weight")}</Label>
-                <Input
-                  type="number"
-                  value={form.weight}
-                  onChange={(e) => setForm((f) => ({ ...f, weight: e.target.value }))}
-                  placeholder="50"
-                  className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>{t("measurements")}</Label>
-                <Input
-                  value={form.measurements}
-                  onChange={(e) => setForm((f) => ({ ...f, measurements: e.target.value }))}
-                  placeholder="88-60-90"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>{t("cupSize")}</Label>
-                <Input
-                  value={form.cupSize}
-                  onChange={(e) => setForm((f) => ({ ...f, cupSize: e.target.value }))}
-                  placeholder="C"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>{t("whr")}</Label>
-                <Input
-                  value={(() => {
-                    const m = form.measurements.match(/^\d+-(\d+)-(\d+)$/);
-                    return m ? (Number(m[1]) / Number(m[2])).toFixed(2) : "";
-                  })()}
-                  readOnly
-                  tabIndex={-1}
-                  className="text-muted-foreground cursor-default"
-                  placeholder="—"
-                />
-              </div>
-            </div>
-
-            {/* Tags */}
-            <div className="space-y-2">
-              <Label>{t("tags")}</Label>
-              <div className="flex flex-wrap gap-1.5 mb-2">
-                {tags.map((tag, i) => (
-                  <span
-                    key={i}
-                    className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
-                  >
-                    {tag}
-                    <button
-                      type="button"
-                      onClick={() => setTags((prev) => prev.filter((_, idx) => idx !== i))}
-                      className="text-primary/60 hover:text-primary"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </span>
-                ))}
-              </div>
-              <Input
-                value={tagInput}
-                onChange={(e) => setTagInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    const val = tagInput.trim();
-                    if (val && !tags.includes(val)) {
-                      setTags((prev) => [...prev, val]);
-                    }
-                    setTagInput("");
-                  }
-                }}
-                placeholder={t("addTagPlaceholder")}
-              />
-            </div>
-
-            {/* External IDs section */}
-            <div className="pt-2">
-              <h3 className="text-sm font-medium text-muted-foreground mb-3">{t("externalIds")}</h3>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>TMDB ID</Label>
-                  <Input
-                    value={form.tmdbId}
-                    onChange={(e) => setForm((f) => ({ ...f, tmdbId: e.target.value }))}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>IMDB ID</Label>
-                  <Input
-                    value={form.imdbId}
-                    onChange={(e) => setForm((f) => ({ ...f, imdbId: e.target.value }))}
-                  />
-                </div>
-              </div>
-            </div>
-          </TabsContent>
-
-          <TabsContent value="images" className="pt-4">
-            <div className="flex flex-col sm:flex-row items-start gap-4">
-              {/* Photo */}
-              <div className="flex w-1/2 sm:w-[11.25rem] flex-shrink-0 flex-col gap-2">
-                <h3 className="text-xs font-medium text-white/50">{t("poster")}</h3>
-                <div className="relative aspect-[2/3] w-full overflow-hidden rounded-md bg-white/[0.04] border border-white/[0.06]">
-                  {person?.photoPath ? (
-                    <Image
-                      src={resolveImageSrc(person.photoPath)}
-                      alt="Photo"
-                      fill
-                      className="object-cover"
-                      sizes="180px"
-                      key={person.photoPath}
-                    />
-                  ) : (
-                    <div className="flex h-full flex-col items-center justify-center gap-1.5 text-white/30">
-                      <ImageIcon className="h-8 w-8" />
-                      <span className="text-xs">{t("noImage")}</span>
-                    </div>
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => posterInputRef.current?.click()}
-                    disabled={imgBusy}
-                    className="h-7 rounded-md border border-white/10 bg-white/5 px-2.5 text-xs text-white/70 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50 cursor-pointer"
-                  >
-                    {person?.photoPath ? t("replaceImage") : t("uploadImage")}
-                  </button>
-                  {person?.photoPath && (
-                    <button
-                      onClick={() => setConfirmImageDelete("poster")}
-                      disabled={imgBusy}
-                      className="h-7 rounded-md border border-red-500/20 bg-red-500/10 px-1.5 text-xs text-red-400 transition-colors hover:bg-red-500/20 disabled:opacity-50 cursor-pointer"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
-                <input ref={posterInputRef} type="file" accept="image/*" className="hidden" onChange={onImageFileSelected("poster")} />
-              </div>
-
-              {/* Fanart */}
-              <div className="flex w-full sm:min-w-0 sm:flex-1 flex-col gap-2">
-                <div className="flex items-center gap-2">
-                  <h3 className="text-xs font-medium text-white/50">{t("fanart")}</h3>
-                  {isMovieDerivedFanart && (
-                    <span className="inline-flex items-center gap-1 rounded bg-white/[0.06] px-1.5 py-0.5 text-[0.6875rem] text-white/40">
-                      <Info className="h-3 w-3" />
-                      {t("usingMovieFanart")}
-                    </span>
-                  )}
-                </div>
-                <div className="relative aspect-video sm:h-[15.625rem] sm:aspect-auto w-full overflow-hidden rounded-md bg-white/[0.04] border border-white/[0.06]">
-                  {person?.fanartPath ? (
-                    <Image
-                      src={resolveImageSrc(person.fanartPath)}
-                      alt="Fanart"
-                      fill
-                      className="object-cover"
-                      sizes="480px"
-                      key={person.fanartPath}
-                    />
-                  ) : (
-                    <div className="flex h-full flex-col items-center justify-center gap-1.5 text-white/30">
-                      <ImageIcon className="h-8 w-8" />
-                      <span className="text-xs">{t("noImage")}</span>
-                    </div>
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => fanartInputRef.current?.click()}
-                    disabled={imgBusy}
-                    className="h-7 rounded-md border border-white/10 bg-white/5 px-2.5 text-xs text-white/70 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50 cursor-pointer"
-                  >
-                    {person?.fanartPath && !isMovieDerivedFanart ? t("replaceImage") : t("uploadImage")}
-                  </button>
-                  {person?.fanartPath && !isMovieDerivedFanart && (
-                    <button
-                      onClick={() => setConfirmImageDelete("fanart")}
-                      disabled={imgBusy}
-                      className="h-7 rounded-md border border-red-500/20 bg-red-500/10 px-1.5 text-xs text-red-400 transition-colors hover:bg-red-500/20 disabled:opacity-50 cursor-pointer"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
-                <input ref={fanartInputRef} type="file" accept="image/*" className="hidden" onChange={onImageFileSelected("fanart")} />
-              </div>
-            </div>
-          </TabsContent>
-
-          <TabsContent value="personal" className="space-y-6 pt-4">
-            {personDimensions.length > 0 ? (
-              <>
-                {/* Per-dimension inputs */}
-                {personDimensions.map((dim) => (
-                  <div key={dim} className="space-y-2">
-                    <Label className="block truncate max-w-[16rem]" title={dim}>{dim}</Label>
-                    <div className="flex items-center gap-3">
-                      <div className="flex items-center gap-0.5">
-                        {[0, 1, 2, 3, 4].map((starIndex) => {
-                          const starValue = (starIndex + 1) * 2;
-                          const halfValue = starValue - 1;
-                          const current = dimensionRatings[dim] ?? 0;
-
-                          let fill: "full" | "half" | "empty" = "empty";
-                          if (current >= starValue) fill = "full";
-                          else if (current >= halfValue) fill = "half";
-
-                          return (
-                            <div
-                              key={starIndex}
-                              className="relative h-6 w-6 cursor-pointer"
-                              onClick={(e) => {
-                                const rect = e.currentTarget.getBoundingClientRect();
-                                const isLeft = e.clientX - rect.left < rect.width / 2;
-                                const newRating = (starIndex + 1) * 2 - (isLeft ? 1 : 0);
-                                setDimensionRatings((prev) => ({ ...prev, [dim]: newRating }));
-                              }}
-                            >
-                              <Star className="absolute inset-0 h-6 w-6 text-white/20" />
-                              {fill !== "empty" && (
-                                <div
-                                  className="absolute inset-0 overflow-hidden"
-                                  style={{ width: fill === "full" ? "100%" : "50%" }}
-                                >
-                                  <Star className="h-6 w-6 fill-[var(--gold)] text-[var(--gold)]" />
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const base = dimensionRatings[dim] ?? 0;
-                          const next = Math.max(0, Math.round((base - 0.1) * 10) / 10);
-                          setDimensionRatings((prev) => ({ ...prev, [dim]: next }));
-                        }}
-                        className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 text-white/70 text-xs transition-colors hover:bg-white/10"
-                      >
-                        −
-                      </button>
-                      <span className="min-w-[2.5rem] text-center text-sm font-bold text-[var(--gold)] tabular-nums">
-                        {dimensionRatings[dim] ? dimensionRatings[dim].toFixed(1) : "—"}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const base = dimensionRatings[dim] ?? 0;
-                          const next = Math.min(10, Math.round((base + 0.1) * 10) / 10);
-                          setDimensionRatings((prev) => ({ ...prev, [dim]: next }));
-                        }}
-                        className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 text-white/70 text-xs transition-colors hover:bg-white/10"
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-                ))}
-
-                {/* Computed average + tier */}
-                <div className="space-y-3 border-t border-white/10 pt-4">
-                  <div className="flex items-center justify-between">
-                    <Label>{t("personalRating")}</Label>
-                    {personDimensions.some((d) => dimensionRatings[d] > 0) && (
-                      <button
-                        type="button"
-                        onClick={() => setDimensionRatings({})}
-                        className="text-xs text-red-400/70 hover:text-red-400"
-                      >
-                        {t("clearRating")}
-                      </button>
-                    )}
-                  </div>
-                  <p className="text-lg font-bold text-[var(--gold)]">
-                    {(() => {
-                      const personWeights = prefs?.personDimensionWeights ?? {};
-                      let ws = 0, wt = 0;
-                      for (const d of personDimensions) {
-                        const v = dimensionRatings[d];
-                        if (v != null && v > 0) { const w = personWeights[d] ?? 1; ws += v * w; wt += w; }
-                      }
-                      return wt > 0 ? (ws / wt).toFixed(1) : "—";
-                    })()}
-                  </p>
-                </div>
-
-                {/* Auto-calculated tier */}
-                <div className="space-y-3">
-                  <Label>{t("personalTier")}</Label>
-                  {(() => {
-                    const personWeights = prefs?.personDimensionWeights ?? {};
-                    let ws = 0, wt = 0;
-                    for (const d of personDimensions) {
-                      const v = dimensionRatings[d];
-                      if (v != null && v > 0) { const w = personWeights[d] ?? 1; ws += v * w; wt += w; }
-                    }
-                    if (wt === 0) return <p className="text-sm text-muted-foreground">{t("tierNoRating")}</p>;
-                    const avg = ws / wt;
-                    const tier = getTier(avg);
-                    return (
-                      <div className="flex items-center gap-3">
-                        <span className={`rounded-md border px-3 py-1.5 text-lg font-black tracking-wider ${getTierColor(tier)} ${getTierBorderColor(tier)} ${getTierGlow(tier)}`}>
-                          {tier}
-                        </span>
-                        <span className="text-xs text-muted-foreground">{t("tierAutoCalculated")}</span>
-                      </div>
-                    );
-                  })()}
-                </div>
-              </>
-            ) : (
-              <>
-                {/* Original single rating with star UI */}
-                <div className="space-y-3">
-                  <Label>{t("personalRating")}</Label>
-                  <div className="flex flex-col items-center gap-3">
-                    <div
-                      className="flex items-center gap-0.5"
-                      onMouseLeave={() => setHoverRating(null)}
-                    >
-                      {[0, 1, 2, 3, 4].map((starIndex) => {
-                        const starValue = (starIndex + 1) * 2;
-                        const halfValue = starValue - 1;
-                        const current = displayRating ?? 0;
-
-                        let fill: "full" | "half" | "empty" = "empty";
-                        if (current >= starValue) fill = "full";
-                        else if (current >= halfValue) fill = "half";
-
-                        return (
-                          <div
-                            key={starIndex}
-                            className="relative h-8 w-8 cursor-pointer"
-                            onMouseMove={(e) => {
-                              const rect = e.currentTarget.getBoundingClientRect();
-                              const isLeft = e.clientX - rect.left < rect.width / 2;
-                              setHoverRating(isLeft ? halfValue : starValue);
-                            }}
-                            onClick={(e) => {
-                              const rect = e.currentTarget.getBoundingClientRect();
-                              const isLeft = e.clientX - rect.left < rect.width / 2;
-                              handleStarClick(starIndex, isLeft);
-                            }}
-                          >
-                            <Star className="absolute inset-0 h-8 w-8 text-white/20" />
-                            {fill !== "empty" && (
-                              <div
-                                className="absolute inset-0 overflow-hidden"
-                                style={{ width: fill === "full" ? "100%" : "50%" }}
-                              >
-                                <Star className="h-8 w-8 fill-[var(--gold)] text-[var(--gold)]" />
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <button
-                        onClick={() => handleFine(-0.1)}
-                        className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 text-white/70 text-xs transition-colors hover:bg-white/10"
-                      >
-                        −
-                      </button>
-                      <span className="min-w-[3rem] text-center text-xl font-bold text-[var(--gold)] tabular-nums">
-                        {ratingNum != null && ratingNum > 0 ? ratingNum.toFixed(1) : "—"}
-                      </span>
-                      <button
-                        onClick={() => handleFine(0.1)}
-                        className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 text-white/70 text-xs transition-colors hover:bg-white/10"
-                      >
-                        +
-                      </button>
-                    </div>
-
-                    {ratingNum != null && ratingNum > 0 && (
-                      <button
-                        onClick={() => setForm((f) => ({ ...f, personalRating: "" }))}
-                        className="text-xs text-white/40 hover:text-white/70"
-                      >
-                        {t("clearRating")}
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Auto-calculated tier */}
-                <div className="space-y-3">
-                  <Label>{t("personalTier")}</Label>
-                  {currentTier ? (
-                    <div className="flex items-center gap-3">
-                      <span className={`rounded-md border px-3 py-1.5 text-lg font-black tracking-wider ${getTierColor(currentTier)} ${getTierBorderColor(currentTier)} ${getTierGlow(currentTier)}`}>
-                        {currentTier}
-                      </span>
-                      <span className="text-xs text-muted-foreground">{t("tierAutoCalculated")}</span>
-                    </div>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">{t("tierNoRating")}</p>
-                  )}
-                </div>
-              </>
-            )}
-          </TabsContent>
-        </Tabs>
-
-        <DialogFooter>
-          <button
-            onClick={() => onOpenChange(false)}
-            className="rounded-md px-4 py-2 text-sm text-muted-foreground hover:text-foreground"
-          >
-            {tCommon("cancel")}
-          </button>
-          <button
-            onClick={handleSave}
-            disabled={mutation.isPending}
-            className="rounded-md border border-white/20 px-4 py-2 text-sm font-medium text-white hover:bg-white/10 disabled:opacity-50"
-          >
-            {mutation.isPending ? t("saving") : tCommon("save")}
-          </button>
-        </DialogFooter>
-      </DialogContent>
-
-      <ConfirmDialog
-        open={confirmImageDelete !== null}
-        onOpenChange={(o) => { if (!o) setConfirmImageDelete(null); }}
-        title={t("confirmDeleteImageTitle")}
-        description={t("confirmDeleteImage")}
-        onConfirm={() => { if (confirmImageDelete) handleImageDelete(confirmImageDelete); }}
-      />
-      <GlassToast visible={!!toast} success={toast?.success} className="z-[100]">
-        {toast?.text}
-      </GlassToast>
-    </Dialog>
+          ),
+        },
+        {
+          id: "personal",
+          label: te("myRating"),
+          dirty: form.isDirty("rating"),
+          content: <Personal draft={draft.rating} saved={person?.userData?.personalRating} onChange={(rating) => edit({ rating })} dimensions={dimensions} weights={weights} touched={form.isDirty("rating")} />,
+        },
+      ]}
+    />
   );
 }

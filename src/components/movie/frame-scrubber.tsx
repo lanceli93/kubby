@@ -8,6 +8,8 @@ import { resolveImageSrc } from "@/lib/image-utils";
 import { useTranslations } from "next-intl";
 import type { CustomIconData } from "@/components/movie/bookmark-card";
 import { GlassToast } from "@/components/ui/glass-toast";
+import { LiquidFrameGrab } from "@/liquid/meta/frame-grab";
+import { useUiMode } from "@/liquid/shell/liquid-root";
 
 interface BookmarkData {
   id: string;
@@ -31,7 +33,7 @@ interface CastMember {
   photoPath?: string | null;
 }
 
-interface FrameScrubberProps {
+export interface FrameScrubberProps {
   movieId: string;
   runtimeSeconds: number;
   discCount: number;
@@ -71,7 +73,12 @@ function parseTimeInput(input: string): number | null {
   return null;
 }
 
-export function FrameScrubber({
+/** Bookmark capture: a dialog of its own in the liquid UI, an inline panel in the classic one. */
+export function FrameScrubber(props: FrameScrubberProps) {
+  return useUiMode() === "liquid" ? <LiquidFrameGrab {...props} /> : <ClassicFrameScrubber {...props} />;
+}
+
+function ClassicFrameScrubber({
   movieId,
   runtimeSeconds,
   discCount,

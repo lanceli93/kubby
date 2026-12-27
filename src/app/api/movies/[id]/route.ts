@@ -94,10 +94,16 @@ export async function PUT(
     if (body.container !== undefined) updateData.container = body.container;
     if (body.tags !== undefined) updateData.tags = JSON.stringify(body.tags);
 
-    db.update(movies).set(updateData).where(eq(movies.id, id)).run();
+    // Drizzle throws on an empty set (e.g. a cast-only edit)
+    if (Object.keys(updateData).length > 0) {
+      db.update(movies).set(updateData).where(eq(movies.id, id)).run();
+    }
 
     // Handle cast updates
     if (body.cast !== undefined && Array.isArray(body.cast)) {
+      // Ages depend on the release date, which this same request may have changed
+      const release = db.select({ premiereDate: movies.premiereDate, year: movies.year }).from(movies).where(eq(movies.id, id)).get()!;
+
       // Delete all existing moviePeople rows for this movie
       db.delete(moviePeople).where(eq(moviePeople.movieId, id)).run();
 
@@ -123,7 +129,7 @@ export async function PUT(
           person = db.select().from(people).where(eq(people.id, personId)).get()!;
         }
 
-        const age = computeAgeAtRelease(person.birthDate, movie.premiereDate, movie.year, person.birthYear);
+        const age = computeAgeAtRelease(person.birthDate, release.premiereDate, release.year, person.birthYear);
         db.insert(moviePeople)
           .values({
             id: crypto.randomUUID(),

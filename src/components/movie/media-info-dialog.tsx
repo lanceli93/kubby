@@ -9,6 +9,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { LiquidMediaInfo } from "@/liquid/meta/media-info";
+import { useUiMode } from "@/liquid/shell/liquid-root";
 
 interface MediaInfoDialogProps {
   movieId: string;
@@ -190,7 +192,11 @@ function SubtitleStreamInfo({ stream, index, total, t }: { stream: MediaStream; 
   );
 }
 
-export function MediaInfoDialog({ movieId, open, onOpenChange, apiBase = "/api/movies" }: MediaInfoDialogProps) {
+export function MediaInfoDialog(props: MediaInfoDialogProps) {
+  return useUiMode() === "liquid" ? <LiquidMediaInfo {...props} /> : <ClassicMediaInfoDialog {...props} />;
+}
+
+function ClassicMediaInfoDialog({ movieId, open, onOpenChange, apiBase = "/api/movies" }: MediaInfoDialogProps) {
   const t = useTranslations("mediaInfoDialog");
   const tCommon = useTranslations("common");
 

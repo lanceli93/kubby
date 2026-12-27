@@ -100,7 +100,7 @@ export async function PUT(
     if (body.cupSize !== undefined) updateData.cupSize = body.cupSize || null;
     if (body.tags !== undefined) updateData.tags = body.tags ? JSON.stringify(body.tags) : null;
 
-    db.update(people).set(updateData).where(eq(people.id, id)).run();
+    if (Object.keys(updateData).length > 0) db.update(people).set(updateData).where(eq(people.id, id)).run();
 
     // Recalculate ageAtRelease for all linked movies when birth info changes
     if (body.birthDate !== undefined || body.birthYear !== undefined) {

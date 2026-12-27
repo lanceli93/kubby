@@ -10,6 +10,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { getTier, getTierColor, getTierBorderColor, getTierGlow } from "@/lib/tier";
+import { LiquidRatingDialog } from "@/liquid/meta/rating";
+import { useUiMode } from "@/liquid/shell/liquid-root";
 
 interface StarRatingDialogProps {
   open: boolean;
@@ -19,6 +21,7 @@ interface StarRatingDialogProps {
   dimensions?: string[];
   dimensionRatings?: Record<string, number> | null;
   dimensionWeights?: Record<string, number>;
+  /** Classic UI only; the liquid one always shows the tier. */
   showTier?: boolean;
 }
 
@@ -105,7 +108,11 @@ function StarRow({
   );
 }
 
-export function StarRatingDialog({
+export function StarRatingDialog(props: StarRatingDialogProps) {
+  return useUiMode() === "liquid" ? <LiquidRatingDialog {...props} /> : <ClassicStarRatingDialog {...props} />;
+}
+
+function ClassicStarRatingDialog({
   open,
   onOpenChange,
   value,
@@ -127,6 +134,7 @@ export function StarRatingDialog({
 
   useEffect(() => {
     if (open) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- classic UI, unchanged on purpose
       setRating(value);
       if (hasDimensions && initialDimensionRatings) {
         setDimRatings(initialDimensionRatings);

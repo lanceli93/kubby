@@ -9,6 +9,8 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { LiquidConfirm } from "@/liquid/meta/confirm";
+import { useUiMode } from "@/liquid/shell/liquid-root";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -19,7 +21,11 @@ interface ConfirmDialogProps {
 }
 
 /** Small destructive-action confirm, styled like the delete-movie/person confirms. */
-export function ConfirmDialog({ open, onOpenChange, title, description, onConfirm }: ConfirmDialogProps) {
+export function ConfirmDialog(props: ConfirmDialogProps) {
+  return useUiMode() === "liquid" ? <LiquidConfirm {...props} /> : <ClassicConfirmDialog {...props} />;
+}
+
+function ClassicConfirmDialog({ open, onOpenChange, title, description, onConfirm }: ConfirmDialogProps) {
   const tCommon = useTranslations("common");
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
