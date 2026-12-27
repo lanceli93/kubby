@@ -69,6 +69,17 @@ export async function GET(request: NextRequest) {
       ? sql`AND m.media_library_id = ${libraryId}`
       : sql``;
 
+    // Title, original title, or anyone credited on the film (same rule as the film wall)
+    const matches = sql`(
+      LOWER(m.title) LIKE LOWER(${searchPattern})
+      OR LOWER(m.original_title) LIKE LOWER(${searchPattern})
+      OR m.id IN (
+        SELECT mp.movie_id FROM movie_people mp
+        INNER JOIN people cp ON cp.id = mp.person_id
+        WHERE LOWER(cp.name) LIKE LOWER(${searchPattern})
+      )
+    )`;
+
     const userJoin = userId
       ? sql`LEFT JOIN user_movie_data umd ON umd.movie_id = m.id AND umd.user_id = ${userId}`
       : sql`LEFT JOIN user_movie_data umd ON 0`;
@@ -90,9 +101,9 @@ export async function GET(request: NextRequest) {
              m.community_rating, umd.personal_rating, m.video_width, m.video_height
       FROM movies m
       ${userJoin}
-      WHERE LOWER(m.title) LIKE LOWER(${searchPattern})
+      WHERE ${matches}
       ${libraryCondition}
-      ORDER BY m.community_rating DESC NULLS LAST
+      ORDER BY (LOWER(m.title) LIKE LOWER(${searchPattern})) DESC, m.community_rating DESC NULLS LAST
       LIMIT ${limit + 1}
       OFFSET ${offset}
     `);
@@ -117,7 +128,7 @@ export async function GET(request: NextRequest) {
     if (results.length > limit || offset > 0) {
       const countResult = db.all<{ total: number }>(sql`
         SELECT COUNT(*) as total FROM movies m
-        WHERE LOWER(m.title) LIKE LOWER(${searchPattern})
+        WHERE ${matches}
         ${libraryCondition}
       `);
       totalCount = countResult[0]?.total ?? totalCount;
