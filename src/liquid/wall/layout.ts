@@ -17,14 +17,14 @@ export interface LayoutInput {
   heading?: boolean;
   /** A second grid below, e.g. favourite people. */
   second?: number;
-  /** One block per library instead of the main grid; `count` includes the feature. */
-  groups?: readonly { count: number; feature: boolean }[];
+  /** Large stills between the posters, see `featureShape`. */
+  features?: boolean;
   /** Two lines of text under every poster. */
   caption?: boolean;
+  /** The row of library names is shown. */
+  bar?: boolean;
 }
 
-/** Rows of posters in the block of one library. */
-const GROUP_ROWS = 2;
 const CAPTION = 2.55; // rem
 
 interface Section {
@@ -54,16 +54,32 @@ export function leadCapacity(width: number, height: number, rem: number): number
   return Math.max(2, Math.round(cols * 0.68));
 }
 
-/** Columns the big still of a block takes, and how many items the block holds. */
-export function groupShape(width: number, height: number, rem: number, caption: boolean, feature: boolean): { span: number; capacity: number } {
+/** The wall repeats: a large still with two rows of posters next to it, then a few plain rows. */
+export interface FeatureShape {
+  cols: number;
+  /** Columns the still takes. */
+  span: number;
+  /** Films in a block with a still, the still included. */
+  block: number;
+  /** Films until the next still. */
+  period: number;
+}
+
+export function featureShape(width: number, height: number, rem: number): FeatureShape {
   const cols = columnsFor(width, height, rem);
-  if (!feature) return { span: 0, capacity: cols * GROUP_ROWS };
-  if (width < 640) return { span: cols, capacity: 1 + cols * GROUP_ROWS };
+  if (width < 640) return { cols, span: cols, block: 1 + cols * 2, period: 1 + cols * 6 };
   const gap = Math.round(0.75 * rem);
   const w = (width - 2 * padOf(width, rem) - (cols - 1) * gap) / cols;
-  const high = GROUP_ROWS * (w * 1.5 + (caption ? CAPTION * rem : 0)) + (GROUP_ROWS - 1) * gap;
+  const high = 2 * w * 1.5 + CAPTION * rem + gap;
   const span = clamp(Math.round((high * 1.6 + gap) / (w + gap)), 2, cols - 2);
-  return { span, capacity: 1 + (cols - span) * GROUP_ROWS };
+  const block = 1 + (cols - span) * 2;
+  return { cols, span, block, period: block + cols * 3 };
+}
+
+/** Size of the block that starts at film `start`, or 0 when it is not worth a still. */
+export function featureBlock(start: number, count: number, f: FeatureShape): number {
+  const left = count - start;
+  return left >= (start ? f.block : 4) ? Math.min(left, f.block) : 0;
 }
 
 function columnsFor(width: number, height: number, rem: number): number {
@@ -78,12 +94,12 @@ function columnsFor(width: number, height: number, rem: number): number {
 
 export const padOf = (width: number, rem: number) => (width < 640 ? 0.75 : 1.75) * rem;
 /** Controls take one row on desktop, two on phones. */
-export const topOf = (width: number, rem: number, safe = 0) => (width < 640 ? 6.95 : 5.15) * rem + (width < 640 ? safe : 0);
+export const topOf = (width: number, rem: number, safe = 0, bar = false) => (width < 640 ? 6.95 : 5.15) * rem + (width < 640 ? safe : 0) + (bar ? 2.75 * rem : 0);
 
 export function makeLayout(o: LayoutInput): WallGeometry {
   const { width: W, height: H, rem, count } = o;
   const pad = padOf(W, rem);
-  const top = topOf(W, rem, o.safe);
+  const top = topOf(W, rem, o.safe, o.bar);
   const phone = W < 640;
   const gap = Math.round((phone ? 0.5 : 0.75) * rem);
   const aw = W - 2 * pad;
@@ -113,29 +129,31 @@ export function makeLayout(o: LayoutInput): WallGeometry {
     headings.push(y);
     y += 2.6 * rem;
   }
-  if (o.groups) {
-    o.groups.forEach((g, i) => {
-      if (i || lead) y += (i ? 1.3 : 0.4) * rem;
-      headings.push(y);
-      y += 2.6 * rem;
-      const { span } = groupShape(W, H, rem, !!o.caption, g.feature);
-      const th = tileW * 1.5;
-      if (!g.feature) grid(g.count, cols, tileW, th, pad, capH);
-      else if (phone) {
+  if (o.features && count >= 4) {
+    const f = featureShape(W, H, rem);
+    const th = tileW * 1.5;
+    for (let s = 0, i = 0; s < count; s += f.period, i++) {
+      if (s) y += gap;
+      const n = featureBlock(s, count, f);
+      if (n && phone) {
         grid(1, 1, aw, (aw * 9) / 16);
         y += gap;
-        if (g.count > 1) grid(g.count - 1, cols, tileW, th, pad, capH);
-      } else {
+        grid(n - 1, cols, tileW, th, pad, capH);
+      } else if (n) {
         const at = y;
-        const high = GROUP_ROWS * (th + capH) + (GROUP_ROWS - 1) * gap - capH; // ends with the last row of posters
-        const w = span * tileW + (span - 1) * gap;
-        const right = i % 2 === 1; // blocks take turns
+        const high = 2 * th + capH + gap; // ends with the last row of posters
+        const w = f.span * tileW + (f.span - 1) * gap;
+        const right = i % 2 === 1; // they take turns
         grid(1, 1, w, high, right ? W - pad - w : pad);
         y = at;
-        if (g.count > 1) grid(g.count - 1, cols - span, tileW, th, right ? pad : pad + w + gap, capH);
+        grid(n - 1, cols - f.span, tileW, th, right ? pad : pad + w + gap, capH);
         y = at + high + capH;
       }
-    });
+      const rest = Math.min(count, s + f.period) - s - n;
+      if (rest <= 0) continue;
+      if (n) y += gap;
+      grid(rest, cols, tileW, th, pad, capH);
+    }
   } else if (o.wide) {
     const c = phone ? 1 : clamp(Math.round(cols * 0.42), 2, 6);
     const w = (aw - (c - 1) * gap) / c;
@@ -213,7 +231,7 @@ export function makeLayout(o: LayoutInput): WallGeometry {
       if (i < 0) return total ? 0 : -1;
       if (dir === "left") return Math.max(0, i - 1);
       if (dir === "right") return Math.min(total - 1, i + 1);
-      if (o.groups) return nearest(rect, total, i, dir);
+      if (o.features) return nearest(this, i, dir);
       const c = cell(i);
       if (!c) return i;
       const [s, k] = c;
@@ -229,14 +247,15 @@ export function makeLayout(o: LayoutInput): WallGeometry {
   };
 }
 
-/** Straight above or below, for blocks that stand side by side. */
-function nearest(rect: (i: number) => Rect, total: number, from: number, dir: "up" | "down"): number {
-  const a = rect(from);
+/** Straight above or below, where tiles of different size stand side by side. */
+function nearest(l: WallLayout, from: number, dir: "up" | "down"): number {
+  const a = l.rect(from);
   const x = a.x + a.w / 2;
+  const reach = 5 * l.tileW;
   let best = from;
   let off = Infinity;
-  for (let i = 0; i < total; i++) {
-    const b = rect(i);
+  for (const i of l.range(a.y - reach, a.y + a.h + reach)) {
+    const b = l.rect(i);
     const dy = dir === "down" ? b.y - (a.y + a.h) : a.y - (b.y + b.h);
     if (i === from || dy < -1) continue;
     const dx = Math.max(b.x - x, x - b.x - b.w, 0);

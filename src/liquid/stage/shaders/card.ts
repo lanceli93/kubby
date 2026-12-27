@@ -33,10 +33,22 @@ void main() {
   vec2 q = p - uRect.xy;
   float s = max(uRect.z / c.x, uRect.w / c.y);
   vec3 v = textureLod(uOver, vec2((q.x + uRect.z) / s, q.y / s + c.y) / uRes, max(-log2(s), 0.)).rgb;
-  float mx = uFace.x > -.5 ? smoothstep(.02, .42, k) : 1.;
+  float mx = uFace.x > -.5 ? smoothstep(.02, uFace.y > 2.5 ? .5 : .42, k) : 1.;
   if (mx < 1.) {
-    float h = max(uRect.z / uFace.z, uRect.w);
-    v = mix(face(q / vec2(h * uFace.z, h) * .5 + .5), v, mx);
+    if (uFace.y > 2.5) {
+      // the tile shows the same still: move from its crop to the full-screen one, both layers together, or it is seen twice
+      float I = 16. / 9., A = uRes.x / uRes.y, z = uRect.z / uRect.w / I;
+      vec2 n = q / (2. * uRect.zw) + .5, sp = vec2((q.x + uRect.z) / s, q.y / s + c.y) / uRes;
+      vec2 ut = (n - vec2(.5, .4)) * vec2(min(z, 1.), min(1. / z, 1.)) + vec2(.5, .4);
+      vec2 us = A > I ? vec2(sp.x, sp.y * I / A + (1. - I / A) * .22) : vec2((sp.x - .5) * A / I + .5, sp.y);
+      vec2 uv = mix(ut, us, smoothstep(0., .5, k));
+      vec2 at = A > I ? vec2(uv.x, (uv.y - (1. - I / A) * .22) * A / I) : vec2((uv.x - .5) * I / A + .5, uv.y);
+      vec2 e2 = smoothstep(-.08, 0., min(at, 1. - at));
+      v = mix(face(uv), textureLod(uOver, at, max(-log2(s), 0.)).rgb, mx * e2.x * e2.y);
+    } else {
+      float h = max(uRect.z / uFace.z, uRect.w);
+      v = mix(face(q / vec2(h * uFace.z, h) * .5 + .5), v, mx);
+    }
   }
   float e = (a.x + 1.1) / .8;
   v += vec3(.8, .85, .95) * exp(-e * e) * .22 * (1. - dim) * smoothstep(0., .12, k) * max(dot(a.yz, vec2(.52, .854)), .25);

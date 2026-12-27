@@ -12,9 +12,11 @@ import type { WallQuery, WallTab } from "./query";
 export type OpenPanel = "sort" | "filter" | null;
 
 /** Top row of the wall: tabs in the middle; tonight, sort, filter and search on the right. */
-export function WallControls({ query: q, onChange, count, hidden, width, rem, panel, onPanel }: {
+export function WallControls({ query: q, onChange, libraries, count, hidden, width, rem, panel, onPanel }: {
   query: WallQuery;
   onChange: (patch: Partial<WallQuery>) => void;
+  /** Names for the second row; null = no row. */
+  libraries: { id: string; name: string; movieCount?: number }[] | null;
   count: number | null;
   /** A picture is open: the glass folds away. */
   hidden: boolean;
@@ -57,7 +59,7 @@ export function WallControls({ query: q, onChange, count, hidden, width, rem, pa
       {q.tab !== "continue" && (
         <>
           <SortPanel query={q} onChange={onChange} compact={compact} open={panel === "sort"} onOpenChange={(o) => onPanel(o ? "sort" : null)} />
-          <FilterPanel query={q} onChange={onChange} count={count} compact={compact} open={panel === "filter"} onOpenChange={(o) => onPanel(o ? "filter" : null)} />
+          {q.tab !== "favorites" && <FilterPanel query={q} onChange={onChange} count={count} compact={compact} open={panel === "filter"} onOpenChange={(o) => onPanel(o ? "filter" : null)} />}
         </>
       )}
     </>
@@ -74,6 +76,19 @@ export function WallControls({ query: q, onChange, count, hidden, width, rem, pa
     />
   );
 
+  const scope = libraries && (
+    <GlassSegmented
+      layer="stage" size="sm" scroll label={t("library")} value={q.libraryId} onChange={(libraryId) => onChange({ libraryId })} className="h-[2.35rem] max-w-full text-[0.92rem]"
+      items={[
+        { value: "", label: t("allLibraries") },
+        ...libraries.map((l) => ({
+          value: l.id,
+          label: <>{l.name}{q.tab === "all" && l.movieCount !== undefined && <small className="text-[0.94em] font-normal tabular-nums opacity-65">{l.movieCount}</small>}</>,
+        })),
+      ]}
+    />
+  );
+
   return (
     <div
       data-glass-hidden={hidden || undefined}
@@ -86,6 +101,13 @@ export function WallControls({ query: q, onChange, count, hidden, width, rem, pa
         <div className="pointer-events-auto absolute right-[1.9rem] top-[var(--lq-bar-top,1.25rem)] flex gap-[0.9rem]">
           {tools}
           {search}
+        </div>
+      )}
+      {scope && (
+        <div
+          className={`pointer-events-auto absolute flex transition-opacity duration-100 ${phone ? "inset-x-3 top-[calc(var(--lq-bar-top,1.25rem)+6.15rem)]" : "left-[1.75rem] max-w-[calc(100%-3.5rem)] top-[calc(var(--lq-bar-top,1.25rem)+3.4rem)]"} ${phone && panel ? "opacity-0" : ""}`}
+        >
+          {scope}
         </div>
       )}
       {phone && (

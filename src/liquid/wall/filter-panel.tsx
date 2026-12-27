@@ -164,12 +164,10 @@ export function FilterPanel({ query: q, onChange, count, open, onOpenChange, com
 }) {
   const t = useTranslations("movies");
   const tw = useTranslations("wall");
-  const libraries = useCinemaLibraries();
   const o = useOptions(q, open);
   const n = filterCount(q);
   const flip = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const people = q.tab === "actors";
-  const limited = q.tab === "favorites"; // favourites only narrow by library
   return (
     <GlassPopover
       layer="stage"
@@ -211,18 +209,6 @@ export function FilterPanel({ query: q, onChange, count, open, onOpenChange, com
             </Chip>
           </Section>
         )}
-        {!q.personId && libraries.length > 1 && (
-          <Section title={tw("library")}>
-            <Chip on={!q.libraryId} onClick={() => onChange({ libraryId: "" })}>
-              {tw("allLibraries")}
-            </Chip>
-            {libraries.map((l) => (
-              <Chip key={l.id} on={q.libraryId === l.id} onClick={() => onChange({ libraryId: q.libraryId === l.id ? "" : l.id })}>
-                {l.name}
-              </Chip>
-            ))}
-          </Section>
-        )}
         {people && (
           <>
             <Section title={t("tier")}>
@@ -251,7 +237,7 @@ export function FilterPanel({ query: q, onChange, count, open, onOpenChange, com
             )}
           </>
         )}
-        {!people && !limited && (
+        {!people && (
           <>
             {!!o.genres?.length && (
               <Section title={t("genres")}>

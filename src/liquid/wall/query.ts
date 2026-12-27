@@ -116,14 +116,13 @@ export function peopleParams(q: WallQuery): URLSearchParams {
 }
 
 export function filterCount(q: WallQuery): number {
-  if (q.tab === "continue") return 0;
-  if (q.tab === "favorites") return q.libraryId ? 1 : 0;
-  const own = q.tab === "actors" ? q.types.length + q.personTags.length + q.tiers.length : q.genres.length + q.tags.length + q.years.length + (q.studio ? 1 : 0);
-  return own + (q.libraryId ? 1 : 0);
+  // the library is not a filter: it has its own row on the wall
+  if (q.tab === "continue" || q.tab === "favorites") return 0;
+  return q.tab === "actors" ? q.types.length + q.personTags.length + q.tiers.length : q.genres.length + q.tags.length + q.years.length + (q.studio ? 1 : 0);
 }
 
 export function clearFilters(q: WallQuery): WallQuery {
   return q.tab === "actors"
-    ? { ...q, types: [], personTags: [], tiers: [], libraryId: "" }
-    : { ...q, genres: [], tags: [], years: [], studio: "", libraryId: "" };
+    ? { ...q, types: [], personTags: [], tiers: [] }
+    : { ...q, genres: [], tags: [], years: [], studio: "" };
 }

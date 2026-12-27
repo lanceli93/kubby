@@ -226,6 +226,23 @@ html[data-ui="liquid"][data-stage="on"] .lg[data-layer="stage"][data-active] {
     padding: 0 0.22rem;
     font-size: 0.84rem;
   }
+  .lg-segmented[data-scroll] {
+    overflow: auto hidden;
+    scrollbar-width: none;
+    overscroll-behavior: contain;
+    --before: 0rem;
+    --after: 0rem;
+    mask: linear-gradient(90deg, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent);
+  }
+  .lg-segmented[data-scroll][data-before] {
+    --before: 2.4rem;
+  }
+  .lg-segmented[data-scroll][data-after] {
+    --after: 2.4rem;
+  }
+  .lg-segmented[data-scroll] .lg-seg {
+    flex: none;
+  }
   .lg-seg {
     position: relative;
     display: inline-flex;

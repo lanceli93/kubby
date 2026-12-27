@@ -45,6 +45,18 @@ Read the two READMEs before touching either; they hold the API, tokens and rules
   native smooth scrolling lets them drift apart. Scroll position comes back on `popstate`
   only. The person page still has tabs and one sideways strip, no page scroll on desktop.
 - No bookmarks and no resume point: the tube is not rendered.
+- Wall: libraries are switched in a sticky row under the controls (`controls.tsx`,
+  `GlassSegmented scroll`), shown with more than one movie library; `libraryId` lives in the
+  URL and is **not** a filter (`filterCount`, `clearFilters` ignore it).
+- Wall rhythm: `featureShape` / `featureBlock` in `wall/layout.ts` define the repeating
+  pattern (large still + two rows of posters, then three plain rows). `use-wall-data.ts`
+  must use the same functions: it brings the opener to the front and the best film of each
+  later block to its head, and returns null until a whole block is loaded so the order never
+  changes under the reader. Off for search, filters, people, favourites and libraries where
+  under 30% of the first page has fanart.
+- Captions under posters are drawn on the canvas (`StageItem.caption`), like headings; large
+  stills use `hero` + `SRC_HERO` (own 1280×720 texture array). Array sizes in `renderer.ts`
+  must cover everything on screen, or tiles stay blank.
 - All frame requests go through the engine's guarded `schedule()`. A second rAF inside
   a frame doubles every frame and freezes the tab (happened once).
 - Leaving stage routes frees GPU memory after 1.5 s; the first scene declared after a
