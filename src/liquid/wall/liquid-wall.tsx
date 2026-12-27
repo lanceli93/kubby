@@ -260,7 +260,7 @@ export function LiquidWall() {
   }, [router, ready]);
 
   const longPress = useRef(0);
-  const total = data ? data.count + data.second : 0;
+  const total = data ? (data.shelf?.boxes ?? 0) + data.count + data.second : 0;
   const label = shelf && libraries ? t("libraries", { count: libraries!.length - 1 }) : query.tab === "actors" ? tm("actorsCount", { count: total }) : tm("moviesCount", { count: data?.count ?? 0 });
 
   return (
