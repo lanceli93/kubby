@@ -11,8 +11,10 @@ import type { WallQuery, WallTab } from "./query";
 
 export type OpenPanel = "sort" | "filter" | null;
 
-/** Narrower than this (rem) the buttons are icons only and the library name gets a row of its own. */
+/** Narrower than this (rem) the library name gets a row of its own. */
 export const COMPACT = 78;
+/** The same for the other steps, measured with the longest labels: words next to the icons, all words and a wide search field, a search field at all. */
+const WORDS = 100, ROOMY = 118, NARROW = 57;
 
 /** Top row of the wall: the library on the left, tabs in the middle; tonight, sort, filter and search on the right. */
 export function WallControls({ query: q, onChange, scope, shelf, count, hidden, width, rem, panel, onPanel }: {
@@ -33,16 +35,19 @@ export function WallControls({ query: q, onChange, scope, shelf, count, hidden, 
   const t = useTranslations("wall");
   const th = useTranslations("home");
   const phone = width < 640;
-  const compact = width / rem < COMPACT; // icons only
-  const roomy = width / rem > 104;
+  const w = width / rem;
+  const compact = w < COMPACT;
+  const icons = w < WORDS;
+  const roomy = w > ROOMY;
+  const narrow = !phone && w < NARROW; // small tablets: the search field opens over the tabs
   const [searching, setSearching] = useState(false);
-  const field = phone && (searching || !!q.search);
+  const field = (phone || narrow) && (searching || !!q.search);
 
   const tabs = (
     <GlassSegmented<WallTab>
       layer="stage"
       label={t("view")}
-      size={phone ? "sm" : "md"}
+      size={phone || w < 49 ? "sm" : "md"}
       value={q.tab}
       onChange={(tab) => onChange({ tab })}
       className={phone ? "[&_.lg-seg]:flex-1 flex w-full" : ""}
@@ -56,15 +61,15 @@ export function WallControls({ query: q, onChange, scope, shelf, count, hidden, 
   );
   const tools = (
     <>
-      {!q.personId && !phone && (
+      {!q.personId && !phone && w >= 49 && (
         <GlassButton layer="stage" href="/movies/recommend" icon={<Dices />} label={th("heroTonight")}>
           {roomy ? th("heroTonight") : undefined}
         </GlassButton>
       )}
       {q.tab !== "continue" && !shelf && (
         <>
-          <SortPanel query={q} onChange={onChange} compact={compact} open={panel === "sort"} onOpenChange={(o) => onPanel(o ? "sort" : null)} />
-          {q.tab !== "favorites" && <FilterPanel query={q} onChange={onChange} count={count} compact={compact} open={panel === "filter"} onOpenChange={(o) => onPanel(o ? "filter" : null)} />}
+          <SortPanel query={q} onChange={onChange} compact={icons} open={panel === "sort"} onOpenChange={(o) => onPanel(o ? "sort" : null)} />
+          {q.tab !== "favorites" && <FilterPanel query={q} onChange={onChange} count={count} compact={icons} open={panel === "filter"} onOpenChange={(o) => onPanel(o ? "filter" : null)} />}
         </>
       )}
     </>
@@ -75,26 +80,28 @@ export function WallControls({ query: q, onChange, scope, shelf, count, hidden, 
       value={q.search}
       placeholder={q.tab === "actors" ? t("searchPeople") : t("searchFilms")}
       onChange={(s) => onChange({ search: s })}
-      autoFocus={phone && searching}
+      autoFocus={field && searching}
       onLeave={() => setSearching(false)}
-      className={phone ? "w-full" : compact ? "w-[11rem]" : roomy ? "w-[14.6rem]" : "w-[12rem]"}
+      className={phone || narrow ? "w-full" : compact ? "w-[11rem]" : roomy ? "w-[14.6rem]" : "w-[12rem]"}
     />
   );
+  const opener = q.tab !== "continue" && <GlassButton layer="stage" icon={<Search />} label={t("search")} onClick={() => setSearching(true)} />;
 
   return (
     <div
       data-glass-hidden={hidden || undefined}
       className={`pointer-events-none fixed inset-x-0 top-0 z-20 transition-opacity ${hidden ? "opacity-0 duration-[90ms]" : "opacity-100 duration-150"}`}
     >
-      {!q.personId && !phone && (
+      {!q.personId && !phone && !(narrow && field) && (
         <div className={`pointer-events-auto absolute top-[var(--lq-bar-top,1.25rem)] ${compact ? "left-[10.5rem]" : "left-1/2 -translate-x-1/2"}`}>{tabs}</div>
       )}
       {!phone && (
         <div className="pointer-events-auto absolute right-[1.9rem] top-[var(--lq-bar-top,1.25rem)] flex gap-[0.9rem]">
-          {tools}
-          {search}
+          {!(narrow && field) && tools}
+          {narrow ? !field && opener : search}
         </div>
       )}
+      {narrow && field && <div className="pointer-events-auto absolute left-[10.5rem] right-[1.9rem] top-[var(--lq-bar-top,1.25rem)]">{search}</div>}
       {scope && (
         <div
           className={`pointer-events-auto absolute flex gap-[0.45rem] transition-opacity duration-100 ${
@@ -108,7 +115,7 @@ export function WallControls({ query: q, onChange, scope, shelf, count, hidden, 
         <>
           <div className="pointer-events-auto absolute right-3 top-[var(--lq-bar-top,1.25rem)] flex gap-[0.7rem]">
             {!field && tools}
-            {!field && q.tab !== "continue" && <GlassButton layer="stage" icon={<Search />} label={t("search")} onClick={() => setSearching(true)} />}
+            {!field && opener}
           </div>
           {!q.personId && !field && <div className={`pointer-events-auto absolute inset-x-3 top-[calc(var(--lq-bar-top,1.25rem)+3.4rem)] flex transition-opacity duration-100 ${panel ? "opacity-0" : ""}`}>{tabs}</div>}
           {field && <div className="pointer-events-auto absolute inset-x-3 top-[calc(var(--lq-bar-top,1.25rem)+3.4rem)]">{search}</div>}

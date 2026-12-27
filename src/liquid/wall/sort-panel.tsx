@@ -76,7 +76,7 @@ export function SortPanel({ query: q, onChange, open, onOpenChange, compact }: {
           <GlassButton layer="stage" icon={icon} label={`${t("sortBy")}: ${current.label}`} />
         ) : (
           <GlassButton layer="stage" icon={icon} label={`${t("sortBy")}: ${current.label}`}>
-            {current.label}
+            <span className="max-w-[8rem] truncate">{current.label}</span>
           </GlassButton>
         )
       }
