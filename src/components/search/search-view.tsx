@@ -57,7 +57,7 @@ const bookmarkCols = (width: number, page: number) => columns(width, isPhone(pag
 function useExternalLaunch({ player, launch }: WallActions) {
   const router = useRouter();
   if (player === "web") return undefined;
-  return (movieId: string, disc: number | null | undefined, start: number, href: string) => void launch(player, movieId, { disc, t: start }, () => router.push(href));
+  return (movieId: string, disc: number | null | undefined, start: number, href: string) => void launch(player, `/api/movies/${movieId}`, { disc, t: start }, () => router.push(href));
 }
 
 export function SearchView() {
