@@ -264,7 +264,11 @@ async function processImage(
   let exif: Record<string, unknown> | null = null;
   try {
     const exifr = (await import("exifr")).default;
-    exif = await exifr.parse(file.fullPath, { gps: true, translateValues: true });
+    // Pass the bytes, not the path: exifr loads `fs` through a computed require()
+    // that Turbopack replaces with a throwing stub, so path input always fails
+    // once bundled (dev and production).
+    const bytes = await fs.promises.readFile(file.fullPath);
+    exif = await exifr.parse(bytes, { gps: true, translateValues: true });
   } catch (e) {
     console.warn(`EXIF parse failed for ${file.fullPath}:`, (e as Error).message);
   }
