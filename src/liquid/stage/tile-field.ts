@@ -129,6 +129,13 @@ export class TileField {
     else if (prev.scope) this.gather(this.tiles.get(`b:${prev.scope}`));
   }
 
+  clear() {
+    this.tiles.clear();
+    this.source = null;
+    this.scroll = 0;
+    this.lastRange = "";
+  }
+
   /** The films of a library leave its box and lay themselves out. */
   private pourOut(box: Tile | undefined) {
     const inside = box?.item?.box?.posters;

@@ -1,3 +1,4 @@
+import type { DomainId } from "../domains";
 import { onGlassChange } from "../glass-registry";
 import { Drop, type DropTarget } from "./drop";
 import { GlassBodies } from "./glass-bodies";
@@ -531,6 +532,22 @@ export class StageEngine {
     if (this.view === "none") this.view = "wall";
     this.wallDirty = true;
     this.publish();
+    this.wake();
+  }
+
+  /** Entering a domain: a wall that belongs to another one is forgotten. */
+  keepWallOf(domain: DomainId | null) {
+    if (!this.source || this.source.domain === domain) return;
+    this.source = null;
+    this.savedScroll = 0;
+    this.selected = -1;
+    this.keyed = false;
+    this.scrollTo = null;
+    this.land = null;
+    this.opened = { index: -1, id: "" };
+    this.setHover(null);
+    this.field?.clear();
+    this.wallDirty = true;
     this.wake();
   }
 

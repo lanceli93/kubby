@@ -5,6 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import { GlassButton, GlassPopover } from "../glass";
+import { DOMAINS, KINDS } from "../domains";
+import { useWallDomain, useWallWords } from "./domain";
 import { clearFilters, filterCount, libraryOf, type WallQuery } from "./query";
 
 interface Library {
@@ -30,21 +32,25 @@ const FEW_TAGS = 18;
 
 const getJson = (u: string) => fetch(u).then((r) => r.json());
 
-export function useCinemaLibraries(): Library[] {
+/** Libraries of the domain this is used in; films outside of a wall. */
+export function useWallLibraries(): Library[] {
+  const type = DOMAINS[useWallDomain().id].library;
   const { data } = useQuery<Library[]>({ queryKey: ["libraries"], queryFn: () => getJson("/api/libraries") });
-  return useMemo(() => (Array.isArray(data) ? data.filter((l) => l.type === "movie") : []), [data]);
+  return useMemo(() => (Array.isArray(data) ? data.filter((l) => l.type === type) : []), [data, type]);
 }
 
 function useOptions(q: WallQuery, enabled: boolean): FilterOptions {
+  const domain = useWallDomain();
+  const { list, api } = KINDS[domain.title];
   const people = q.tab === "actors";
   const id = libraryOf(q);
   const lib = id ? `?libraryId=${id}` : "";
-  const films = useQuery<FilterOptions>({ queryKey: ["filters", id], queryFn: () => getJson(`/api/filters${lib}`), enabled: enabled && !people && !q.personId });
-  const cast = useQuery<FilterOptions>({ queryKey: ["people-filters", id], queryFn: () => getJson(`/api/people-filters${lib}`), enabled: enabled && people });
+  const films = useQuery<FilterOptions>({ queryKey: [list, "filters", id], queryFn: () => getJson(`${domain.filters}${lib}`), enabled: enabled && !people && !q.personId });
+  const cast = useQuery<FilterOptions>({ queryKey: [KINDS[domain.person].list, "filters", id], queryFn: () => getJson(`${domain.peopleFilters}${lib}`), enabled: enabled && people });
   // a person's films: only what actually occurs in them
   const own = useQuery<{ genres?: string[]; tags?: string[]; year?: number }[]>({
-    queryKey: ["movies", "person-filters", q.personId],
-    queryFn: () => getJson(`/api/movies?personId=${q.personId}&includeGenres=true&limit=500`),
+    queryKey: [list, "person-filters", q.personId],
+    queryFn: () => getJson(`${api}?personId=${q.personId}&includeGenres=true&limit=500`),
     enabled: enabled && !!q.personId,
   });
   return useMemo(() => {
@@ -164,7 +170,7 @@ export function FilterPanel({ query: q, onChange, count, open, onOpenChange, com
   compact: boolean;
 }) {
   const t = useTranslations("movies");
-  const tw = useTranslations("wall");
+  const tw = useWallWords();
   const o = useOptions(q, open);
   const n = filterCount(q);
   const flip = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
@@ -188,7 +194,7 @@ export function FilterPanel({ query: q, onChange, count, open, onOpenChange, com
     >
       <div className="flex items-center justify-between px-5 pb-1 pt-4">
         <span aria-live="polite" className="text-[0.95rem] font-semibold text-white tabular-nums">
-          {count === null ? "" : people ? t("actorsCount", { count }) : t("moviesCount", { count })}
+          {count === null ? "" : people ? tw("personCount", { count }) : tw("titleCount", { count })}
         </span>
         <button
           type="button"

@@ -4,6 +4,7 @@ import { ArrowDownWideNarrow, ArrowUpNarrowWide } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { GlassButton, GlassPopover, GlassSegmented } from "../glass";
 import { useUserPreferences } from "@/hooks/use-user-preferences";
+import { useWallDomain } from "./domain";
 import type { WallQuery } from "./query";
 
 interface Option {
@@ -17,30 +18,12 @@ interface Option {
 export function useSortOptions(q: WallQuery): Option[] {
   const t = useTranslations("movies");
   const { data: prefs } = useUserPreferences();
-  if (q.tab === "actors")
-    return [
-      { value: "name", label: t("nameAZ") },
-      { value: "personalRating", label: t("personalRating") },
-      ...(prefs?.personRatingDimensions ?? []).map((d) => ({ value: "personalRating", label: d, dimension: d })),
-      { value: "movieCount", label: t("movieCount") },
-      { value: "dateAdded", label: t("dateAdded") },
-    ];
-  const base: Option[] = [
-    { value: "dateAdded", label: t("dateAdded") },
-    { value: "releaseDate", label: t("releaseDate") },
-    { value: "title", label: t("titleAZ") },
-    { value: "personalRating", label: t("personalRating") },
-  ];
-  if (q.tab === "favorites") return [...base, { value: "rating", label: t("rating") }, { value: "resolution", label: t("resolution") }];
-  return [
-    ...base,
-    ...(prefs?.movieRatingDimensions ?? []).map((d) => ({ value: "personalRating", label: d, dimension: d })),
-    { value: "rating", label: t("rating") },
-    { value: "runtime", label: t("runtime") },
-    { value: "resolution", label: t("resolution") },
-    { value: "fileSize", label: t("fileSize") },
-    ...(q.personId ? [{ value: "ageAtRelease", label: t("ageAtRelease") }] : []),
-  ];
+  const { sorts, dimensions } = useWallDomain();
+  const words = (list: readonly Option[]) => list.map((o) => ({ ...o, label: t(o.label) }));
+  const byPart = (names: readonly string[]) => names.map((d) => ({ value: "personalRating", label: d, dimension: d }));
+  if (q.tab === "actors") return [...words(sorts.people[0]), ...byPart(prefs?.personRatingDimensions ?? []), ...words(sorts.people[1])];
+  if (q.tab === "favorites") return words(sorts.favorites);
+  return [...words(sorts.titles[0]), ...byPart(dimensions(prefs).names), ...words(sorts.titles[1]), ...(q.personId ? words(sorts.ofPerson) : [])];
 }
 
 const ASC_FIRST = new Set(["name", "title"]);

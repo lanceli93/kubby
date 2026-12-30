@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Dices, Search, X } from "lucide-react";
 import { Glass, GlassButton, GlassSegmented } from "../glass";
+import { useWallDomain, useWallWords } from "./domain";
 import { FilterPanel } from "./filter-panel";
 import { SortPanel } from "./sort-panel";
 import type { WallQuery, WallTab } from "./query";
@@ -32,8 +33,9 @@ export function WallControls({ query: q, onChange, scope, shelf, count, hidden, 
   panel: OpenPanel;
   onPanel: (p: OpenPanel) => void;
 }) {
-  const t = useTranslations("wall");
+  const t = useWallWords();
   const th = useTranslations("home");
+  const { tonight } = useWallDomain();
   const phone = width < 640;
   const w = width / rem;
   const compact = w < COMPACT;
@@ -61,8 +63,8 @@ export function WallControls({ query: q, onChange, scope, shelf, count, hidden, 
   );
   const tools = (
     <>
-      {!q.personId && !phone && w >= 49 && (
-        <GlassButton layer="stage" href="/movies/recommend" icon={<Dices />} label={th("heroTonight")}>
+      {tonight && !q.personId && !phone && w >= 49 && (
+        <GlassButton layer="stage" href={tonight} icon={<Dices />} label={th("heroTonight")}>
           {roomy ? th("heroTonight") : undefined}
         </GlassButton>
       )}

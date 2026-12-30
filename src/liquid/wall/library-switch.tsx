@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { useTranslations } from "next-intl";
 import { ChevronDown, ChevronLeft, Search } from "lucide-react";
 import { resolveImageSrc } from "@/lib/image-utils";
 import { GlassButton, GlassPopover } from "../glass";
 import { parsePoster } from "../stage/type-poster";
 import { boxSlots, BOX_RATIO } from "../stage/box";
+import { useWallWords } from "./domain";
 import type { WallBox } from "./items";
 import { EVERY } from "./query";
 import type { Shelf } from "./use-shelf";
@@ -28,7 +28,7 @@ export function LibrarySwitch({ shelf: boxes, value, films, whole, open, onOpenC
   /** Back to the shelf; null where there is no shelf to go back to. */
   onBack: (() => void) | null;
 }) {
-  const t = useTranslations("wall");
+  const t = useWallWords();
   // on the walls of people and favourites the first one is a choice of libraries, not of films
   const shelf = films ? boxes : boxes.map((b) => (b.id === EVERY ? { ...b, name: t("allLibraries") } : b));
   const now = shelf.find((b) => b.id === value) ?? shelf[0];
@@ -54,7 +54,7 @@ export function LibrarySwitch({ shelf: boxes, value, films, whole, open, onOpenC
 }
 
 function Covers({ shelf, value, counts, onPick }: { shelf: Shelf; value: string; counts: boolean; onPick: (id: string) => void }) {
-  const t = useTranslations("wall");
+  const t = useWallWords();
   const [text, setText] = useState("");
   const needle = text.trim().toLowerCase();
   const shown = needle ? shelf.filter((b) => b.name.toLowerCase().includes(needle)) : shelf;

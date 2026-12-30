@@ -1278,6 +1278,8 @@
     "mine": "Mine",
     "minutes": "{count} min",
     "minutesLeft": "{count} min left",
+    "titleCount": "{count} movies",
+    "personCount": "{count} actors",
     "films": "{count, plural, one {# movie} other {# movies}}",
     "atAge": "Aged {age} when filmed",
     "resume": "Resume",

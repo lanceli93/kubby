@@ -12,7 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { resolveImageSrc } from "@/lib/image-utils";
 import { Glass, GlassSegmented } from "@/liquid/glass";
 import { LiquidPage } from "@/liquid/shell/liquid-page";
-import { useCinemaLibraries } from "@/liquid/wall/filter-panel";
+import { useWallLibraries } from "@/liquid/wall/filter-panel";
 import { ItemMenu, type MenuRequest } from "@/liquid/wall/item-menu";
 import type { WallEntry } from "@/liquid/wall/items";
 import { useWallActions, type WallActions } from "@/liquid/wall/use-actions";
@@ -74,7 +74,7 @@ export function SearchView() {
   const jump = useRef(false); // Enter was pressed before the results arrived
   const [widthRef, width] = useWidthRem();
 
-  const libraries = useCinemaLibraries();
+  const libraries = useWallLibraries();
   const libraryName = libraries.find((l) => l.id === libraryId)?.name;
   const { results, counts, pending, failed, settled, more, loadingMore } = useSearch(query, category, libraryId);
   const actions = useWallActions();

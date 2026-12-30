@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { CheckCircle, ExternalLink, Globe, Heart, ImageIcon, Info, MonitorPlay, Pencil, Play, Star, Trash2, X } from "lucide-react";
@@ -10,7 +9,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useUserPreferences } from "@/hooks/use-user-preferences";
-import type { WallEntry } from "./items";
+import { entryId, entryName, isTitle, type WallEntry } from "./items";
+import { KINDS, sceneHref } from "../domains";
 import type { WallActions } from "./use-actions";
 
 // Heavy, rarely opened: loaded on first use.
@@ -28,9 +28,6 @@ export interface MenuRequest {
   x: number;
   y: number;
 }
-
-const idOf = (e: WallEntry) => (e.kind === "movie" ? e.movie.id : e.person.id);
-const nameOf = (e: WallEntry) => (e.kind === "movie" ? e.movie.title : e.person.name);
 
 /** Right-click / "more" menu of a tile, with the same entries and rights as the old cards. */
 export function ItemMenu({ request, onClose, actions }: { request: MenuRequest | null; onClose: () => void; actions: WallActions }) {
@@ -52,18 +49,17 @@ export function ItemMenu({ request, onClose, actions }: { request: MenuRequest |
 }
 
 function MenuBody({ entry, actions, open }: { entry: WallEntry; actions: WallActions; open: (p: Panel) => void }) {
-  const router = useRouter();
   const isAdmin = useIsAdmin();
   const t = useTranslations("movies");
   const tm = useTranslations("metadata");
   const tp = useTranslations("person");
   const tw = useTranslations("wall");
   const to = useTranslations("openWith");
-  const id = idOf(entry);
-  const film = entry.kind === "movie" ? entry.movie : null;
-  const resume = film && entry.kind === "movie" && entry.section === "continue";
-  const favorite = film ? !!film.isFavorite : entry.kind === "person" && !!entry.person.isFavorite;
-  const href = film ? `/movies/${id}` : `/people/${id}`;
+  const id = entryId(entry);
+  const film = isTitle(entry) ? entry.movie : null;
+  const resume = entry.section === "continue";
+  const favorite = isTitle(entry) ? !!entry.movie.isFavorite : !!entry.person.isFavorite;
+  const href = sceneHref({ kind: entry.kind, id });
   return (
     <DropdownMenuContent align="start" sideOffset={4} className="w-48" onCloseAutoFocus={(e) => e.preventDefault()}>
       {film && (
@@ -136,13 +132,13 @@ function MenuBody({ entry, actions, open }: { entry: WallEntry; actions: WallAct
 }
 
 function Panels({ kind, entry, actions, onClose }: { kind: Panel; entry: WallEntry; actions: WallActions; onClose: () => void }) {
-  const id = idOf(entry);
+  const id = entryId(entry);
   const close = (o: boolean) => {
     if (!o) onClose();
   };
   if (kind === "metadata")
     return entry.kind === "movie" ? <MovieMetadataEditor movieId={id} open onOpenChange={close} /> : <PersonMetadataEditor personId={id} open onOpenChange={close} />;
-  if (kind === "images") return <ImageEditorDialog open onOpenChange={close} entityType={entry.kind} entityId={id} entityName={nameOf(entry)} />;
+  if (kind === "images") return <ImageEditorDialog open onOpenChange={close} entityType={entry.kind} entityId={id} entityName={entryName(entry)} />;
   if (kind === "info") return <MediaInfoDialog movieId={id} open onOpenChange={close} />;
   if (kind === "rating") return <RatingPanel entry={entry} actions={actions} onClose={onClose} />;
   return <DeletePanel entry={entry} actions={actions} onClose={onClose} />;
@@ -154,12 +150,12 @@ interface UserData {
 }
 
 function RatingPanel({ entry, actions, onClose }: { entry: WallEntry; actions: WallActions; onClose: () => void }) {
-  const id = idOf(entry);
-  const film = entry.kind === "movie";
+  const id = entryId(entry);
+  const film = isTitle(entry);
   const { data: prefs } = useUserPreferences();
   const { data } = useQuery<UserData>({
     queryKey: [entry.kind, id, "user-data"],
-    queryFn: () => fetch(`/api/${film ? "movies" : "people"}/${id}/user-data`).then((r) => r.json()),
+    queryFn: () => fetch(`${KINDS[entry.kind].api}/${id}/user-data`).then((r) => r.json()),
     staleTime: 0,
     gcTime: 0,
   });
@@ -179,7 +175,7 @@ function RatingPanel({ entry, actions, onClose }: { entry: WallEntry; actions: W
 }
 
 function DeletePanel({ entry, actions, onClose }: { entry: WallEntry; actions: WallActions; onClose: () => void }) {
-  const film = entry.kind === "movie";
+  const film = isTitle(entry);
   const tm = useTranslations("movies");
   const tp = useTranslations("person");
   const tc = useTranslations("common");
@@ -193,7 +189,7 @@ function DeletePanel({ entry, actions, onClose }: { entry: WallEntry; actions: W
           <DialogDescription>{film ? tm("confirmDeleteMovie") : tp("confirmDeletePerson")}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2 px-1">
-          <p className="text-sm font-medium">{nameOf(entry)}</p>
+          <p className="text-sm font-medium">{entryName(entry)}</p>
           <label className="flex cursor-pointer items-center gap-2">
             <input type="checkbox" checked={files} onChange={(e) => setFiles(e.target.checked)} className="h-4 w-4 rounded border-white/20 accent-destructive" />
             <span className="text-sm text-foreground">{t("deleteLocalFiles")}</span>
@@ -206,7 +202,7 @@ function DeletePanel({ entry, actions, onClose }: { entry: WallEntry; actions: W
           </button>
           <button
             onClick={() => {
-              actions.remove(entry.kind, idOf(entry), files);
+              actions.remove(entry.kind, entryId(entry), files);
               onClose();
             }}
             className="cursor-pointer rounded-lg bg-destructive px-4 py-2.5 text-sm font-semibold text-destructive-foreground transition-colors hover:bg-destructive/90"

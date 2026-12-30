@@ -2,6 +2,7 @@ import type { PlateRun } from "../stage/plate";
 import { stillPoster, typePoster } from "../stage/type-poster";
 import { tierIndex } from "../stage/tiers";
 import type { StageItem } from "../stage/types";
+import type { StageKind } from "../domains";
 import type { UserPreferences } from "@/hooks/use-user-preferences";
 
 export interface WallMovie {
@@ -39,9 +40,22 @@ export interface WallPerson {
   movieCount: number;
 }
 
-export type WallEntry =
-  | { kind: "movie"; section: "grid" | "continue"; movie: WallMovie }
-  | { kind: "person"; section: "grid"; person: WallPerson };
+/** A title with a poster. */
+export interface TitleEntry {
+  kind: "movie";
+  section: "grid" | "continue";
+  movie: WallMovie;
+}
+export interface PersonEntry {
+  kind: "person";
+  section: "grid";
+  person: WallPerson;
+}
+export type WallEntry = TitleEntry | PersonEntry;
+
+export const isTitle = (e: WallEntry): e is TitleEntry => "movie" in e;
+export const entryId = (e: WallEntry) => (isTitle(e) ? e.movie.id : e.person.id);
+export const entryName = (e: WallEntry) => (isTitle(e) ? e.movie.title : e.person.name);
 
 /** A library as a box on the shelf. */
 export interface WallBox {
@@ -52,10 +66,10 @@ export interface WallBox {
   posters: string[];
 }
 
-export function boxItem(b: WallBox, fan: number): StageItem {
+export function boxItem(b: WallBox, fan: number, kind: StageKind): StageItem {
   const posters = b.posters.slice(0, fan);
   return {
-    key: `b:${b.id}`, id: b.id, kind: "movie", title: b.name, poster: null, blur: null, still: null, rating: null, rows: [],
+    key: `b:${b.id}`, id: b.id, kind, title: b.name, poster: null, blur: null, still: null, rating: null, rows: [],
     box: { posters, note: String(b.count) }, version: `b:${b.id}|${b.name}|${b.count}`,
   };
 }
@@ -94,12 +108,12 @@ const plain = (text: string): PlateRun => ({ text, size: M * 0.96, weight: 480, 
 
 export function toItem(e: WallEntry, t: ItemText, prefs: Partial<UserPreferences> | undefined, captions = false): StageItem {
   const fx = prefs?.showTierEffects !== false;
-  if (e.kind === "person") {
+  if (!isTitle(e)) {
     const p = e.person;
     const mine = p.personalRating && p.personalRating > 0 ? p.personalRating : null;
     const showMine = mine != null && prefs?.showPersonRatingBadge !== false;
     return {
-      key: `p:${p.id}`, id: p.id, kind: "person", title: p.name,
+      key: `p:${p.id}`, id: p.id, kind: e.kind, title: p.name,
       poster: p.photoPath ?? typePoster(p.name), blur: p.photoBlur ?? null, still: null,
       rating: fx ? mine : null,
       rows: [...(showMine ? [mineRuns(t, mine)] : []), [plain(t.films(p.movieCount))]],
@@ -118,7 +132,7 @@ export function toItem(e: WallEntry, t: ItemText, prefs: Partial<UserPreferences
     const left = minutes ? Math.max(1, Math.round(minutes * (1 - done))) : 0;
     const sub = left && done > 0 ? t.left(left) : m.year ? String(m.year) : undefined;
     return {
-      key: `c:${m.id}`, id: m.id, kind: "movie", title, poster: m.posterPath ?? typePoster(m.title), blur: m.posterBlur ?? null, still: m.fanartPath ?? null,
+      key: `c:${m.id}`, id: m.id, kind: e.kind, title, poster: m.posterPath ?? typePoster(m.title), blur: m.posterBlur ?? null, still: m.fanartPath ?? null,
       rating: null, wide: true, progress: done, rows: sub ? [[plain(sub)]] : [],
       label: { title, sub, align: "left", lines: 1 },
       version: `c:${m.id}|${title}|${sub}|${t.locale}`,
@@ -130,7 +144,7 @@ export function toItem(e: WallEntry, t: ItemText, prefs: Partial<UserPreferences
   const age = m.ageAtRelease != null ? [plain(t.age(m.ageAtRelease))] : [];
   const score = showMine ? mine.toFixed(1) : m.communityRating ? m.communityRating.toFixed(1) : undefined;
   return {
-    key: `m:${m.id}`, id: m.id, kind: "movie", title: m.title, poster: m.posterPath ?? (m.fanartPath ? stillPoster(m.fanartPath) : typePoster(m.title, m.year ? String(m.year) : "")), blur: m.posterBlur ?? null, still: m.fanartPath ?? null,
+    key: `m:${m.id}`, id: m.id, kind: e.kind, title: m.title, poster: m.posterPath ?? (m.fanartPath ? stillPoster(m.fanartPath) : typePoster(m.title, m.year ? String(m.year) : "")), blur: m.posterBlur ?? null, still: m.fanartPath ?? null,
     rating: fx ? mine : null,
     rows: [ratings, facts, age].filter((r) => r.length),
     caption: captions ? { title: m.title, sub: m.year ? String(m.year) : undefined, right: score, tier: fx && showMine ? tierIndex(mine) : 0 } : undefined,

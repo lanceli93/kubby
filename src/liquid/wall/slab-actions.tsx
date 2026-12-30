@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useSyncExternalStore, type Ref } from "react";
 import { useTranslations } from "next-intl";
 import { CheckCircle, Heart, MoreHorizontal, Play, X } from "lucide-react";
 import { getStage } from "../stage/liquid-stage";
-import type { WallEntry } from "./items";
+import { isTitle, type WallEntry } from "./items";
 import type { WallActions } from "./use-actions";
 
 const none = () => null;
@@ -27,9 +27,9 @@ export function SlabActions({ ref, entryAt, actions, onMenu, onPlay }: {
   const t = useTranslations("movies");
   const tw = useTranslations("wall");
   const entry = hover ? entryAt(hover.index) : null;
-  const film = entry?.kind === "movie" ? entry.movie : null;
-  const resume = entry?.kind === "movie" && entry.section === "continue";
-  const favorite = film ? !!film.isFavorite : entry?.kind === "person" && !!entry.person.isFavorite;
+  const film = entry && isTitle(entry) ? entry.movie : null;
+  const resume = entry?.section === "continue";
+  const favorite = film ? !!film.isFavorite : !!entry && !isTitle(entry) && !!entry.person.isFavorite;
 
   useLayoutEffect(() => {
     const r = row.current;

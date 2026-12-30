@@ -1,5 +1,5 @@
 // What the wall shows, as a plain object read from and written to the URL.
-// Old /movies links keep working: genre, tag, studio, personId, libraryId,
+// Shared by every domain with titles and people. Old /movies links keep working: genre, tag, studio, personId, libraryId,
 // tab=favorites|actors|genres, genres, tags, years, sort, sortOrder, sortDimension.
 
 export type WallTab = "all" | "continue" | "favorites" | "actors";
@@ -91,7 +91,7 @@ export const libraryOf = (q: WallQuery) => (q.libraryId === EVERY ? "" : q.libra
 /** Nothing asked for yet: the home page shows the libraries. */
 export const wantsShelf = (q: WallQuery) => q.tab === "all" && !q.libraryId && !q.personId && !q.search && !filterCount(q);
 
-/** Parameters for /api/movies. */
+/** Parameters for the list of titles, e.g. /api/movies. */
 export function movieParams(q: WallQuery): URLSearchParams {
   const p = new URLSearchParams();
   if (libraryOf(q)) p.set("libraryId", libraryOf(q));
@@ -110,7 +110,7 @@ export function movieParams(q: WallQuery): URLSearchParams {
   return p;
 }
 
-/** Parameters for /api/people. */
+/** Parameters for the list of people, e.g. /api/people. */
 export function peopleParams(q: WallQuery): URLSearchParams {
   const p = new URLSearchParams();
   if (libraryOf(q)) p.set("libraryId", libraryOf(q));

@@ -1278,6 +1278,8 @@
     "mine": "我的",
     "minutes": "{count} 分钟",
     "minutesLeft": "还剩 {count} 分钟",
+    "titleCount": "{count} 部电影",
+    "personCount": "{count} 位演员",
     "films": "{count} 部电影",
     "atAge": "出演时 {age} 岁",
     "resume": "继续播放",
