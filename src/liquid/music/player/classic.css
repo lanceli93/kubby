@@ -1,0 +1,77 @@
+/* /music still runs as html[data-ui="classic"], where liquid.css is switched
+   off. The player has to look the same on every page, so it brings the tokens
+   and the glass along. Delete this file (and its import) once no area is
+   classic any more (shell/ui-mode.ts). */
+
+html[data-ui="classic"] :is(.np, .np-pop) {
+  color-scheme: dark;
+  --lq-text: #f0f0f5;
+  --lq-text-2: rgba(240, 240, 248, 0.74);
+  --lq-text-3: rgba(240, 240, 248, 0.5);
+  --lq-fill: rgba(255, 255, 255, 0.055);
+  --lq-fill-2: rgba(255, 255, 255, 0.1);
+  --lq-r-panel: 1.6rem;
+  --lq-shadow: 0 0.7rem 1.5rem -0.35rem rgba(0, 0, 0, 0.55), 0 0.15rem 0.4rem rgba(0, 0, 0, 0.35);
+  --lq-shadow-panel: 0 1.6rem 4rem -0.8rem rgba(0, 0, 0, 0.75), 0 0.3rem 1rem rgba(0, 0, 0, 0.35);
+  --lq-ease: cubic-bezier(0.2, 0.9, 0.25, 1);
+  --lq-gutter: 1.9rem;
+  --lq-bar-top: 1.25rem;
+  font-family: var(--font-archivo), "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", sans-serif;
+}
+@media (max-width: 767px) {
+  html[data-ui="classic"] :is(.np, .np-pop) {
+    --lq-gutter: 1rem;
+    --lq-bar-top: calc(0.75rem + env(safe-area-inset-top));
+  }
+}
+html[data-ui="classic"] :is(.np .lg, .lg.np-pop) {
+  --lg-tone: url(#lg-frost);
+  --lg-blur: 2.5px;
+  --lg-filter: blur(var(--lg-blur)) var(--lg-tone) var(--lg-lens, );
+  --lg-rim: none;
+  color: var(--lq-text);
+  background-color: transparent;
+  backdrop-filter: var(--lg-filter);
+  border: 0 solid transparent;
+  border-image: var(--lg-rim);
+  border-radius: 99rem;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.13), var(--lq-shadow);
+}
+html[data-ui="classic"][data-no-lens] :is(.np .lg, .lg.np-pop) {
+  --lg-filter: blur(16px) saturate(1.5);
+  background-color: rgba(24, 25, 31, 0.76);
+}
+html[data-ui="classic"] :is(.np .lg, .lg.np-pop)[data-lg-lit] {
+  --lg-rim: var(--lg-light) var(--lg-slice) fill / var(--lg-size);
+  box-shadow: var(--lq-shadow);
+}
+html[data-ui="classic"] .np .lg[data-shape="orb"] {
+  --lg-tone: url(#lg-clear);
+  --lg-blur: 1px;
+}
+html[data-ui="classic"] :is(.np .lg, .lg.np-pop)[data-shape="panel"] {
+  --lg-tone: url(#lg-panel);
+  --lg-blur: 14px;
+  border-radius: var(--lq-r-panel);
+  box-shadow: var(--lq-shadow-panel);
+}
+html[data-ui="classic"] .np .lg[data-interactive]:hover {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+html[data-ui="classic"] .np .lg[data-interactive]:active {
+  scale: 0.97;
+}
+html[data-ui="classic"] :is(.np, .np-pop) .focus-ring:focus-visible {
+  box-shadow: none;
+  outline: 2px solid #a5b0ff;
+  outline-offset: 2px;
+}
+html[data-ui="classic"] .np-pop {
+  transform-origin: var(--radix-popover-content-transform-origin);
+}
+html[data-ui="classic"] .np-pop[data-state="open"] {
+  animation: lg-grow 0.17s var(--lq-ease);
+}
+html[data-ui="classic"] .np-pop[data-state="closed"] {
+  animation: lg-shrink 0.11s ease-in forwards;
+}

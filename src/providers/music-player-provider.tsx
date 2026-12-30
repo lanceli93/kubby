@@ -341,8 +341,14 @@ export function MusicPlayerProvider({ children }: { children: React.ReactNode })
     el.addEventListener("play", onPlay);
     el.addEventListener("pause", onPause);
     el.addEventListener("ended", onEnded);
+    // A video with sound takes over: film, episode or a clip among the photos.
+    const onVideo = (e: Event) => {
+      if (e.target instanceof HTMLVideoElement && !e.target.muted) el.pause();
+    };
+    document.addEventListener("play", onVideo, true);
 
     return () => {
+      document.removeEventListener("play", onVideo, true);
       el.removeEventListener("timeupdate", onTimeUpdate);
       el.removeEventListener("loadedmetadata", onDuration);
       el.removeEventListener("durationchange", onDuration);

@@ -135,14 +135,14 @@
   margin: 0 0.25rem 2rem;
 }
 .scroller[data-selecting] .canvas {
-  margin-bottom: 7rem;
+  margin-bottom: calc(7rem + var(--np-space));
 }
 @media (max-width: 767px) {
   .canvas {
     margin: 0 0 calc(5.5rem + env(safe-area-inset-bottom));
   }
   .scroller[data-selecting] .canvas {
-    margin-bottom: calc(10rem + env(safe-area-inset-bottom));
+    margin-bottom: calc(10rem + var(--np-space) + env(safe-area-inset-bottom));
   }
 }
 .month {
@@ -323,7 +323,7 @@
   z-index: 12;
   top: calc(var(--head) + 0.9rem);
   right: 0;
-  bottom: 1.8rem;
+  bottom: calc(1.8rem + var(--np-space));
   width: var(--rail);
   cursor: pointer;
   touch-action: none;
@@ -392,7 +392,7 @@
 @media (max-width: 639px), (hover: none) {
   .rail {
     pointer-events: none;
-    bottom: calc(6rem + env(safe-area-inset-bottom));
+    bottom: calc(6rem + var(--np-space) + env(safe-area-inset-bottom));
     width: 0;
   }
   .rail > * {
@@ -475,7 +475,7 @@
 /* ── Albums ── */
 
 .albums {
-  padding: calc(var(--head) + 0.9rem) var(--lq-gutter) 4rem;
+  padding: calc(var(--head) + 0.9rem) var(--lq-gutter) calc(4rem + var(--np-space));
 }
 .albums > ul {
   display: grid;
@@ -484,7 +484,7 @@
 }
 @media (max-width: 639px) {
   .albums {
-    padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(6rem + var(--np-space) + env(safe-area-inset-bottom));
   }
   .albums > ul {
     gap: 0.9rem 0.75rem;
@@ -603,7 +603,7 @@
   justify-content: center;
   gap: 0.5rem;
   height: 100%;
-  padding: var(--head) 1.5rem 6rem;
+  padding: var(--head) 1.5rem calc(6rem + var(--np-space));
   text-align: center;
 }
 .empty > svg {
@@ -630,7 +630,7 @@
   position: fixed;
   z-index: 45;
   left: 50%;
-  bottom: 1.5rem;
+  bottom: calc(1.5rem + var(--np-space));
   display: flex;
   align-items: center;
   gap: 0.15rem;
@@ -639,9 +639,6 @@
   padding: 0 0.4rem;
   translate: -50% 0;
   animation: rise 0.18s var(--lq-ease);
-}
-:global(body:has(.now-playing-bar)) .bar {
-  bottom: 6.5rem;
 }
 .bar output {
   padding: 0 0.9rem 0 0.35rem;
@@ -680,11 +677,8 @@
 }
 @media (max-width: 899px) {
   .bar {
-    bottom: calc(5.1rem + env(safe-area-inset-bottom));
+    bottom: calc(5.1rem + var(--np-space) + env(safe-area-inset-bottom));
     height: 3.6rem;
-  }
-  :global(body:has(.now-playing-bar)) .bar {
-    bottom: calc(10rem + env(safe-area-inset-bottom));
   }
   .act {
     flex-direction: column;
@@ -709,7 +703,7 @@
 }
 @media (min-width: 768px) and (max-width: 899px) {
   .bar {
-    bottom: 1.5rem;
+    bottom: calc(1.5rem + var(--np-space));
   }
 }
 @keyframes rise {
@@ -760,7 +754,7 @@
 }
 @media (max-width: 767px) {
   .notice {
-    bottom: calc(5.5rem + env(safe-area-inset-bottom)) !important;
+    bottom: calc(5.5rem + var(--np-space) + env(safe-area-inset-bottom)) !important;
   }
 }
 
