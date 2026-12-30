@@ -141,6 +141,15 @@ export function LiquidMenu() {
   );
 }
 
+/** The libraries of the area one is in. */
+const AREAS = {
+  cinema: { home: "/", lists: ["/", "/movies"], type: "movie", label: "films", all: "allFilms", shelf: true, counts: true },
+  // `movieCount` of a TV library counts episodes, not shows
+  tv: { home: "/tv", lists: ["/tv", "/tv/browse"], type: "tvshow", label: "tv", all: "allShows", shelf: true, counts: false },
+  photos: { home: "/photos", lists: ["/photos"], type: "photo", label: "photos", all: "allPhotos", shelf: false, counts: true },
+  music: { home: "/music", lists: ["/music"], type: "music", label: "music", all: "allMusic", shelf: false, counts: true },
+} as const;
+
 function MenuContent({ onClose }: { onClose: () => void }) {
   const t = useTranslations("nav");
   const tAuth = useTranslations("auth");
@@ -149,7 +158,8 @@ function MenuContent({ onClose }: { onClose: () => void }) {
   const libraryId = useSearchParams().get("libraryId");
   const isAdmin = useIsAdmin();
   const { data: session } = useSession();
-  const cinema = useCurrentDomain() === "cinema";
+  const area = AREAS[useCurrentDomain()];
+  const cinema = area.home === "/";
   const domains = useDomainItems();
   const switchDomain = useDomainSwitch("menu");
 
@@ -158,8 +168,9 @@ function MenuContent({ onClose }: { onClose: () => void }) {
     queryFn: () => fetch("/api/libraries").then((r) => r.json()),
     staleTime: 5 * 60 * 1000,
   });
-  const wall = pathname === "/" || pathname === "/movies";
-  const films = Array.isArray(libraries) ? libraries.filter((l) => l.type === "movie") : [];
+  const here = (area.lists as readonly string[]).includes(pathname);
+  const own = Array.isArray(libraries) ? libraries.filter((l) => l.type === area.type) : [];
+  const link = (id: string) => `${area.home}?libraryId=${id}`;
   const name = session?.user?.name ?? "";
 
   return (
@@ -187,39 +198,29 @@ function MenuContent({ onClose }: { onClose: () => void }) {
         </div>
       )}
 
-      {cinema && (
-        <nav className="lq-menu-group" aria-label={t("films")}>
-          {films.length > 1 && (
-            <Row href="/" onClick={onClose} active={wall && !libraryId}>
-              {t("libraries")}
-            </Row>
-          )}
-          <Row href={films.length > 1 ? "/?libraryId=all" : "/"} onClick={onClose} active={wall && (films.length > 1 ? libraryId === "all" : !libraryId)}>
-            {t("allFilms")}
-            <Count n={films.reduce((n, l) => n + l.movieCount, 0)} />
+      <nav className="lq-menu-group" aria-label={t(area.label)}>
+        {own.length > 1 && area.shelf && (
+          <Row href={area.home} onClick={onClose} active={here && !libraryId}>
+            {t("libraries")}
           </Row>
-          {films.length > 1 &&
-            films.map((l) => (
-              <Row
-                key={l.id}
-                href={`/?libraryId=${l.id}`}
-                onClick={onClose}
-                active={wall && libraryId === l.id}
-              >
-                {l.name}
-                <Count n={l.movieCount} />
-              </Row>
-            ))}
-          <Row
-            href="/movies/recommend"
-            onClick={onClose}
-            active={pathname === "/movies/recommend"}
-            icon={Dices}
-          >
+        )}
+        <Row href={own.length > 1 && area.shelf ? link("all") : area.home} onClick={onClose} active={here && (own.length > 1 && area.shelf ? libraryId === "all" : !libraryId)}>
+          {t(area.all)}
+          {area.counts && <Count n={own.reduce((n, l) => n + l.movieCount, 0)} />}
+        </Row>
+        {own.length > 1 &&
+          own.map((l) => (
+            <Row key={l.id} href={link(l.id)} onClick={onClose} active={here && libraryId === l.id}>
+              {l.name}
+              {area.counts && <Count n={l.movieCount} />}
+            </Row>
+          ))}
+        {cinema && (
+          <Row href="/movies/recommend" onClick={onClose} active={pathname === "/movies/recommend"} icon={Dices}>
             {tRecommend("title")}
           </Row>
-        </nav>
-      )}
+        )}
+      </nav>
 
       {isAdmin && (
         <nav className="lq-menu-tools" aria-label={t("admin")}>

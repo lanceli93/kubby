@@ -2,10 +2,10 @@
 // Adding a domain starts here; nothing below `src/liquid` should spell out
 // "/movies" or "/api/people" to find out what it is looking at.
 
-export type DomainId = "cinema";
+export type DomainId = "cinema" | "tv";
 
 /** Things with a picture and a page of their own. */
-export type StageKind = "movie" | "person";
+export type StageKind = "movie" | "person" | "show" | "tvPerson";
 
 interface DomainDef {
   /** Its home page: the libraries, or the wall when there is only one. */
@@ -13,11 +13,12 @@ interface DomainDef {
   /** Routes that show the wall. */
   walls: readonly string[];
   /** `media_libraries.type`. Libraries of other types are none of its business. */
-  library: "movie";
+  library: "movie" | "tvshow";
 }
 
 export const DOMAINS: Record<DomainId, DomainDef> = {
   cinema: { home: "/", walls: ["/", "/movies"], library: "movie" },
+  tv: { home: "/tv", walls: ["/tv", "/tv/browse"], library: "tvshow" },
 };
 
 interface KindDef {
@@ -34,10 +35,13 @@ interface KindDef {
 export const KINDS: Record<StageKind, KindDef> = {
   movie: { domain: "cinema", page: "/movies", api: "/api/movies", list: "movies", one: "movie" },
   person: { domain: "cinema", page: "/people", api: "/api/people", list: "people", one: "person" },
+  show: { domain: "tv", page: "/tv", api: "/api/tv", list: "tv-shows", one: "tv-show" },
+  // never the people of films: other tables, other ids
+  tvPerson: { domain: "tv", page: "/tv/people", api: "/api/tv/people", list: "tv-people", one: "tv-person" },
 };
 
 /** Pages that sit where an id would be. */
-const NOT_AN_ID = new Set(["/movies/recommend"]);
+const NOT_AN_ID = new Set(["/movies/recommend", "/tv/browse", "/tv/people", "/tv/episodes"]);
 
 const domainIds = Object.keys(DOMAINS) as DomainId[];
 const kinds = Object.keys(KINDS) as StageKind[];
