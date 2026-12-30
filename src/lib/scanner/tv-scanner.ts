@@ -19,6 +19,7 @@ import { scrapeTvShow, type ScrapedActorBio, type ScrapedSeason, type ScrapedEpi
 import { parseFolderPaths } from "@/lib/folder-paths";
 import { generateBlurDataURL, getFileMtime } from "@/lib/blur-utils";
 import { getTvPeopleMetadataDir, toRelativeDataPath } from "@/lib/paths";
+import { episodeIds, removePlaybackCaches } from "@/lib/playback/caches";
 import { computeAgeAtRelease } from "./index";
 import type { ScanProgress, ScanResult, SkippedFolder } from "./index";
 
@@ -729,6 +730,7 @@ export async function scanTvShowLibrary(
     for (const ep of eps) {
       if (!scannedEpisodePaths.has(ep.filePath) && !fs.existsSync(ep.filePath)) {
         db.delete(tvEpisodes).where(eq(tvEpisodes.id, ep.id)).run();
+        await removePlaybackCaches(ep.id);
       }
     }
   }
@@ -760,7 +762,9 @@ export async function scanTvShowLibrary(
       .where(eq(tvSeasons.showId, show.id))
       .all().length;
     if (seasonCount === 0 && !scannedShowPaths.has(show.folderPath)) {
+      const episodes = episodeIds(show.id);
       db.delete(tvShows).where(eq(tvShows.id, show.id)).run();
+      for (const episode of episodes) await removePlaybackCaches(episode);
       removedCount++;
     }
   }

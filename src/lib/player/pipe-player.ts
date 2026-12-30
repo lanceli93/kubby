@@ -1,5 +1,5 @@
 import { PIPE_OFFSET } from "@/lib/playback/types";
-import { firstPicture, initLength, mimeOfInit } from "./mp4";
+import { firstPicture, initLength, mimeOfInit, stampDuration } from "./mp4";
 
 /**
  * Plays a pipe (lib/playback/pipe.ts) in a <video>. Outside, the element is an
@@ -29,6 +29,8 @@ export class PipePlayer {
   private abort: AbortController | null = null;
   private active = false;
   private from = 0;
+  /** How far the pipe has got. Where it began may be thrown out by then. */
+  private head = 0;
   private landed = false;
   private failures = 0;
   private openedAt = 0;
@@ -97,6 +99,10 @@ export class PipePlayer {
     return null;
   }
 
+  private advance(): number {
+    return (this.head = this.range(this.head - 0.05)?.[1] ?? this.head);
+  }
+
   has(t: number): boolean {
     return this.range(t) !== null;
   }
@@ -112,7 +118,7 @@ export class PipePlayer {
     const { video } = this;
     const t = video.currentTime;
     const here = this.range(t);
-    const head = this.range(this.from)?.[1] ?? this.from;
+    const head = this.advance();
 
     // a picture that starts a moment after the sound, or a hole in the file
     if (!here && !(this.active && !this.landed)) {
@@ -138,7 +144,7 @@ export class PipePlayer {
     this.abort?.abort();
     const abort = (this.abort = new AbortController());
     const run = ++this.run;
-    this.from = Math.max(0, from);
+    this.from = this.head = Math.max(0, from);
     this.active = true;
     this.landed = false;
     this.openedAt = performance.now();
@@ -193,6 +199,7 @@ export class PipePlayer {
       const n = initLength(head);
       if (!n) continue;
       const mime = mimeOfInit(head.subarray(0, n));
+      stampDuration(head.subarray(0, n), this.o.duration || 36_000);
       await this.prepare(mime);
       if (run !== this.run) return;
       queue.push(head);
@@ -202,7 +209,7 @@ export class PipePlayer {
         // Copied video starts at the key frame before; the rest of the way there would have to be decoded unseen
         const start = first - PIPE_OFFSET, { video } = this;
         if (this.rough !== null && video.seeking && Math.abs(video.currentTime - this.rough) < 0.1 && start < this.rough && this.rough - start < 20) {
-          this.from = start;
+          this.from = this.head = start;
           video.currentTime = start + 0.001;
         }
       }
@@ -241,7 +248,7 @@ export class PipePlayer {
     await writing;
     if (run !== this.run) return;
     this.active = false;
-    const end = this.range(this.from)?.[1] ?? this.from;
+    const end = this.advance();
     if (this.o.duration > 0 && end < this.o.duration - 5 && end > this.from + 1) return this.open(end); // it broke off
     this.o.duration = Math.max(end, 0.1); // no more to come, whatever the library says
     if (this.media.readyState === "open") this.media.endOfStream();
@@ -275,14 +282,15 @@ export class PipePlayer {
         return;
       } catch (error) {
         if (!(error instanceof DOMException) || error.name !== "QuotaExceededError") throw error;
-        // full: make room behind, or wait until some has been watched
+        // Full. The browser has already thrown out what it can spare behind. Removing more by hand takes whole
+        // groups of frames, the one being played with them, so only what is well out of the way goes.
         const t = this.video.currentTime;
         const b = this.buffer.buffered;
         const here = this.range(t);
         const other = Array.from({ length: b.length }, (_, i) => [b.start(i), b.end(i)] as const).find(([s, e]) => !here || e < here[0] || s > here[1]);
-        if (other) this.buffer.remove(other[0], other[1]);
-        else if (b.length && b.start(0) < t - 10) this.buffer.remove(b.start(0), t - 8);
-        else await sleep(1000);
+        if (other && here) this.buffer.remove(other[0], other[1]);
+        else if (b.length && b.start(0) < t - 45) this.buffer.remove(b.start(0), t - 35);
+        else await sleep(250);
       }
     }
   }
@@ -291,6 +299,8 @@ export class PipePlayer {
     if (run !== this.run || !this.buffer) return;
     const { video } = this;
     const here = this.range(this.from) ?? this.range(this.from + 1);
+    if (here && !this.landed) this.head = Math.max(this.head, here[1]);
+    this.advance();
     if (here && !this.landed) {
       this.landed = true;
       this.failures = 0;

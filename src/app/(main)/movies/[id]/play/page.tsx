@@ -59,7 +59,6 @@ export default function PlayerPage() {
       startAt={startAt}
       vrLayout={movie?.userData?.vrLayout}
       disc={{ current: currentDisc, total: totalDiscs }}
-      subtitles
       onEnded={(save, rewind) => {
         if (currentDisc < totalDiscs) {
           const nextDisc = currentDisc + 1;

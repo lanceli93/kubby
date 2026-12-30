@@ -35,6 +35,8 @@ const Panorama360Player = dynamic(
   { ssr: false },
 );
 
+const DrawnSubtitles = dynamic(() => import("./drawn-subtitles").then((m) => m.DrawnSubtitles), { ssr: false });
+
 export type VrLayout = "mono" | "ou" | "sbs";
 
 export interface PlayerScreenProps {
@@ -50,8 +52,6 @@ export interface PlayerScreenProps {
   vrLayout?: VrLayout | null;
   /** Films on more than one disc. */
   disc?: { current: number; total: number };
-  /** The server has a list of subtitles for it. */
-  subtitles?: boolean;
   /** Buttons and keys for the episodes around this one; null where there is none, undefined for films. */
   previous?: (() => void) | null;
   next?: (() => void) | null;
@@ -74,7 +74,7 @@ function readSettings(): { volume?: number; muted?: boolean; skip?: number } {
   }
 }
 
-export function PlayerScreen({ id, api, bookmarksKey, ready, title, startAt, vrLayout: savedLayout, disc, subtitles: hasSubtitles = false, previous, next, onEnded, onLeft }: PlayerScreenProps) {
+export function PlayerScreen({ id, api, bookmarksKey, ready, title, startAt, vrLayout: savedLayout, disc, previous, next, onEnded, onLeft }: PlayerScreenProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
@@ -218,7 +218,9 @@ export function PlayerScreen({ id, api, bookmarksKey, ready, title, startAt, vrL
     currentDisc,
     getRealTime: session.getRealTime,
     seekingRef: session.seekingRef,
-    enabled: ready && hasSubtitles,
+    enabled: ready && session.playbackMode !== null,
+    canDraw: !!session.source && !is360Mode,
+    currentTime: session.currentTime,
   });
 
   function cycleSubtitle() {
@@ -694,6 +696,7 @@ export function PlayerScreen({ id, api, bookmarksKey, ready, title, startAt, vrL
         />
       )}
 
+      {subtitles.drawn && <DrawnSubtitles subtitle={subtitles.drawn} video={session.videoRef} delay={subtitles.delay} fonts={`${api}/subtitle-fonts?disc=${currentDisc}`} onFail={subtitles.drawingFailed} />}
       <SubtitleOverlay lines={subtitles.activeLines} raised={controlsShown} />
 
       <LiquidPlayerTopBar
@@ -711,7 +714,7 @@ export function PlayerScreen({ id, api, bookmarksKey, ready, title, startAt, vrL
       <LiquidWait show={session.waiting} />
       <LiquidCenterPlay show={!session.isPlaying && !session.waiting && !session.failed && !osdMessage && !isLocked && !showBookmarkPanel} />
       <LiquidOsd message={osdMessage} />
-      <LiquidHelp show={showHelp} subtitles={hasSubtitles} sounds={(session.source?.audio.length ?? 0) > 1} episodes={next !== undefined} onClose={() => setShowHelp(false)} />
+      <LiquidHelp show={showHelp} subtitles={subtitles.tracks.length > 0} sounds={(session.source?.audio.length ?? 0) > 1} episodes={next !== undefined} onClose={() => setShowHelp(false)} />
 
       {showInfo && <LiquidInfo video={session.videoRef} source={session.source} mode={session.playbackMode} encoder={session.encoderName} audio={session.audioTrack} />}
 

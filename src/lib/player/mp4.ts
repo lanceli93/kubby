@@ -97,6 +97,23 @@ export function initLength(bytes: Uint8Array): number {
   return 0;
 }
 
+/**
+ * Writes a duration into the header, in place. ffmpeg cannot know it when it
+ * writes to a pipe and leaves it at zero, which Chrome takes for a live
+ * broadcast: it then decodes on one thread, to have each picture out as early
+ * as possible, and falls behind on anything demanding.
+ */
+export function stampDuration(init: Uint8Array, seconds: number) {
+  const d = new DataView(init.buffer, init.byteOffset, init.byteLength);
+  const head = child(d, { start: 0, end: init.length }, "moov", "mvhd");
+  if (!head) return;
+  const long = d.getUint8(head.start) === 1;
+  const scale = d.getUint32(head.start + (long ? 20 : 12));
+  const ticks = Math.round(seconds * scale);
+  if (long) d.setBigUint64(head.start + 24, BigInt(ticks));
+  else d.setUint32(head.start + 16, Math.min(ticks, 0xfffffffe));
+}
+
 /** `video/mp4; codecs="…"` of an initialization segment. */
 export function mimeOfInit(init: Uint8Array): string {
   const d = new DataView(init.buffer, init.byteOffset, init.byteLength);
