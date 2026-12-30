@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { sql } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { resolveDataPath } from "@/lib/paths";
+import { tierCondition } from "@/lib/people-tier";
 
 /** Build a cache-bust stamped path using a pre-stored mtime value (no filesystem I/O). */
 const stampPath = (p: string | null, mtime?: number | null) => {
@@ -20,7 +21,6 @@ export async function GET(request: NextRequest) {
     const sortOrder = searchParams.get("sortOrder") || (sort === "name" ? "asc" : "desc");
     const typesParam = searchParams.get("types");
     const tagsParam = searchParams.get("tags");
-    const tierParam = searchParams.get("tier");
     const filter = searchParams.get("filter");
     const sortDimension = searchParams.get("sortDimension");
     const limit = parseInt(searchParams.get("limit") || "200", 10);
@@ -56,38 +56,8 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Tier filtering in SQL (when offset-based pagination is used)
-    if (tierParam) {
-      const tiers = tierParam.split(",").map((t) => t.trim()).filter(Boolean);
-      const includeUnrated = tiers.includes("unrated");
-      const tierNames = tiers.filter((t) => t !== "unrated");
-
-      const tierConditions: ReturnType<typeof sql>[] = [];
-
-      for (const tier of tierNames) {
-        switch (tier) {
-          case "SSS": tierConditions.push(sql`upd.personal_rating >= 9.5`); break;
-          case "SS": tierConditions.push(sql`(upd.personal_rating >= 9.0 AND upd.personal_rating < 9.5)`); break;
-          case "S": tierConditions.push(sql`(upd.personal_rating >= 8.5 AND upd.personal_rating < 9.0)`); break;
-          case "A": tierConditions.push(sql`(upd.personal_rating >= 8.0 AND upd.personal_rating < 8.5)`); break;
-          case "B": tierConditions.push(sql`(upd.personal_rating >= 7.0 AND upd.personal_rating < 8.0)`); break;
-          case "C": tierConditions.push(sql`(upd.personal_rating >= 6.0 AND upd.personal_rating < 7.0)`); break;
-          case "D": tierConditions.push(sql`(upd.personal_rating >= 5.0 AND upd.personal_rating < 6.0)`); break;
-          case "E": tierConditions.push(sql`(upd.personal_rating > 0 AND upd.personal_rating < 5.0)`); break;
-        }
-      }
-
-      if (includeUnrated) {
-        tierConditions.push(sql`(upd.personal_rating IS NULL OR upd.personal_rating <= 0)`);
-      }
-
-      if (tierConditions.length > 0) {
-        conditions.push(sql`(${sql.join(tierConditions, sql` OR `)})`);
-      } else {
-        // Tier param provided but no valid tiers matched — return empty
-        conditions.push(sql`0`);
-      }
-    }
+    const tier = tierCondition(searchParams.get("tier"), sql`upd.personal_rating`);
+    if (tier) conditions.push(tier);
 
     if (filter === "favorites") {
       conditions.push(sql`upd.is_favorite = 1`);

@@ -77,6 +77,9 @@ export async function PUT(
           ? JSON.stringify(body.dimensionRatings)
           : null;
 
+      // takes the show out of "next up" until something of it is played again
+      if (body.leaveNextUp === true) updateData.lastPlayedAt = null;
+
       db.update(userTvShowData)
         .set(updateData)
         .where(eq(userTvShowData.id, existing.id))
