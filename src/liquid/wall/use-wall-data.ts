@@ -5,9 +5,10 @@ import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstac
 import { useLocale } from "next-intl";
 import { useUserPreferences } from "@/hooks/use-user-preferences";
 import { KINDS } from "../domains";
-import { useWallDomain, useWallWords, type WallDomain } from "./domain";
+import { useWallDomain, type WallDomain } from "./domain";
 import { EVERY, libraryOf, movieParams, peopleParams, readQuery, type WallQuery } from "./query";
-import { boxItem, entryId, isTitle, toItem, type ItemText, type WallEntry, type WallMovie, type WallPerson } from "./items";
+import { useItemText } from "./use-item-text";
+import { boxItem, entryId, isTitle, toItem, type WallEntry, type WallMovie, type WallPerson } from "./items";
 import type { ShelfPlan } from "./layout";
 import type { StageItem } from "../stage/types";
 import { withoutListed, type Shelf } from "./use-shelf";
@@ -71,27 +72,17 @@ const LOCAL_SORT: Record<string, (m: WallMovie) => number | string> = {
   personalRating: (m) => m.personalRating ?? -1,
   releaseDate: (m) => m.year ?? 0,
   resolution: (m) => m.videoWidth ?? 0,
+  episodeCount: (m) => m.episodeCount ?? 0,
 };
 
 export function useWallData(q: WallQuery, leadMax: number, shelf: { boxes: Shelf; plan: (watching: number, recent: number) => ShelfPlan } | null, waiting: boolean): WallDataState {
   const locale = useLocale();
-  const t = useWallWords();
   const domain = useWallDomain();
   const titles = KINDS[domain.title];
   const people = KINDS[domain.person];
   const { data: prefs } = useUserPreferences();
   const client = useQueryClient();
-  const text = useMemo<ItemText>(
-    () => ({
-      locale,
-      mine: t("mine"),
-      minutes: (n) => t("minutes", { count: n }),
-      left: (n) => t("minutesLeft", { count: n }),
-      films: (n) => t("films", { count: n }),
-      age: (n) => t("atAge", { age: n }),
-    }),
-    [locale, t],
-  );
+  const text = useItemText();
 
   const lib = libraryOf(q);
   const boxes = shelf !== null;
@@ -101,9 +92,10 @@ export function useWallData(q: WallQuery, leadMax: number, shelf: { boxes: Shelf
 
   // ── continue watching
   const { watching } = domain;
-  const cont = useQuery<WallMovie[]>({
+  const cont = useQuery({
     queryKey: watching.key,
-    queryFn: () => getJson(watching.url).then(watching.read),
+    queryFn: () => getJson<unknown>(watching.url),
+    select: watching.read,
     enabled: wantLead,
   });
 
@@ -273,7 +265,7 @@ export function useWallData(q: WallQuery, leadMax: number, shelf: { boxes: Shelf
   const warm = useCallback(
     async (libraryId: string) => {
       const next = { ...q, libraryId };
-      if (libraryId === EVERY) void client.prefetchQuery({ queryKey: watching.key, queryFn: () => getJson(watching.url).then(watching.read) });
+      if (libraryId === EVERY) void client.prefetchQuery({ queryKey: watching.key, queryFn: () => getJson(watching.url) });
       const page = await client.fetchQuery({ queryKey: pageKey(domain, next, 0), queryFn: () => getJson<Page<WallMovie>>(pageUrl(domain, next, 0)), staleTime: 60_000 }).catch(() => null);
       return page?.items.slice(0, 26).flatMap((m) => m.posterPath ?? []) ?? [];
     },

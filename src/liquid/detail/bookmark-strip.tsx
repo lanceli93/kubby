@@ -12,23 +12,24 @@ import { useSceneTile, useUnderSlab } from "@/liquid/stage/hooks";
 import type { StageItem } from "@/liquid/stage/types";
 import { clock } from "./format";
 import type { BookmarkLook } from "./bookmark-look";
-import { bookmarkAt, playHref } from "./use-play";
 import type { Bookmark } from "./types";
 import styles from "./detail.module.css";
 
-interface Props {
-  movieId: string;
-  bookmarks: Bookmark[];
+interface Props<B extends Bookmark> {
+  bookmarks: B[];
+  /** The player at that moment. */
+  href: (b: B) => string;
   look: (type: string | null | undefined) => BookmarkLook;
-  discName: ((n: number) => string) | null;
+  /** Which disc or episode it is in, where there are several. */
+  placeOf: ((b: B) => string) | null;
   flat: boolean;
   /** Scroll this one into view; `n` makes repeated requests distinct. */
-  reveal: { key: string; n: number } | null;
-  onPlay: (b: Bookmark) => void;
-  onEdit: (b: Bookmark) => void;
-  onRemove: (b: Bookmark) => void;
-  onPick: (id: string | null) => void;
-  onHover: (id: string | null) => void;
+  reveal?: { key: string; n: number } | null;
+  onPlay: (b: B) => void;
+  onEdit: (b: B) => void;
+  onRemove: (b: B) => void;
+  onPick?: (id: string | null) => void;
+  onHover?: (id: string | null) => void;
   className?: string;
 }
 
@@ -44,7 +45,7 @@ const tallWidth = (h: number) => (h * 2) / 3 + 0.6 + BESIDE;
 const PHONE_H = 6.6;
 
 /** Frames in order of time, landscape and portrait mixed: rows on desktop, one row to swipe on phones. */
-export function BookmarkStrip(p: Props) {
+export function BookmarkStrip<B extends Bookmark>(p: Props<B>) {
   const t = useTranslations("movies");
   const phone = useIsMobile();
   const { bookmarks } = p;
@@ -61,12 +62,12 @@ export function BookmarkStrip(p: Props) {
   );
 }
 
-function Frame({ b, cell, h, movieId, look, discName, flat, onPlay, onEdit, onRemove, onPick, onHover }: Props & { b: Bookmark; cell: StripCell; h: string }) {
+function Frame<B extends Bookmark>({ b, cell, h, href, look, placeOf, flat, onPlay, onEdit, onRemove, onPick, onHover }: Props<B> & { b: B; cell: StripCell; h: string }) {
   const t = useTranslations("detail");
   const tall = upright(b);
   const { icon, color, label } = look(b.iconType);
   const time = clock(b.timestampSeconds);
-  const disc = discName?.(b.discNumber ?? 1);
+  const place = placeOf?.(b);
   const item = useMemo<StageItem>(
     () => ({
       key: `b:${b.id}`, id: b.id, kind: "movie", title: "", blur: null, rating: null, rows: [], wide: !tall,
@@ -77,22 +78,22 @@ function Frame({ b, cell, h, movieId, look, discName, flat, onPlay, onEdit, onRe
   const ref = useSceneTile<HTMLAnchorElement>(item, { clip: cell.clip, scale: tall ? 1.14 : 1.1 });
   const under = useUnderSlab<HTMLDivElement>();
   return (
-    <div className={styles.frame} data-tall={tall || undefined} onPointerEnter={(e) => e.pointerType === "mouse" && onHover(b.id)} onPointerLeave={() => onHover(null)}>
+    <div className={styles.frame} data-tall={tall || undefined} onPointerEnter={(e) => e.pointerType === "mouse" && onHover?.(b.id)} onPointerLeave={() => onHover?.(null)}>
       <Link
         ref={ref}
-        href={playHref(movieId, bookmarkAt(b))}
+        href={href(b)}
         prefetch={false}
         draggable={false}
         className={styles.shot}
         style={{ height: h }}
-        aria-label={[t("playFrom", { time }), disc, label, b.note].filter(Boolean).join(", ")}
+        aria-label={[t("playFrom", { time }), place, label, b.note].filter(Boolean).join(", ")}
         data-tile={cell.focus["data-tile"]}
         tabIndex={cell.focus.tabIndex}
         onFocus={(e) => {
           cell.focus.onFocus();
-          if (e.currentTarget.matches(":focus-visible")) onPick(b.id);
+          if (e.currentTarget.matches(":focus-visible")) onPick?.(b.id);
         }}
-        onBlur={() => onPick(null)}
+        onBlur={() => onPick?.(null)}
         onKeyDown={(e) => {
           if (e.key === "Delete") onRemove(b);
           else if (e.key === "e" || e.key === "E") onEdit(b);
@@ -115,7 +116,7 @@ function Frame({ b, cell, h, movieId, look, discName, flat, onPlay, onEdit, onRe
         <div className={styles.when}>
           <i style={{ color }} title={label}>{icon}</i>
           <time>{time}</time>
-          {disc && <small>{disc}</small>}
+          {place && <small>{place}</small>}
           <span className={styles.tools}>
             <button type="button" className="focus-ring" tabIndex={-1} title={t("edit")} aria-label={`${t("edit")} ${time}`} onClick={() => onEdit(b)}><Pencil /></button>
             <button type="button" className="focus-ring" tabIndex={-1} title={t("delete")} aria-label={`${t("delete")} ${time}`} onClick={() => onRemove(b)}><Trash2 /></button>

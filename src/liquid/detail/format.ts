@@ -6,11 +6,11 @@ export function clock(seconds: number): string {
 }
 
 /** "YYYY-MM-DD…" in the interface language, without a time zone shift. */
-export function longDate(value: string | null | undefined, locale: string): string | null {
+export function longDate(value: string | null | undefined, locale: string, month: "long" | "short" = "long"): string | null {
   const m = value && /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
   if (!m) return value || null;
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-  return isNaN(d.getTime()) ? value : d.toLocaleDateString(locale, { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+  return isNaN(d.getTime()) ? value : d.toLocaleDateString(locale, { year: "numeric", month, day: "numeric", timeZone: "UTC" });
 }
 
 export function fileSize(bytes: number | null | undefined): string | null {

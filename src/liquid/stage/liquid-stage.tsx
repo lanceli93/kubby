@@ -159,7 +159,7 @@ export function useLiquidStage(): LiquidStage {
 }
 
 export const sceneOf = (i: StageItem): StageScene => ({
-  id: i.id, kind: i.kind, still: i.still, poster: i.poster, blur: i.blur, rating: i.rating,
+  id: i.id, kind: i.kind, still: i.behind ?? i.still, poster: i.poster, blur: i.blur, rating: i.rating,
 });
 
 /** Called by the wall right before it navigates to a detail page. */

@@ -13,6 +13,8 @@ export interface StageItem {
   poster: string | null;
   blur: string | null;
   still: string | null;
+  /** The picture behind its page, when `still` shows something else (an episode). */
+  behind?: string | null;
   /** Personal rating → edge light, coating, halo. Pass null to switch effects off. */
   rating: number | null;
   /** Lines under the title on the slab. */

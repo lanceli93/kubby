@@ -1,14 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Glass } from "@/liquid/glass";
-import { useStageTimeline, useUnderSlab } from "@/liquid/stage/hooks";
+import { useUnderSlab } from "@/liquid/stage/hooks";
 import { cn } from "@/lib/utils";
 import { clock } from "./format";
 import { laneAt, makeBeads, onTube, total, type Bead, type Lane } from "./lanes";
-import { useScrolledAway } from "./play-cluster";
+import { TubeFrame, inset, useTube, useTubeSize } from "./tube";
 import type { BookmarkLook } from "./bookmark-look";
 import type { PlayAt } from "./use-play";
 import { bookmarkAt } from "./use-play";
@@ -52,7 +50,7 @@ export function Timeline(p: Props) {
   const [marks, setMarks] = useState(p.bookmarks);
   if (!p.held && marks !== p.bookmarks) setMarks(p.bookmarks);
 
-  const [size, setSize] = useState({ w: 0, u: 1 });
+  const { tube, hold, size } = useTubeSize();
   const color = useCallback((type: string | null | undefined) => look(type).color, [look]);
   const beads = useMemo(() => makeBeads(marks, lanes, size.w, size.u, color), [marks, lanes, size, color]);
   const format = useCallback(
@@ -77,185 +75,88 @@ export function Timeline(p: Props) {
     }
   }, [marks, beads, p.loaded]);
 
-  const tl = useStageTimeline({ duration: D, position: p.position, marks: beads, formatTime: format, disabled: p.flat || !D });
-  const { select, dropIn, at, tubeRef: hand, lensRef, tipRef, iconRef, countOf, active: lit, light } = tl;
-  const tube = useRef<HTMLElement | null>(null);
-  const tubeRef = useCallback(
-    (el: HTMLElement | null) => {
-      tube.current = el;
-      hand(el);
-    },
-    [hand],
-  );
-  useEffect(() => {
-    drop.current = dropIn;
-  }, [dropIn]);
-
-  useLayoutEffect(() => {
-    const el = tube.current;
-    if (!el) return;
-    const read = () => setSize({ w: el.clientWidth, u: (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16 });
-    read();
-    const ro = new ResizeObserver(read);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  // keyboard, and fingers: both name the bead themselves
-  const [touched, setTouched] = useState<string | null>(null);
-  const chosen = p.picked ? (beads.find((b) => b.items.some((i) => i.id === p.picked))?.id ?? null) : touched;
-  useEffect(() => {
-    select(chosen);
-    if (!chosen) return;
-    return () => select(null);
-  }, [chosen, select]);
-  const glow = p.hovered ? (beads.find((b) => b.items.some((i) => i.id === p.hovered))?.id ?? null) : null;
-  useEffect(() => {
-    light(glow);
-  }, [glow, light]);
-  useEffect(() => {
-    if (!touched) return;
-    const off = (e: PointerEvent) => {
-      if (!(e.target as Element).closest?.("[data-lens]") && !tube.current?.contains(e.target as Node)) setTouched(null);
-    };
-    const gone = () => setTouched(null);
-    document.addEventListener("pointerdown", off, true);
-    document.addEventListener("scroll", gone, true);
-    return () => {
-      document.removeEventListener("pointerdown", off, true);
-      document.removeEventListener("scroll", gone, true);
-    };
-  }, [touched]);
-
-  // the page scrolls: the tube leaves before it slides behind the header
-  const [line, passed] = useScrolledAway<HTMLDivElement>(76);
-  const gone = passed || p.away;
-
-  const words = useUnderSlab<HTMLDivElement>();
-  const byTouch = useRef(false);
   const open = (b: Bead) => {
     if (b.items.length === 1) p.play(bookmarkAt(b.items[0]));
     else p.onReveal(b.items[0].id);
   };
-  const press = (x: number) => {
-    const r = tube.current!.getBoundingClientRect();
-    if (byTouch.current) {
-      const x0 = r.x + r.height / 2 + 5;
-      const w = r.width - r.height - 10;
-      const near = beads.map((b) => ({ b, d: Math.abs(x0 + (b.t / D) * w - x) })).sort((a, b) => a.d - b.d)[0];
-      if (near && near.d < 20 * size.u) {
-        if (touched === near.b.id) open(near.b);
-        else setTouched(near.b.id);
-        return;
-      }
-    }
-    const hit = at(x);
-    const bead = hit && "id" in hit ? beads.find((b) => b.id === hit.id) : null;
-    if (bead) {
-      open(bead);
-      return;
-    }
-    const s = hit && "time" in hit ? hit.time : ((x - r.x) / r.width) * D;
-    const { lane, t: from } = laneAt(lanes, s);
-    p.play({ disc: lane.disc, t: from });
-  };
+  const beadOf = (id: string | null) => (id && beads.find((b) => b.items.some((i) => i.id === id))?.id) || null;
+  const { frame, active, dropIn } = useTube<Bead>({
+    tube, hold, u: size.u, duration: D, position: p.position, marks: beads, format, flat: p.flat, away: p.away, picked: beadOf(p.picked), glow: beadOf(p.hovered), onOpen: open,
+    onPlace: (s) => {
+      const { lane, t: from } = laneAt(lanes, s);
+      p.play({ disc: lane.disc, t: from });
+    },
+  });
+  useEffect(() => {
+    drop.current = dropIn;
+  }, [dropIn]);
+  const words = useUnderSlab<HTMLDivElement>();
 
-  const active = beads.find((b) => b.id === lit) ?? null;
   if (!D) return null;
-  const inset = (s: number) => ({ "--at": s / D }) as CSSProperties;
 
   return (
-    <>
-      <div ref={line} className={styles.timeline} data-glass-hidden={gone || undefined}>
-        <div className={styles.tubeBox}>
-          <Glass
-            ref={tubeRef}
-            shape="track"
-            layer="stage"
-            className={styles.tube}
-            role="group"
-            aria-label={t("timeline")}
-            onPointerDown={(e: React.PointerEvent) => {
-              byTouch.current = e.pointerType === "touch";
-            }}
-            onClick={(e: React.MouseEvent) => press(e.clientX)}
-          >
-            {p.flat && p.position != null && <i className={styles.flatFill} style={inset(p.position)} />}
-            {p.flat && marks.map((b) => (
-              <button
-                key={b.id} type="button" className={styles.flatBead} style={{ ...inset(onTube(lanes, b)), background: look(b.iconType).color }}
-                title={`${clock(b.timestampSeconds)} ${b.note ?? look(b.iconType).label}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  p.play(bookmarkAt(b));
-                }}
-              />
-            ))}
-          </Glass>
-          {lanes.length > 1 && (
-            <div ref={words} className={styles.lanes} aria-hidden>
-              {lanes.map((l, i) => (
-                <span key={l.disc} style={inset(l.start)} data-first={i === 0 || undefined}>
-                  {l.label}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-        <span className={styles.end} aria-hidden>{clock(D)}</span>
-      </div>
-      {!p.flat && (
-        <Overlay host={p.host}>
-          {beads.map((b) => (
-            <i key={b.id} ref={iconRef(b.id)} className={styles.bead}>
-              {b.items.length > 1 ? b.items.length : countOf(b.id) > 1 ? countOf(b.id) : look(b.items[0].iconType).icon}
-            </i>
+    <TubeFrame<Bead>
+      {...frame} host={p.host} flat={p.flat} marks={beads} label={t("timeline")} onLens={() => active && open(active)}
+      icon={(b, count) => (b.items.length > 1 ? b.items.length : count > 1 ? count : look(b.items[0].iconType).icon)}
+      end={<span className={styles.end} aria-hidden>{clock(D)}</span>}
+      over={lanes.length > 1 && (
+        <div ref={words} className={styles.lanes} aria-hidden>
+          {lanes.map((l, i) => (
+            <span key={l.disc} style={inset(l.start / D)} data-first={i === 0 || undefined}>
+              {l.label}
+            </span>
           ))}
-          <div ref={tipRef} className={styles.tip} />
-          <div
-            ref={lensRef}
-            data-lens
-            className={styles.lens}
-            onClick={() => active && open(active)}
-          >
-            <div data-lens-text className={styles.lensText} onClick={(e) => e.stopPropagation()}>
-              {active && active.items.length === 1 && (
-                <One
-                  b={active.items[0]} look={look} disc={lanes.length > 1 ? (lanes.find((l) => l.disc === (active.items[0].discNumber ?? 1))?.label ?? null) : null}
-                  onPlay={() => p.play(bookmarkAt(active.items[0]))}
-                  onEdit={() => p.onEdit(active.items[0])}
-                  onRemove={() => p.onRemove(active.items[0])}
-                />
-              )}
-              {active && active.items.length > 1 && (
-                <>
-                  <div className={styles.lensHead}>
-                    <span>{t("bookmarkCount", { count: active.items.length })}</span>
-                    <time>{clock(active.items[0].timestampSeconds)}</time>
-                  </div>
-                  <ul className={styles.lensList}>
-                    {active.items.slice(0, LIST).map((b) => (
-                      <li key={b.id}>
-                        <button type="button" className="focus-ring" onClick={() => p.play(bookmarkAt(b))}>
-                          <i style={{ color: look(b.iconType).color }}>{look(b.iconType).icon}</i>
-                          <span>{b.note || look(b.iconType).label}</span>
-                          <time>{clock(b.timestampSeconds)}</time>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                  {active.items.length > LIST && (
-                    <button type="button" className={cn(styles.lensMore, "focus-ring")} onClick={() => p.onReveal(active.items[LIST].id)}>
-                      {t("moreBelow", { count: active.items.length - LIST })}
-                    </button>
-                  )}
-                </>
-              )}
-            </div>
-          </div>
-        </Overlay>
+        </div>
       )}
-    </>
+      plain={
+        <>
+          {p.position != null && <i className={styles.flatFill} style={inset(p.position / D)} />}
+          {marks.map((b) => (
+            <button
+              key={b.id} type="button" className={styles.flatBead} style={{ ...inset(onTube(lanes, b) / D), background: look(b.iconType).color }}
+              title={`${clock(b.timestampSeconds)} ${b.note ?? look(b.iconType).label}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                p.play(bookmarkAt(b));
+              }}
+            />
+          ))}
+        </>
+      }
+    >
+      {active && active.items.length === 1 && (
+        <One
+          b={active.items[0]} look={look} disc={lanes.length > 1 ? (lanes.find((l) => l.disc === (active.items[0].discNumber ?? 1))?.label ?? null) : null}
+          onPlay={() => p.play(bookmarkAt(active.items[0]))}
+          onEdit={() => p.onEdit(active.items[0])}
+          onRemove={() => p.onRemove(active.items[0])}
+        />
+      )}
+      {active && active.items.length > 1 && (
+        <>
+          <div className={styles.lensHead}>
+            <span>{t("bookmarkCount", { count: active.items.length })}</span>
+            <time>{clock(active.items[0].timestampSeconds)}</time>
+          </div>
+          <ul className={styles.lensList}>
+            {active.items.slice(0, LIST).map((b) => (
+              <li key={b.id}>
+                <button type="button" className="focus-ring" onClick={() => p.play(bookmarkAt(b))}>
+                  <i style={{ color: look(b.iconType).color }}>{look(b.iconType).icon}</i>
+                  <span>{b.note || look(b.iconType).label}</span>
+                  <time>{clock(b.timestampSeconds)}</time>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {active.items.length > LIST && (
+            <button type="button" className={cn(styles.lensMore, "focus-ring")} onClick={() => p.onReveal(active.items[LIST].id)}>
+              {t("moreBelow", { count: active.items.length - LIST })}
+            </button>
+          )}
+        </>
+      )}
+    </TubeFrame>
   );
 }
 
@@ -281,6 +182,3 @@ function One({ b, look, disc, onPlay, onEdit, onRemove }: { b: Bookmark; look: P
     </>
   );
 }
-
-/** Layer whose origin is the corner of the window: the engine writes window coordinates. */
-const Overlay = ({ host, children }: { host: HTMLElement | null; children: React.ReactNode }) => host && createPortal(<div className={styles.overlay}>{children}</div>, host);

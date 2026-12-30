@@ -22,11 +22,18 @@ export interface WallMovie {
   isWatched?: boolean | null;
   dateAdded?: string | null;
   ageAtRelease?: number | null;
+  // shows
+  seasonCount?: number | null;
+  episodeCount?: number | null;
+  /** The episode this card stands for; everything else is about the show. */
+  episode?: { id: string; season: number; number: number; title?: string | null; still?: string | null };
   // continue watching
   progress?: number;
   playbackPositionSeconds?: number | null;
   discLabel?: string | null;
   currentDisc?: number;
+  /** Next in line, but not started yet. */
+  fresh?: boolean;
 }
 
 export interface WallPerson {
@@ -38,16 +45,21 @@ export interface WallPerson {
   personalRating?: number | null;
   isFavorite?: boolean;
   movieCount: number;
+  /** In the TV area, instead of movieCount. */
+  showCount?: number;
 }
 
-/** A title with a poster. */
+/** Titles have a poster and a cast, people a portrait and titles. */
+export type TitleKind = "movie" | "show";
+export type PersonKind = "person" | "tvPerson";
+
 export interface TitleEntry {
-  kind: "movie";
+  kind: TitleKind;
   section: "grid" | "continue";
   movie: WallMovie;
 }
 export interface PersonEntry {
-  kind: "person";
+  kind: PersonKind;
   section: "grid";
   person: WallPerson;
 }
@@ -82,7 +94,17 @@ export interface ItemText {
   left: (n: number) => string;
   films: (n: number) => string;
   age: (n: number) => string;
+  // only where shows are listed
+  seasons?: (n: number) => string;
+  episodes?: (n: number) => string;
+  /** "S2 E5" */
+  place?: (season: number, episode: number) => string;
 }
+
+/** Preference that switches the own rating on the slab and the caption. */
+const BADGE: Record<StageKind, keyof UserPreferences> = {
+  movie: "showMovieRatingBadge", show: "showTvShowRatingBadge", person: "showPersonRatingBadge", tvPerson: "showPersonRatingBadge",
+};
 
 export function resolutionLabel(w?: number | null, h?: number | null): string | null {
   const W = w || 0;
@@ -108,47 +130,54 @@ const plain = (text: string): PlateRun => ({ text, size: M * 0.96, weight: 480, 
 
 export function toItem(e: WallEntry, t: ItemText, prefs: Partial<UserPreferences> | undefined, captions = false): StageItem {
   const fx = prefs?.showTierEffects !== false;
+  const badge = prefs?.[BADGE[e.kind]] !== false;
   if (!isTitle(e)) {
     const p = e.person;
     const mine = p.personalRating && p.personalRating > 0 ? p.personalRating : null;
-    const showMine = mine != null && prefs?.showPersonRatingBadge !== false;
+    const showMine = mine != null && badge;
+    const credits = p.showCount ?? p.movieCount;
     return {
       key: `p:${p.id}`, id: p.id, kind: e.kind, title: p.name,
       poster: p.photoPath ?? typePoster(p.name), blur: p.photoBlur ?? null, still: null,
       rating: fx ? mine : null,
-      rows: [...(showMine ? [mineRuns(t, mine)] : []), [plain(t.films(p.movieCount))]],
+      rows: [...(showMine ? [mineRuns(t, mine)] : []), [plain(t.films(credits))]],
       label: p.photoPath && !captions ? { title: p.name, align: "center", lines: 2 } : undefined,
-      caption: captions ? { title: p.name, sub: t.films(p.movieCount), right: showMine ? mine.toFixed(1) : undefined, tier: fx ? tierIndex(mine) : 0 } : undefined,
-      version: `p:${p.id}|${p.name}|${showMine ? mine : ""}|${fx}|${p.movieCount}|${t.locale}`,
+      caption: captions ? { title: p.name, sub: t.films(credits), right: showMine ? mine.toFixed(1) : undefined, tier: fx ? tierIndex(mine) : 0 } : undefined,
+      version: `p:${p.id}|${p.name}|${showMine ? mine : ""}|${fx}|${credits}|${t.locale}`,
     };
   }
   const m = e.movie;
   const mine = m.personalRating && m.personalRating > 0 ? m.personalRating : null;
-  const showMine = mine != null && prefs?.showMovieRatingBadge !== false;
+  const showMine = mine != null && badge;
   const minutes = m.runtimeMinutes ?? (m.runtimeSeconds ? Math.round(m.runtimeSeconds / 60) : 0);
   if (e.section === "continue") {
     const title = m.discLabel ? `${m.discLabel} · ${m.title}` : m.title;
     const done = (m.progress ?? 0) / 100;
     const left = minutes ? Math.max(1, Math.round(minutes * (1 - done))) : 0;
-    const sub = left && done > 0 ? t.left(left) : m.year ? String(m.year) : undefined;
+    const ep = m.episode;
+    const rest = left && done > 0 ? t.left(left) : ep ? ep.title : m.year ? String(m.year) : undefined;
+    const sub = [ep && t.place?.(ep.season, ep.number), rest].filter(Boolean).join(" · ") || undefined;
+    const still = ep?.still ?? m.fanartPath ?? null;
     return {
-      key: `c:${m.id}`, id: m.id, kind: e.kind, title, poster: m.posterPath ?? typePoster(m.title), blur: m.posterBlur ?? null, still: m.fanartPath ?? null,
+      key: `c:${m.id}`, id: m.id, kind: e.kind, title, poster: m.posterPath ?? typePoster(m.title), blur: m.posterBlur ?? null, still, behind: m.fanartPath,
       rating: null, wide: true, progress: done, rows: sub ? [[plain(sub)]] : [],
       label: { title, sub, align: "left", lines: 1 },
-      version: `c:${m.id}|${title}|${sub}|${t.locale}`,
+      version: `c:${m.id}|${title}|${sub}|${still}|${t.locale}`,
     };
   }
   const res = prefs?.showResolutionBadge !== false ? resolutionLabel(m.videoWidth, m.videoHeight) : null;
   const ratings = [...(showMine ? mineRuns(t, mine) : []), ...(m.communityRating ? tmdbRuns(m.communityRating) : [])];
-  const facts = [...(m.year ? [plain(String(m.year))] : []), ...(minutes ? [plain(t.minutes(minutes))] : []), ...(res ? [plain(res)] : [])];
+  const facts = [...(m.year ? [plain(String(m.year))] : []), ...(minutes ? [plain(t.minutes(minutes))] : []), ...(res ? [plain(res)] : []),
+    ...(m.seasonCount && t.seasons ? [plain(t.seasons(m.seasonCount))] : [])];
+  const episodes = m.episodeCount && t.episodes ? [plain(t.episodes(m.episodeCount))] : []; // a row of its own: with the year and the seasons it is too long for a slab
   const age = m.ageAtRelease != null ? [plain(t.age(m.ageAtRelease))] : [];
   const score = showMine ? mine.toFixed(1) : m.communityRating ? m.communityRating.toFixed(1) : undefined;
   return {
     key: `m:${m.id}`, id: m.id, kind: e.kind, title: m.title, poster: m.posterPath ?? (m.fanartPath ? stillPoster(m.fanartPath) : typePoster(m.title, m.year ? String(m.year) : "")), blur: m.posterBlur ?? null, still: m.fanartPath ?? null,
     rating: fx ? mine : null,
-    rows: [ratings, facts, age].filter((r) => r.length),
+    rows: [ratings, facts, episodes, age].filter((r) => r.length),
     caption: captions ? { title: m.title, sub: m.year ? String(m.year) : undefined, right: score, tier: fx && showMine ? tierIndex(mine) : 0 } : undefined,
     label: m.posterPath || !m.fanartPath || captions ? undefined : { title: m.title, sub: m.year ? String(m.year) : undefined, align: "center", lines: 3 },
-    version: `m:${m.id}|${m.title}|${showMine ? mine : ""}|${m.communityRating ?? ""}|${m.year ?? ""}|${minutes}|${res}|${m.ageAtRelease ?? ""}|${fx}|${t.locale}`,
+    version: `m:${m.id}|${m.title}|${showMine ? mine : ""}|${m.communityRating ?? ""}|${m.year ?? ""}|${minutes}|${res}|${m.ageAtRelease ?? ""}|${m.seasonCount ?? ""}|${m.episodeCount ?? ""}|${fx}|${t.locale}`,
   };
 }

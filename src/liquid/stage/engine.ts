@@ -656,7 +656,7 @@ export class StageEngine {
     const tile = field?.byIndex(index);
     const item = tile?.item;
     if (!field || !scenes || !tile || !item) return false;
-    const s: StageScene = scene ?? { id: item.id, kind: item.kind, still: item.still, poster: item.poster, blur: item.blur, rating: item.rating };
+    const s: StageScene = scene ?? { id: item.id, kind: item.kind, still: item.behind ?? item.still, poster: item.poster, blur: item.blur, rating: item.rating };
     if (this.flood.x > 0.02) this.flood.set(0); // still closing the last one: start over from here
     this.selected = index;
     this.opened = { index, id: item.id };
@@ -829,7 +829,7 @@ export class StageEngine {
       const item = s.item(k);
       if (item?.box) return null;
       if (!item) s.request(k);
-      else this.prefetchStill(item.still);
+      else this.prefetchStill(item.behind ?? item.still);
       return item;
     };
     return { prev: get(i - 1), next: get(i + 1) };
@@ -1497,7 +1497,7 @@ export class StageEngine {
       if (dock)
         this.stillTimer = window.setTimeout(() => {
           this.field?.sharpen(dock.item);
-          this.prefetchStill(dock.item.still);
+          this.prefetchStill(dock.item.behind ?? dock.item.still);
         }, 110);
     }
     // keep it from being thrown out while it is in use

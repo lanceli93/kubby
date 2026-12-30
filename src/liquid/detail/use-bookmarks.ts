@@ -7,31 +7,46 @@ import { fetchOk } from "@/components/shared/use-error-toast";
 import type { Bookmark } from "./types";
 
 const UNDO_MS = 6000;
-const NONE: Bookmark[] = [];
 
 export type BookmarkEdit = { iconType: string; tags: string[]; note: string };
 
+/** Where bookmarks come from and where each one is changed. Keep it stable. */
+export interface BookmarkSource<B extends Bookmark> {
+  /** Query key of the list. */
+  key: readonly string[];
+  list: string;
+  one: (b: B) => string;
+  order: (a: B, b: B) => number;
+}
+
+export const filmBookmarks = (movieId: string): BookmarkSource<Bookmark> => ({
+  key: ["movie-bookmarks", movieId],
+  list: `/api/movies/${movieId}/bookmarks`,
+  one: (b) => `/api/movies/${movieId}/bookmarks/${b.id}`,
+  order: (a, b) => (a.discNumber ?? 1) - (b.discNumber ?? 1) || a.timestampSeconds - b.timestampSeconds,
+});
+
 /**
- * My bookmarks of one film. Deleting hides at once and really deletes when the
- * undo time is over, or when the page goes away.
+ * My bookmarks of one film or show. Deleting hides at once and really deletes
+ * when the undo time is over, or when the page goes away.
  */
-export function useBookmarks(movieId: string, onError: (text: string) => void) {
+export function useBookmarks<B extends Bookmark>(source: BookmarkSource<B>, onError: (text: string) => void) {
   const client = useQueryClient();
   const tm = useTranslations("metadata");
-  const key = useMemo(() => ["movie-bookmarks", movieId], [movieId]);
-  const { data, isSuccess } = useQuery<Bookmark[]>({
+  const { key, one } = source;
+  const { data, isSuccess } = useQuery<B[]>({
     queryKey: key,
     queryFn: async () => {
-      const r = await fetch(`/api/movies/${movieId}/bookmarks`);
+      const r = await fetch(source.list);
       if (!r.ok) throw new Error("bookmarks");
       return r.json();
     },
   });
-  const [removed, setRemoved] = useState<Bookmark | null>(null);
-  const pending = useRef<{ id: string; timer: number } | null>(null);
+  const [removed, setRemoved] = useState<B | null>(null);
+  const pending = useRef<{ mark: B; timer: number } | null>(null);
 
   const drop = useCallback(
-    (id: string) => client.setQueryData<Bookmark[]>(key, (l) => l?.filter((b) => b.id !== id)),
+    (id: string) => client.setQueryData<B[]>(key, (l) => l?.filter((b) => b.id !== id)),
     [client, key],
   );
   const commit = useCallback(() => {
@@ -39,14 +54,14 @@ export function useBookmarks(movieId: string, onError: (text: string) => void) {
     if (!p) return;
     clearTimeout(p.timer);
     pending.current = null;
-    drop(p.id);
+    drop(p.mark.id);
     setRemoved(null);
-    fetchOk(`/api/movies/${movieId}/bookmarks/${p.id}`, { method: "DELETE", keepalive: true })
+    fetchOk(one(p.mark), { method: "DELETE", keepalive: true })
       .catch(() => {
         onError(tm("deleteFailed"));
         void client.invalidateQueries({ queryKey: key });
       });
-  }, [client, drop, key, movieId, onError, tm]);
+  }, [client, drop, key, one, onError, tm]);
 
   // leaving the page or closing the tab ends the undo time
   const last = useRef(commit);
@@ -63,9 +78,9 @@ export function useBookmarks(movieId: string, onError: (text: string) => void) {
   }, []);
 
   const remove = useCallback(
-    (b: Bookmark) => {
+    (b: B) => {
       commit(); // one undo at a time
-      pending.current = { id: b.id, timer: window.setTimeout(() => last.current(), UNDO_MS) };
+      pending.current = { mark: b, timer: window.setTimeout(() => last.current(), UNDO_MS) };
       setRemoved(b);
     },
     [commit],
@@ -77,18 +92,16 @@ export function useBookmarks(movieId: string, onError: (text: string) => void) {
   }, []);
 
   const save = useMutation({
-    mutationFn: ({ id, edit }: { id: string; edit: BookmarkEdit }) =>
-      fetchOk(`/api/movies/${movieId}/bookmarks/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(edit) }),
-    onMutate: ({ id, edit }) => {
-      client.setQueryData<Bookmark[]>(key, (l) => l?.map((b) => (b.id === id ? { ...b, ...edit } : b)));
+    mutationFn: ({ mark, edit }: { mark: B; edit: BookmarkEdit }) =>
+      fetchOk(one(mark), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(edit) }),
+    onMutate: ({ mark, edit }) => {
+      client.setQueryData<B[]>(key, (l) => l?.map((b) => (b.id === mark.id ? { ...b, ...edit } : b)));
     },
     onError: () => onError(tm("saveFailed")),
     onSettled: () => void client.invalidateQueries({ queryKey: key }),
   });
 
-  const bookmarks = useMemo(() => {
-    const l = (data ?? NONE).filter((b) => b.id !== removed?.id);
-    return l.sort((a, b) => (a.discNumber ?? 1) - (b.discNumber ?? 1) || a.timestampSeconds - b.timestampSeconds);
-  }, [data, removed]);
-  return { bookmarks, loaded: isSuccess, removed, remove, undo, save: (id: string, edit: BookmarkEdit) => save.mutate({ id, edit }) };
+  const { order } = source;
+  const bookmarks = useMemo(() => (data ?? []).filter((b) => b.id !== removed?.id).sort(order), [data, removed, order]);
+  return { bookmarks, loaded: isSuccess, removed, remove, undo, save: (mark: B, edit: BookmarkEdit) => save.mutate({ mark, edit }) };
 }

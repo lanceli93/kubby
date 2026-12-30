@@ -15,6 +15,7 @@ export type ArtEntity = "movie" | "person" | "tvshow";
 
 const API: Record<ArtEntity, string> = { movie: "/api/movies", person: "/api/people", tvshow: "/api/tv" };
 const KEY: Record<ArtEntity, string> = { movie: "movie", person: "person", tvshow: "tv-show" };
+const LIST: Record<ArtEntity, string> = { movie: "movies", person: "people", tvshow: "tv-shows" };
 
 /** Upload and delete a poster or still. Both take effect at once. */
 export function useArtwork(entity: ArtEntity, id: string) {
@@ -22,7 +23,7 @@ export function useArtwork(entity: ArtEntity, id: string) {
   const settle = async () => {
     await client.invalidateQueries({ queryKey: [KEY[entity], id] });
     // Walls and lists show the same pictures; photos also sit in film casts.
-    void client.invalidateQueries({ queryKey: [entity === "person" ? "people" : "movies"] });
+    void client.invalidateQueries({ queryKey: [LIST[entity]] });
     if (entity === "person") void client.invalidateQueries({ queryKey: ["movie"] });
   };
   return {

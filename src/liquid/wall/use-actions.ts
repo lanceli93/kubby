@@ -8,6 +8,9 @@ import type { Player } from "@/lib/external-player";
 import { KINDS, type StageKind } from "../domains";
 import { useLaunch } from "../player/use-launch";
 import { usePlayer } from "../player/use-player";
+import { wallOf } from "./domain";
+import type { TitleEntry } from "./items";
+import { TILES } from "./kinds";
 
 type Kind = StageKind;
 
@@ -15,6 +18,7 @@ type Kind = StageKind;
 export function useWallActions() {
   const client = useQueryClient();
   const t = useTranslations("metadata");
+  const tp = useTranslations("player");
   const router = useRouter();
   const { current, other } = usePlayer();
   const { launch, notice } = useLaunch();
@@ -30,6 +34,12 @@ export function useWallActions() {
     });
   };
 
+  /** The row of what is being watched; for films it is one of their lists already. */
+  const refreshWatching = (kind: Kind) => {
+    const { title, watching } = wallOf(kind);
+    if (kind === title && watching.key[0] !== KINDS[kind].list) void client.invalidateQueries({ queryKey: watching.key });
+  };
+
   const userData = useMutation({
     mutationFn: ({ kind, id, body }: { kind: Kind; id: string; body: Record<string, unknown>; change?: Record<string, unknown> }) =>
       fetchOk(`${KINDS[kind].api}/${id}/user-data`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
@@ -39,6 +49,7 @@ export function useWallActions() {
     onError: () => showError(t("actionFailed")),
     onSettled: (_d, _e, { kind, id }) => {
       void client.invalidateQueries({ queryKey: [KINDS[kind].list] });
+      refreshWatching(kind);
       void client.invalidateQueries({ queryKey: [KINDS[kind].one, id] });
     },
   });
@@ -49,6 +60,7 @@ export function useWallActions() {
     onSuccess: (_d, { kind }) => {
       // titles and people of a domain list each other
       for (const k of Object.values(KINDS)) if (k.domain === KINDS[kind].domain) void client.invalidateQueries({ queryKey: [k.list] });
+      refreshWatching(kind);
       void client.invalidateQueries({ queryKey: ["libraries"] });
     },
     onError: () => showError(t("deleteFailed")),
@@ -63,20 +75,26 @@ export function useWallActions() {
     other,
     launch,
     /** In the default player, or in the one named, just this once. */
-    play: (m: { id: string; currentDisc?: number; playbackPositionSeconds?: number | null }, resume: boolean, player: Player = current) => {
-      const disc = m.currentDisc && m.currentDisc > 1 ? m.currentDisc : null;
-      const here = () => router.push(`/movies/${m.id}/play${disc ? `?disc=${disc}` : ""}`);
-      if (player === "web") here();
-      else void launch(player, `/api/movies/${m.id}`, { disc, t: resume ? (m.playbackPositionSeconds ?? undefined) : undefined }, here);
+    play: async ({ kind, section, movie }: TitleEntry, player: Player = current) => {
+      try {
+        const it = await TILES[kind].play?.(movie, section === "continue");
+        if (!it) return showError(tp("nothing"));
+        const here = () => router.push(it.page);
+        if (player === "web") here();
+        else void launch(player, it.api, it.at, here);
+      } catch {
+        showError(t("actionFailed"));
+      }
     },
     favorite: (kind: Kind, id: string, on: boolean) => userData.mutate({ kind, id, body: { isFavorite: on }, change: { isFavorite: on } }),
     watched: (id: string, on: boolean) => userData.mutate({ kind: "movie", id, body: { isPlayed: on }, change: { isWatched: on } }),
     rate: (kind: Kind, id: string, rating: number | null, dims?: Record<string, number> | null) =>
       userData.mutate({ kind, id, body: { personalRating: rating, dimensionRatings: dims }, change: { personalRating: rating } }),
-    /** Clears the resume point, so the film leaves the row. */
-    dismiss: (id: string) => {
-      client.setQueryData(["movies", "continue-watching"], (old: { id: string }[] | undefined) => old?.filter((m) => m.id !== id));
-      userData.mutate({ kind: "movie", id, body: { playbackPositionSeconds: 0, currentDisc: 1 } });
+    /** Out of the row of what is being watched. */
+    dismiss: (kind: Kind, id: string) => {
+      const { key, read, leave } = wallOf(kind).watching;
+      client.setQueryData(key, (old: unknown[] | undefined) => old?.filter((row) => read([row])[0].id !== id));
+      userData.mutate({ kind, id, body: leave.body });
     },
     remove: (kind: Kind, id: string, files: boolean) => remove.mutate({ kind, id, files }),
   };

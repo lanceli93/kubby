@@ -61,6 +61,10 @@ export interface StripGrid {
   gap?: number;
   /** Rows shown before "show all". */
   rows?: number;
+  /** A cell that is among them; the rows then start with its own instead of the first. */
+  from?: number;
+  /** Words above them for the cells left out there. */
+  above?: (count: number) => string;
 }
 
 const HERE = { current: null };
@@ -103,8 +107,9 @@ export function Strip({ items, render, label, height, gap = 0.85, grid, reveal, 
         : [];
       const all = list.length ? row + 1 : 0;
       const rows = open ? all : Math.min(all, grid.rows ?? all);
-      const shown = rows < all ? list.filter((c) => c.row < rows) : list;
-      return { list: shown, h, unit, size: Math.max(0, rows * (h + g) - g), hidden: list.length - shown.length };
+      const top = rows < all ? Math.min(list[grid.from ?? 0]?.row ?? 0, all - rows) : 0;
+      const shown = rows < all ? list.filter((c) => c.row >= top && c.row < top + rows).map((c) => ({ ...c, y: c.y - top * (h + g) })) : list;
+      return { list: shown, first: top ? list.findIndex((c) => c.row === top) : 0, h, unit, size: Math.max(0, rows * (h + g) - g), hidden: list.length - shown.length };
     }
     let x = 0;
     const list = items.map((it) => {
@@ -112,8 +117,9 @@ export function Strip({ items, render, label, height, gap = 0.85, grid, reveal, 
       x += c.w + gap * rem;
       return c;
     });
-    return { list, h: height * rem, unit: 0, size: Math.max(0, x - gap * rem), hidden: 0 };
+    return { list, first: 0, h: height * rem, unit: 0, size: Math.max(0, x - gap * rem), hidden: 0 };
   }, [items, grid, inner, rem, height, gap, open]);
+  const { first } = cells; // the list may start further down
   const count = cells.list.length;
 
   // ── which part is on screen
@@ -187,11 +193,28 @@ export function Strip({ items, render, label, height, gap = 0.85, grid, reveal, 
     };
   }, [phone, wraps, slide]);
 
+  // ── unfolding puts rows above the ones on screen: they stay where they are
+  const track = useRef<HTMLDivElement>(null);
+  const stay = useRef<{ key: string; y: number } | null>(null);
+  const unfold = () => {
+    if (first > 0 && track.current) stay.current = { key: items[first].key, y: track.current.getBoundingClientRect().top };
+    setCurrent((c) => c + first);
+    setOpen(true);
+  };
+  useIso(() => {
+    const at = stay.current;
+    const page = track.current?.closest<HTMLElement>("[data-scene-scroll]");
+    if (!at || !open || !page || !track.current) return;
+    stay.current = null;
+    const cell = cells.list[items.findIndex((x) => x.key === at.key)];
+    if (cell) page.scrollTop += track.current.getBoundingClientRect().top + cell.y - at.y;
+  }, [cells, open, items]);
+
   // ── arrow keys: one tab stop, arrows move inside
   const wantFocus = useRef(-1);
   useEffect(() => {
     if (wantFocus.current < 0) return;
-    const el = box.current?.querySelector<HTMLElement>(`[data-tile="${wantFocus.current}"]`);
+    const el = box.current?.querySelector<HTMLElement>(`[data-tile="${wantFocus.current + first}"]`);
     if (!el) return;
     wantFocus.current = -1;
     el.focus({ preventScroll: true });
@@ -208,7 +231,7 @@ export function Strip({ items, render, label, height, gap = 0.85, grid, reveal, 
     const el = box.current;
     if (!el) return;
     if (wraps) {
-      if (!phone) keepInView(el, cells.list[i].y, cells.h, rem);
+      if (!phone) keepInView(track.current ?? el, cells.list[i].y, cells.h, rem);
       return;
     }
     const css = getComputedStyle(el);
@@ -224,15 +247,15 @@ export function Strip({ items, render, label, height, gap = 0.85, grid, reveal, 
   // ── asked to show one cell
   useEffect(() => {
     if (!reveal) return;
-    const i = items.findIndex((x) => x.key === reveal.key);
+    const i = items.findIndex((x) => x.key === reveal.key) - first;
     const el = box.current;
-    if (i < 0 || !el) return;
+    if (i < -first || !el) return;
     if (!wraps) {
       slide((cells.list[i]?.x ?? 0) - 2 * rem);
       return;
     }
     const c = cells.list[i];
-    if (c) keepInView(el, c.y, cells.h, rem, true);
+    if (c) keepInView(track.current ?? el, c.y, cells.h, rem, true);
     else if (inner) setOpen(true); // runs again with every row laid out
     // `cells` only matters while the row is still hidden
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -247,18 +270,23 @@ export function Strip({ items, render, label, height, gap = 0.85, grid, reveal, 
     const c = cells.list[i];
     const tab = wraps || (stop >= from && stop < to) ? stop : from;
     cellsOut.push(
-      <div key={items[i].key} role="listitem" className={styles.cell} style={{ transform: `translate(${c.x}px, ${c.y}px)`, width: c.w }}>
-        {render(i, { width: c.w, unit: cells.unit, clip: wraps ? HERE : box, focus: { "data-tile": i, tabIndex: i === tab ? 0 : -1, onFocus: () => setCurrent(i) } })}
+      <div key={items[first + i].key} role="listitem" className={styles.cell} style={{ transform: `translate(${c.x}px, ${c.y}px)`, width: c.w }}>
+        {render(first + i, { width: c.w, unit: cells.unit, clip: wraps ? HERE : box, focus: { "data-tile": first + i, tabIndex: i === tab ? 0 : -1, onFocus: () => setCurrent(i) } })}
       </div>,
     );
   }
   return (
     <div className={cn(styles.strip, className)} ref={box} role="list" aria-label={label} data-grid={wraps ? "" : undefined} onKeyDown={onKeyDown}>
-      <div className={styles.track} style={wraps ? { height: cells.size } : { width: cells.size, height: cells.h }}>
+      {first > 0 && (
+        <button type="button" className={cn(styles.all, styles.above, "focus-ring")} onClick={unfold}>
+          {grid?.above?.(first)}
+        </button>
+      )}
+      <div ref={track} className={styles.track} style={wraps ? { height: cells.size } : { width: cells.size, height: cells.h }}>
         {cellsOut}
       </div>
       {wraps && (cells.hidden > 0 || (open && !!grid?.rows)) && (
-        <button type="button" className={cn(styles.all, "focus-ring")} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button type="button" className={cn(styles.all, "focus-ring")} aria-expanded={open} onClick={() => (open ? setOpen(false) : unfold())}>
           {open ? t("less") : t("showAll", { count: items.length })}
         </button>
       )}

@@ -16,7 +16,8 @@ import styles from "./detail.module.css";
 
 interface Props {
   bookmark: Bookmark;
-  disc: string | null;
+  /** Which disc or episode it is in, where there are several. */
+  place: string | null;
   look: (type: string | null | undefined) => BookmarkLook;
   custom: CustomIcon[];
   /** Icon types switched off in the preferences. */
@@ -27,7 +28,7 @@ interface Props {
 }
 
 /** Type, tags and note of one bookmark, under its picture. */
-export function BookmarkEditor({ bookmark: b, disc, look, custom, disabled, onSave, onRemove, onClose }: Props) {
+export function BookmarkEditor({ bookmark: b, place, look, custom, disabled, onSave, onRemove, onClose }: Props) {
   const t = useTranslations("detail");
   const tm = useTranslations("movies");
   const tc = useTranslations("common");
@@ -61,7 +62,7 @@ export function BookmarkEditor({ bookmark: b, disc, look, custom, disabled, onSa
         <div className={styles.editorForm}>
           <DialogTitle className="flex items-baseline gap-3">
             {tm("editBookmark")}
-            <span className={styles.editorTime}>{disc ? `${disc}  ` : ""}{clock(b.timestampSeconds)}</span>
+            <span className={styles.editorTime}>{place ? `${place}  ` : ""}{clock(b.timestampSeconds)}</span>
           </DialogTitle>
           <div className="mt-icons" role="radiogroup" aria-label={tm("bookmarkType")}>
             {kinds.map((id) => {

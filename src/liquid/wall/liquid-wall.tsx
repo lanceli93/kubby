@@ -9,7 +9,7 @@ import { useIsAdmin } from "@/hooks/use-is-admin";
 import { DOMAINS, KINDS } from "../domains";
 import { arrivedByHistory, getStage, isWallPath, markOpenedFromWall, sceneHref, useStageSnapshot } from "../stage/liquid-stage";
 import { modalOpen } from "../stage/engine";
-import type { WallSource } from "../stage/types";
+import type { StageItem, WallSource } from "../stage/types";
 import { CINEMA, useWallDomain, useWallWords, WallDomainProvider, type WallDomain } from "./domain";
 import { COMPACT, WALL_SEARCH_ID, WallControls, type OpenPanel } from "./controls";
 import { useWallLibraries } from "./filter-panel";
@@ -36,9 +36,11 @@ interface Viewport {
   h: number;
   rem: number;
   safe: number;
+  /** Room for the music player at the bottom, px. */
+  foot: number;
 }
-let viewport: Viewport = { w: 0, h: 0, rem: 16, safe: 0 };
-const SERVER_VIEW: Viewport = { w: 1920, h: 940, rem: 16, safe: 0 };
+let viewport: Viewport = { w: 0, h: 0, rem: 16, safe: 0, foot: 0 };
+const SERVER_VIEW: Viewport = { w: 1920, h: 940, rem: 16, safe: 0, foot: 0 };
 /** env(safe-area-inset-top) in px; CSS only hands it out through layout. */
 const safeTop = () => {
   const p = document.createElement("div");
@@ -49,8 +51,10 @@ const safeTop = () => {
   return v;
 };
 const readViewport = () => {
-  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-  if (viewport.w !== innerWidth || viewport.h !== innerHeight || viewport.rem !== rem) viewport = { w: innerWidth, h: innerHeight, rem, safe: safeTop() };
+  const css = getComputedStyle(document.documentElement);
+  const rem = parseFloat(css.fontSize) || 16;
+  const foot = (parseFloat(css.getPropertyValue("--np-space")) || 0) * rem;
+  if (viewport.w !== innerWidth || viewport.h !== innerHeight || viewport.rem !== rem || viewport.foot !== foot) viewport = { w: innerWidth, h: innerHeight, rem, safe: safeTop(), foot };
   return viewport;
 };
 const onResize = (cb: () => void) => {
@@ -60,8 +64,11 @@ const onResize = (cb: () => void) => {
     id = window.setTimeout(cb, 60);
   };
   window.addEventListener("resize", f);
+  const music = new MutationObserver(cb); // the player comes and goes
+  music.observe(document.documentElement, { attributeFilter: ["data-np"] });
   return () => {
     clearTimeout(id);
+    music.disconnect();
     window.removeEventListener("resize", f);
   };
 };
@@ -140,7 +147,7 @@ function Wall() {
     if (!data) return null;
     const only = favorites && !data.count;
     return makeLayout({
-      width: view.w, height: view.h, rem: view.rem, safe: view.safe,
+      width: view.w, height: view.h, rem: view.rem, safe: view.safe, foot: view.foot,
       count: only ? data.second : data.count,
       second: only ? 0 : data.second,
       lead: data.shelf ? 0 : data.lead, wide: data.key === "continue", heading: !!query.personId || both,
@@ -348,7 +355,7 @@ function Wall() {
           <div className="sticky left-0 top-0 z-10 h-0 w-0">
             <SlabActions
               ref={slab} entryAt={(i) => data?.entry(i) ?? null} actions={actions} onMenu={openMenu}
-              onPlay={(e) => isTitle(e) && actions.play(e.movie, e.section === "continue")}
+              onPlay={(e) => isTitle(e) && actions.play(e)}
             />
           </div>
         )}
@@ -360,7 +367,7 @@ function Wall() {
                   href={item.box ? `${home}?libraryId=${item.id}` : sceneHref(item)}
                   data-wall-index={i}
                   tabIndex={i === links[0]?.i ? 0 : -1}
-                  aria-label={item.box ? `${item.title}, ${t("films", { count: Number(item.box.note) })}` : ariaName(data?.entry(i) ?? null)}
+                  aria-label={item.box ? `${item.title}, ${t("films", { count: Number(item.box.note) })}` : ariaName(data?.entry(i) ?? null, item)}
                   draggable={false}
                   onFocus={(e) => {
                     if (e.currentTarget.matches(":focus-visible")) getStage().select(i);
@@ -420,7 +427,7 @@ function shelfScroll({ layout, item }: WallSource, scope: string | undefined, sa
 
 const TAB_LABEL = { all: "all", continue: "continue", favorites: "favoriteFilms", actors: "favoritePeople" } as const;
 
-const ariaName = (e: WallEntry | null) => (!e ? "" : !isTitle(e) ? e.person.name : e.movie.year ? `${e.movie.title} (${e.movie.year})` : e.movie.title);
+const ariaName = (e: WallEntry | null, item: StageItem) => (!e ? "" : !isTitle(e) ? e.person.name : e.movie.episode && item.label?.sub ? `${e.movie.title}, ${item.label.sub}` : e.movie.year ? `${e.movie.title} (${e.movie.year})` : e.movie.title);
 
 let restored = false;
 /** A reload should come back to the same row; a fresh visit starts at the top. */

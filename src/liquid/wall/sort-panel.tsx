@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { GlassButton, GlassPopover, GlassSegmented } from "../glass";
 import { useUserPreferences } from "@/hooks/use-user-preferences";
 import { useWallDomain } from "./domain";
+import { TILES } from "./kinds";
 import type { WallQuery } from "./query";
 
 interface Option {
@@ -18,12 +19,13 @@ interface Option {
 export function useSortOptions(q: WallQuery): Option[] {
   const t = useTranslations("movies");
   const { data: prefs } = useUserPreferences();
-  const { sorts, dimensions } = useWallDomain();
-  const words = (list: readonly Option[]) => list.map((o) => ({ ...o, label: t(o.label) }));
+  const { sorts, title, person, words: ns } = useWallDomain();
+  const own = useTranslations(ns);
+  const words = (list: readonly Option[]) => list.map((o) => ({ ...o, label: own.has(`sort.${o.label}`) ? own(`sort.${o.label}`) : t(o.label) }));
   const byPart = (names: readonly string[]) => names.map((d) => ({ value: "personalRating", label: d, dimension: d }));
-  if (q.tab === "actors") return [...words(sorts.people[0]), ...byPart(prefs?.personRatingDimensions ?? []), ...words(sorts.people[1])];
+  if (q.tab === "actors") return [...words(sorts.people[0]), ...byPart(TILES[person].dimensions(prefs).names), ...words(sorts.people[1])];
   if (q.tab === "favorites") return words(sorts.favorites);
-  return [...words(sorts.titles[0]), ...byPart(dimensions(prefs).names), ...words(sorts.titles[1]), ...(q.personId ? words(sorts.ofPerson) : [])];
+  return [...words(sorts.titles[0]), ...byPart(TILES[title].dimensions(prefs).names), ...words(sorts.titles[1]), ...(q.personId ? words(sorts.ofPerson) : [])];
 }
 
 const ASC_FIRST = new Set(["name", "title"]);
