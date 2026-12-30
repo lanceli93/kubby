@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -15,6 +16,8 @@ interface MusicDeleteDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  /** What is about to go. */
+  name?: string;
   description: string;
   /** Called with whether the user opted to also delete source files. */
   onConfirm: (deleteFiles: boolean) => void;
@@ -29,6 +32,7 @@ export function MusicDeleteDialog({
   open,
   onOpenChange,
   title,
+  name,
   description,
   onConfirm,
 }: MusicDeleteDialogProps) {
@@ -43,13 +47,14 @@ export function MusicDeleteDialog({
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="!bg-black/40 border-white/[0.06] backdrop-blur-xl sm:max-w-[26.25rem]">
+      <DialogContent className="sm:max-w-[26.25rem]">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col gap-2 px-1">
+          {name && <p className="text-sm font-medium">{name}</p>}
           <label className="flex items-center gap-2 cursor-pointer">
             <input
               type="checkbox"
@@ -65,21 +70,16 @@ export function MusicDeleteDialog({
         </div>
 
         <DialogFooter>
-          <button
-            onClick={() => close(false)}
-            className="rounded-lg px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
-          >
-            {tCommon("cancel")}
-          </button>
-          <button
+          <Button variant="ghost" onClick={() => close(false)}>{tCommon("cancel")}</Button>
+          <Button
+            variant="destructive"
             onClick={() => {
               onConfirm(deleteFiles);
               close(false);
             }}
-            className="rounded-lg bg-destructive px-4 py-2.5 text-sm font-semibold text-destructive-foreground transition-colors hover:bg-destructive/90 cursor-pointer"
           >
             {tCommon("confirm")}
-          </button>
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -5,6 +5,8 @@ import { useTranslations } from "next-intl";
 import { ContinueWatchingCard } from "@/components/movie/continue-watching-card";
 import { MovieCard } from "@/components/movie/movie-card";
 import { PersonCard } from "@/components/people/person-card";
+import { AlbumCard } from "@/components/music/album-card";
+import { ArtistCard } from "@/components/music/artist-card";
 import { NextUpCard } from "@/components/tv/next-up-card";
 import { ShowCard } from "@/components/tv/show-card";
 import { KINDS } from "../domains";
@@ -73,6 +75,10 @@ const CARDS: Record<TitleKind, { Poster: React.ComponentType<CardProps>; Watchin
       />
     ),
   },
+  album: {
+    Poster: ({ entry: { movie: m } }) => <AlbumCard id={m.id} title={m.title} artistName={m.artist} coverPath={m.posterPath} coverBlur={m.posterBlur} year={m.year} responsive />,
+    Watching: () => null,
+  },
 };
 
 interface CardProps {
@@ -82,6 +88,7 @@ interface CardProps {
 
 function Face({ entry: { kind, person: p }, actions }: { entry: PersonEntry; actions: WallActions }) {
   const t = useWallWords();
+  if (kind === "artist") return <ArtistCard id={p.id} name={p.name} imagePath={p.photoPath} imageBlur={p.photoBlur} albumCount={p.albumCount} responsive />;
   return (
     <PersonCard
       id={p.id} name={p.name} role={t("films", { count: p.showCount ?? p.movieCount })} photoPath={p.photoPath} photoBlur={p.photoBlur}

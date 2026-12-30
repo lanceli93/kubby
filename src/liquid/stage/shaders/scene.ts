@@ -8,11 +8,21 @@ uniform sampler2DArray uPoster;
 uniform vec2 uRes;
 uniform float uDpr;
 uniform vec4 uK;       // shadow floor, scrim 0..1, exposure, extra dim 0..1
-uniform vec3 uFrom;    // still-over-poster 0..1, poster layer (-1 none), still aspect
-uniform float uMobile; // 0 = scrim from the left, 1 = scrim from below
+uniform vec4 uFrom;    // still-over-poster 0..1, poster layer (-1 none), still aspect, poster aspect
+uniform float uShade;  // 0 = scrim from the left, 1 = from below, 2 = even
 uniform vec4 uTextRect;
 uniform vec4 uTint, uGlow; // tint, coat amount | near px, far px, near strength, far strength
 out vec4 o;
+
+// a square cover is all there ever is behind an album: softer than a poster that waits for its still
+vec3 softer(vec2 uv, float layer) {
+  vec3 c = vec3(0.); float w = 0.;
+  for (int i = 0; i < 28; i++) {
+    float f = (float(i) + .5) / 28., a = float(i) * 2.39996, r = sqrt(f) * .2, k = exp(-f * 1.6);
+    c += textureLod(uPoster, vec3(uv + vec2(cos(a), sin(a)) * r, layer), 5.).rgb * k; w += k;
+  }
+  return c / w;
+}
 
 vec3 soft(vec2 uv, float layer) {
   vec3 c = vec3(0.); float w = 0.;
@@ -46,9 +56,9 @@ void main() {
   vec2 uv = A > I ? vec2(s.x, s.y * I / A + (1. - I / A) * .22) : vec2((s.x - .5) * A / I + .5, s.y);
   vec3 c = vec3(.004, .004, .0065);
   if (uFrom.x < .999 && uFrom.y > -.5) {
-    float P = 2. / 3.;
+    float P = uFrom.w;
     vec2 pv = A > P ? vec2(s.x, s.y * P / A + (1. - P / A) * .3) : vec2((s.x - .5) * A / P + .5, s.y);
-    c = soft(pv, uFrom.y) * .5;
+    c = (P > .9 ? softer(pv, uFrom.y) : soft(pv, uFrom.y)) * .5;
   }
   if (uFrom.x > .001) c = mix(c, texture(uStill, uv).rgb, uFrom.x);
 
@@ -57,7 +67,9 @@ void main() {
   vec2 el = (s - vec2(.08, .74)) / vec2(.56, .62);
   float desk = mix(.30, 1., smoothstep(.1, 1., length(el))) * mix(uK.x * .7, 1., left) * mix(.05, 1., below) * mix(.35, 1., top);
   float phone = mix(uK.x * .3, 1., smoothstep(.78, .22, s.y)) * mix(.35, 1., top);
-  c *= mix(1., mix(desk, phone, uMobile) * uK.z, ui);
+  float even = .62 * mix(.45, 1., top) * mix(.7, 1., smoothstep(1.1, .5, s.y));
+  float shade = uShade > 1.5 ? even : mix(desk, phone, uShade);
+  c *= mix(1., shade * uK.z, ui);
   c *= 1. - .82 * uK.w;
 
   if (uTextRect.z > 1.) {

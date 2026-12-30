@@ -10,12 +10,20 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { GlassToast } from "@/components/ui/glass-toast";
 
 export type MusicEntityType = "album" | "artist" | "track";
+
+const EMPTY = { title: "", name: "", sortName: "", year: "", trackNumber: "", discNumber: "", genres: "", overview: "" };
+const FIELDS: Record<MusicEntityType, readonly (keyof typeof EMPTY)[]> = {
+  album: ["title", "year", "genres"],
+  artist: ["name", "sortName", "overview"],
+  track: ["title", "trackNumber", "discNumber", "year"],
+};
 
 interface MusicMetadataEditorProps {
   type: MusicEntityType;
@@ -24,8 +32,8 @@ interface MusicMetadataEditorProps {
   initial: {
     title?: string;
     name?: string;
-    sortName?: string;
-    sortTitle?: string;
+    sortName?: string | null;
+    sortTitle?: string | null;
     year?: number | null;
     trackNumber?: number | null;
     discNumber?: number | null;
@@ -40,8 +48,8 @@ interface MusicMetadataEditorProps {
 
 /**
  * Shared metadata editor for a music album / artist / track. Fields shown adapt
- * to `type`. PUTs to the matching `/api/music/{type}s/[id]` route, then
- * invalidates the supplied React Query keys.
+ * to `type`. PUTs what was changed to the matching `/api/music/{type}s/[id]`
+ * route, then invalidates the supplied React Query keys.
  */
 export function MusicMetadataEditor({
   type,
@@ -55,16 +63,8 @@ export function MusicMetadataEditor({
   const tCommon = useTranslations("common");
   const queryClient = useQueryClient();
 
-  const [form, setForm] = useState({
-    title: "",
-    name: "",
-    sortName: "",
-    year: "",
-    trackNumber: "",
-    discNumber: "",
-    genres: "",
-    overview: "",
-  });
+  const [form, setForm] = useState(EMPTY);
+  const [before, setBefore] = useState(EMPTY);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ text: string; success: boolean } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -78,7 +78,7 @@ export function MusicMetadataEditor({
   useEffect(() => {
     if (!open) return;
     setToast(null);
-    setForm({
+    const seed = {
       title: initial.title ?? "",
       name: initial.name ?? "",
       sortName: initial.sortName ?? initial.sortTitle ?? "",
@@ -87,7 +87,9 @@ export function MusicMetadataEditor({
       discNumber: initial.discNumber != null ? String(initial.discNumber) : "",
       genres: (initial.genres ?? []).join(", "),
       overview: initial.overview ?? "",
-    });
+    };
+    setForm(seed);
+    setBefore(seed);
     // Seed once per open — initial is a fresh object each render, so key on `open`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, id]);
@@ -103,22 +105,12 @@ export function MusicMetadataEditor({
   const handleSave = async () => {
     setSaving(true);
     try {
-      let body: Record<string, unknown>;
-      if (type === "album") {
-        body = { title: form.title, year: form.year };
-        if (showGenres) {
-          body.genres = form.genres.split(",").map((g) => g.trim()).filter(Boolean);
-        }
-      } else if (type === "artist") {
-        body = { name: form.name, sortName: form.sortName, overview: form.overview };
-      } else {
-        body = {
-          title: form.title,
-          trackNumber: form.trackNumber,
-          discNumber: form.discNumber,
-          year: form.year,
-        };
-      }
+      // Only what was changed: lists do not know every field (a song's year, a
+      // sort name), and an empty one would wipe what is stored.
+      const body: Record<string, unknown> = {};
+      for (const k of FIELDS[type])
+        if (form[k] !== before[k]) body[k] = k === "genres" ? form.genres.split(/[,，]/).map((g) => g.trim()).filter(Boolean) : form[k];
+      if (!Object.keys(body).length) return onOpenChange(false);
 
       const res = await fetch(`/api/music/${type}s/${id}`, {
         method: "PUT",
@@ -141,7 +133,7 @@ export function MusicMetadataEditor({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="!bg-black/40 border-white/[0.06] backdrop-blur-xl sm:max-w-[28.75rem]">
+      <DialogContent className="sm:max-w-[28.75rem]">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
@@ -218,19 +210,8 @@ export function MusicMetadataEditor({
         </div>
 
         <DialogFooter>
-          <button
-            onClick={() => onOpenChange(false)}
-            className="rounded-lg px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
-          >
-            {tCommon("cancel")}
-          </button>
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50 cursor-pointer"
-          >
-            {t("save")}
-          </button>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>{tCommon("cancel")}</Button>
+          <Button onClick={handleSave} disabled={saving}>{t("save")}</Button>
         </DialogFooter>
 
         <GlassToast visible={!!toast} success={toast?.success} className="z-[100]">

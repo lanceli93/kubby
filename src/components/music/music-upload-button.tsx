@@ -13,6 +13,7 @@ import {
   DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu";
 import { GlassToast } from "@/components/ui/glass-toast";
+import { GlassButton } from "@/liquid/glass";
 import { useScanActions } from "@/providers/scan-provider";
 
 interface Library {
@@ -27,7 +28,7 @@ interface Library {
  * (dropdown); with exactly one it uploads straight away. After the files land
  * on disk it kicks off a library scan so the tracks appear.
  */
-export function MusicUploadButton({ activeLibraryId }: { activeLibraryId?: string }) {
+export function MusicUploadButton({ libraryId: activeLibraryId }: { libraryId?: string }) {
   const t = useTranslations("music");
   const { data: session } = useSession();
   const isAdmin = !!(session?.user as { isAdmin?: boolean } | undefined)?.isAdmin;
@@ -91,8 +92,8 @@ export function MusicUploadButton({ activeLibraryId }: { activeLibraryId?: strin
     }
   };
 
-  const triggerClass =
-    "focus-ring glass-btn flex items-center gap-2 rounded-full px-4 py-2 text-sm text-muted-foreground transition-fluid hover:text-foreground active:scale-95 cursor-pointer disabled:opacity-50";
+  const label = uploading ? t("uploading") : t("uploadMusic");
+  const icon = uploading ? <Loader2 className="animate-spin" /> : <Upload />;
 
   return (
     <>
@@ -106,19 +107,13 @@ export function MusicUploadButton({ activeLibraryId }: { activeLibraryId?: strin
       />
 
       {soleTarget ? (
-        <button className={triggerClass} disabled={uploading} onClick={() => pickFor(soleTarget)}>
-          {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-          {uploading ? t("uploading") : t("upload")}
-        </button>
+        <GlassButton layer="stage" icon={icon} label={label} disabled={uploading} onClick={() => pickFor(soleTarget)} />
       ) : (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button className={triggerClass} disabled={uploading}>
-              {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-              {uploading ? t("uploading") : t("upload")}
-            </button>
+            <GlassButton layer="stage" icon={icon} label={label} disabled={uploading} />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52 border-white/10 bg-black/70 backdrop-blur-xl">
+          <DropdownMenuContent align="end" sideOffset={10} className="w-52">
             <DropdownMenuLabel className="text-xs text-muted-foreground">{t("uploadTo")}</DropdownMenuLabel>
             {musicLibraries.map((lib) => (
               <DropdownMenuItem key={lib.id} onClick={() => pickFor(lib.id)}>

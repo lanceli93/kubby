@@ -1,7 +1,7 @@
 // Which look a route gets. Areas leave this list once they are rebuilt; empty = liquid everywhere.
 export type UiMode = "liquid" | "classic";
 
-const CLASSIC_AREAS = ["music"];
+const CLASSIC_AREAS: string[] = [];
 
 const source = `^/(${CLASSIC_AREAS.join("|")})(/|$)`;
 const CLASSIC = CLASSIC_AREAS.length ? new RegExp(source) : null;

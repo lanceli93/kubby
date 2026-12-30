@@ -371,6 +371,23 @@ export class TileField {
     };
   }
 
+  /** The picture of a page, whole: on its way to where it belongs, or there. */
+  cover(s: { poster: string | null; blur?: string | null }, rect: Rect, radius: number, alpha: number, now: number): TileQuad | null {
+    if (!s.poster) return null;
+    const base = this.r.poster(s.poster, 0);
+    const big = this.r.poster(s.poster, 0, true);
+    const e = big?.ready ? big : base?.ready ? base : null;
+    const since = Math.min(big?.ready ? big.since : Infinity, base?.ready ? base.since : Infinity);
+    const k = clamp((now - since) / FADE_MS);
+    if (e && k < 1) this.isFading = true;
+    const blur = k < 1 && s.blur ? this.r.blurs.want(s.blur, () => s.blur!, -1) : null;
+    if (!e && !blur?.ready) return null;
+    return {
+      rect, layer: e?.layer ?? -1, source: e === big && e ? SRC_LARGE : SRC_POSTER, radius, rot: 0, alpha, mode: 0, tier: 0, angle: 0, raised: 0,
+      blurLayer: blur?.ready ? blur.layer : -1, sharp: k * k * (3 - 2 * k), progress: -1, labelLayer: -1, labelAlpha: 0,
+    };
+  }
+
   headingQuads(): TileQuad[] {
     const { headings: cache, height } = this.r;
     return (this.source?.headings ?? []).flatMap((h) => {
@@ -423,8 +440,8 @@ export class TileField {
     return out.rest.length || out.top.length ? out : null;
   }
 
-  /** Ambient light first, then resting tiles, then whatever is lifted. */
-  quads(dockOf: (t: Tile) => Rect | undefined, o: { now: number; u: number; time: number; still: boolean; slabRadius: number }): TileQuad[] {
+  /** Ambient light first, then resting tiles, then whatever is lifted. `away`: its picture is on the way somewhere else. */
+  quads(dockOf: (t: Tile) => Rect | undefined, away: Tile | null, o: { now: number; u: number; time: number; still: boolean; slabRadius: number }): TileQuad[] {
     const glow: TileQuad[] = [];
     const rest: TileQuad[] = [];
     const out: TileQuad[] = [];
@@ -442,6 +459,7 @@ export class TileField {
       const q = this.quad(t, rect, { now: o.now, u: o.u, angle, slabRadius: o.slabRadius });
       const base = t.item?.poster && !t.item.wide ? this.r.posters.peek(t.item.poster) : null;
       if (base?.ready && !(t.flight && t.leaving)) glow.push({ ...q, layer: base.layer, mode: 1, alpha: q.alpha * t.settled }); // a pile of posters would shine
+      if (t === away) continue;
       (t.up.x > 0.001 ? top : t.flight ? air : t.leaving ? out : rest).push(q);
       if (t.flight && t.up.x <= 0.001) lift.set(q, t.flight);
     }

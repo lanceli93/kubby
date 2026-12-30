@@ -8,7 +8,7 @@ import { Glass, GlassButton, GlassSegmented } from "../glass";
 import { useWallDomain, useWallWords } from "./domain";
 import { FilterPanel } from "./filter-panel";
 import { SortPanel } from "./sort-panel";
-import type { WallQuery, WallTab } from "./query";
+import { libraryOf, type WallQuery, type WallTab } from "./query";
 
 export type OpenPanel = "sort" | "filter" | null;
 
@@ -35,7 +35,8 @@ export function WallControls({ query: q, onChange, scope, shelf, count, hidden, 
 }) {
   const t = useWallWords();
   const th = useTranslations("home");
-  const { tonight } = useWallDomain();
+  const all = useTranslations();
+  const { tonight, tabs: views, filters, Tool, searchPage } = useWallDomain();
   const phone = width < 640;
   const w = width / rem;
   const compact = w < COMPACT;
@@ -53,12 +54,7 @@ export function WallControls({ query: q, onChange, scope, shelf, count, hidden, 
       value={q.tab}
       onChange={(tab) => onChange({ tab })}
       className={phone ? "[&_.lg-seg]:flex-1 flex w-full" : ""}
-      items={[
-        { value: "all", label: t("all") },
-        { value: "continue", label: t("continue") },
-        { value: "favorites", label: th("favorites") },
-        { value: "actors", label: th("peopleTab") },
-      ]}
+      items={views.map(([value, label]) => ({ value, label: all(label) }))}
     />
   );
   const tools = (
@@ -71,16 +67,18 @@ export function WallControls({ query: q, onChange, scope, shelf, count, hidden, 
       {q.tab !== "continue" && !shelf && (
         <>
           <SortPanel query={q} onChange={onChange} compact={icons} open={panel === "sort"} onOpenChange={(o) => onPanel(o ? "sort" : null)} />
-          {q.tab !== "favorites" && <FilterPanel query={q} onChange={onChange} count={count} compact={icons} open={panel === "filter"} onOpenChange={(o) => onPanel(o ? "filter" : null)} />}
+          {filters && q.tab !== "favorites" && <FilterPanel query={q} onChange={onChange} count={count} compact={icons} open={panel === "filter"} onOpenChange={(o) => onPanel(o ? "filter" : null)} />}
         </>
       )}
+      {Tool && <Tool libraryId={libraryOf(q)} />}
     </>
   );
   const search = q.tab !== "continue" && (
     <SearchField
-      key={q.tab === "actors" ? "people" : "films"}
+      key={q.tab === "actors" ? "people" : q.tab === "songs" ? "songs" : "films"}
       value={q.search}
-      placeholder={q.tab === "actors" ? t("searchPeople") : t("searchFilms")}
+      placeholder={t(q.tab === "actors" ? "searchPeople" : q.tab === "songs" ? "searchSongs" : "searchFilms")}
+      page={searchPage}
       onChange={(s) => onChange({ search: s })}
       autoFocus={field && searching}
       onLeave={() => setSearching(false)}
@@ -129,10 +127,11 @@ export function WallControls({ query: q, onChange, scope, shelf, count, hidden, 
 
 export const WALL_SEARCH_ID = "wall-search";
 
-/** Filters the wall as you type; Enter opens the full search page. */
-function SearchField({ value, placeholder, onChange, className, autoFocus, onLeave }: {
+/** Filters the wall as you type; Enter opens the full search page, where that knows these things. */
+function SearchField({ value, placeholder, page, onChange, className, autoFocus, onLeave }: {
   value: string;
   placeholder: string;
+  page: boolean;
   onChange: (s: string) => void;
   className: string;
   autoFocus?: boolean;
@@ -178,7 +177,7 @@ function SearchField({ value, placeholder, onChange, className, autoFocus, onLea
         onBlur={() => !text && onLeave?.()}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
-          if (e.key === "Enter" && text.trim()) router.push(`/search?q=${encodeURIComponent(text.trim())}`);
+          if (e.key === "Enter" && page && text.trim()) router.push(`/search?q=${encodeURIComponent(text.trim())}`);
           if (e.key === "Escape") {
             e.stopPropagation();
             clear();

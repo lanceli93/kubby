@@ -20,6 +20,7 @@ export function useItemText(domain?: WallDomain): ItemText {
       seasons: (n) => t("seasons", { count: n }),
       episodes: (n) => t("episodes", { count: n }),
       place: (season, episode) => t("place", { season, episode }),
+      songs: (n) => t("songs", { count: n }),
     }),
     [locale, t],
   );

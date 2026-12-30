@@ -20,10 +20,10 @@ export const areaHome = (pathname: string) => {
 };
 
 const BARE = /^\/(movies\/[^/]+\/play|tv\/episodes\/[^/]+\/play|photos\/view\/[^/]+)$/;
-/** Pages of the photos and music areas that lie below its home. */
-const BELOW = /^\/(photos\/album|music\/albums|music\/artists)\/[^/]+$/;
+/** Pages of the photos area that lie below its home. */
+const BELOW = /^\/photos\/album\/[^/]+$/;
 /** Homes without the stage that still bring their own header controls. */
-const OWN_BAR = new Set(["/photos", "/music"]);
+const OWN_BAR = new Set(["/photos"]);
 
 export function shellRoute(pathname: string, personId: string | null): ShellRoute {
   const wall = isWallPath(pathname) || OWN_BAR.has(pathname);

@@ -7,9 +7,10 @@ import {
   musicTrackArtists,
   musicTracks,
 } from "@/lib/db/schema";
-import { and, asc, count, countDistinct, desc, inArray, like, or, sql } from "drizzle-orm";
+import { and, asc, count, countDistinct, desc, eq, inArray, isNotNull, like, or, sql } from "drizzle-orm";
 
 // GET /api/music/artists?libraryId=&sort=&sortOrder=&search=&offset=&limit=
+// `coverPath` is the cover of their newest album, for artists without a picture.
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -70,7 +71,7 @@ export async function GET(request: NextRequest) {
       })
       .from(musicArtists)
       .where(where)
-      .orderBy(orderClause)
+      .orderBy(orderClause, musicArtists.name)
       .limit(limit)
       .offset(offset)
       .all();
@@ -104,11 +105,26 @@ export async function GET(request: NextRequest) {
       for (const row of trackRows) trackCounts.set(row.artistId, row.c);
     }
 
+    const covers = new Map<string, { coverPath: string | null; coverBlur: string | null }>();
+    const faceless = pageRows.filter((r) => !r.imagePath).map((r) => r.id);
+    if (faceless.length > 0) {
+      const rows = db
+        .select({ artistId: musicAlbumArtists.artistId, coverPath: musicAlbums.coverPath, coverBlur: musicAlbums.coverBlur })
+        .from(musicAlbumArtists)
+        .innerJoin(musicAlbums, eq(musicAlbums.id, musicAlbumArtists.albumId))
+        .where(and(inArray(musicAlbumArtists.artistId, faceless), isNotNull(musicAlbums.coverPath)))
+        .orderBy(desc(musicAlbums.year), musicAlbums.title)
+        .all();
+      for (const { artistId, ...cover } of rows) if (!covers.has(artistId)) covers.set(artistId, cover);
+    }
+
     const items = pageRows.map((r) => ({
       id: r.id,
       name: r.name,
       imagePath: r.imagePath,
       imageBlur: r.imageBlur,
+      coverPath: covers.get(r.id)?.coverPath ?? null,
+      coverBlur: covers.get(r.id)?.coverBlur ?? null,
       albumCount: albumCounts.get(r.id) ?? 0,
       trackCount: trackCounts.get(r.id) ?? 0,
     }));

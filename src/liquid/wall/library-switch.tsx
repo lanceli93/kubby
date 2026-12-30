@@ -6,7 +6,8 @@ import { resolveImageSrc } from "@/lib/image-utils";
 import { GlassButton, GlassPopover } from "../glass";
 import { parsePoster } from "../stage/type-poster";
 import { boxSlots, BOX_RATIO } from "../stage/box";
-import { useWallWords } from "./domain";
+import { DOMAINS } from "../domains";
+import { useWallDomain, useWallWords } from "./domain";
 import type { WallBox } from "./items";
 import { EVERY } from "./query";
 import type { Shelf } from "./use-shelf";
@@ -97,6 +98,7 @@ const UNIT = { x: 0, y: 0, w: 100, h: 100 * BOX_RATIO };
 /** The posters of a box, small and in plain DOM. */
 export function Fan({ box, width = 240 }: { box: WallBox; width?: number }) {
   const list = box.posters.slice(0, 3);
+  const square = DOMAINS[useWallDomain().id].square;
   const slots = boxSlots(UNIT, list.length, 0);
   return (
     <span aria-hidden className="relative block w-full" style={{ aspectRatio: `1 / ${BOX_RATIO * 0.93}` }}>
@@ -104,7 +106,8 @@ export function Fan({ box, width = 240 }: { box: WallBox; width?: number }) {
       {list.map((p, i) => ({ p, i })).reverse().map(({ p, i }) => {
         const src = parsePoster(p);
         if (src.kind === "type") return null;
-        const { rect: r, rot } = slots[i];
+        const { rect, rot } = slots[i];
+        const r = square ? { ...rect, x: rect.x - rect.h * 0.23, w: rect.h * 1.08 } : rect;
         return (
           // eslint-disable-next-line @next/next/no-img-element
           <img

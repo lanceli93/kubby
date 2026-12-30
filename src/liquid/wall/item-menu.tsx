@@ -4,7 +4,8 @@ import { useState } from "react";
 import dynamic from "next/dynamic";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { CheckCircle, ExternalLink, Globe, Heart, ImageIcon, Info, MonitorPlay, Pencil, Play, Star, Trash2, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { CheckCircle, ExternalLink, Globe, Heart, ImageIcon, Info, MonitorPlay, Pencil, Play, Shuffle, Star, Trash2, UserRound, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useIsAdmin } from "@/hooks/use-is-admin";
@@ -26,10 +27,12 @@ export interface MenuRequest {
   /** Viewport px; the menu opens here. */
   x: number;
   y: number;
+  /** On its own page: only what the page itself does not offer. */
+  here?: boolean;
 }
 
 /** Right-click / "more" menu of a tile, with the same entries and rights as the old cards. */
-export function ItemMenu({ request, onClose, actions }: { request: MenuRequest | null; onClose: () => void; actions: WallActions }) {
+export function ItemMenu({ request, onClose, actions, onRemoved }: { request: MenuRequest | null; onClose: () => void; actions: WallActions; onRemoved?: (id: string) => void }) {
   const [panel, setPanel] = useState<{ kind: Panel; entry: WallEntry } | null>(null);
   // Keep the last request while the menu animates out.
   const [shown, setShown] = useState<MenuRequest | null>(null);
@@ -40,14 +43,14 @@ export function ItemMenu({ request, onClose, actions }: { request: MenuRequest |
         <DropdownMenuTrigger asChild>
           <span aria-hidden tabIndex={-1} className="pointer-events-none fixed h-0 w-0" style={{ left: shown?.x ?? 0, top: shown?.y ?? 0 }} />
         </DropdownMenuTrigger>
-        {shown && <MenuBody entry={shown.entry} actions={actions} open={(kind) => setPanel({ kind, entry: shown.entry })} />}
+        {shown && <MenuBody entry={shown.entry} here={!!shown.here} actions={actions} open={(kind) => setPanel({ kind, entry: shown.entry })} />}
       </DropdownMenu>
-      {panel && <Panels {...panel} actions={actions} onClose={() => setPanel(null)} />}
+      {panel && <Panels {...panel} actions={actions} onClose={() => setPanel(null)} onRemoved={onRemoved} />}
     </>
   );
 }
 
-function MenuBody({ entry, actions, open }: { entry: WallEntry; actions: WallActions; open: (p: Panel) => void }) {
+function MenuBody({ entry, here, actions, open }: { entry: WallEntry; here: boolean; actions: WallActions; open: (p: Panel) => void }) {
   const isAdmin = useIsAdmin();
   const t = useTranslations("movies");
   const tm = useTranslations("metadata");
@@ -62,56 +65,86 @@ function MenuBody({ entry, actions, open }: { entry: WallEntry; actions: WallAct
   const resume = entry.section === "continue";
   const favorite = isTitle(entry) ? !!entry.movie.isFavorite : !!entry.person.isFavorite;
   const href = sceneHref({ kind: entry.kind, id });
+  const router = useRouter();
+  const { watching } = wallOf(entry.kind);
   return (
     <DropdownMenuContent align="start" sideOffset={4} className="w-48" onCloseAutoFocus={(e) => e.preventDefault()}>
-      {title && (
+      {can.tracks && !here && (
+        <>
+          <DropdownMenuItem onClick={() => actions.listen(entry)}>
+            <Play className="h-4 w-4" />
+            {t("play")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => actions.listen(entry, true)}>
+            <Shuffle className="h-4 w-4" />
+            {all("music.shuffle")}
+          </DropdownMenuItem>
+        </>
+      )}
+      {title && can.play && (
         <DropdownMenuItem onClick={() => actions.play(title)}>
           <Play className="h-4 w-4" />
           {actions.player !== "web" ? t("playExternal", { player: actions.player }) : resume && !film?.fresh ? tw("resume") : t("play")}
         </DropdownMenuItem>
       )}
-      {title && actions.other && (
+      {title && can.play && actions.other && (
         <DropdownMenuItem onClick={() => actions.play(title, actions.other!)}>
           {actions.other === "web" ? <Globe className="h-4 w-4" /> : <MonitorPlay className="h-4 w-4" />}
           {actions.other === "web" ? to("playInWeb") : to("playIn", { player: actions.other })}
         </DropdownMenuItem>
       )}
-      <DropdownMenuItem onClick={() => window.open(href, "_blank", "noopener")}>
-        <ExternalLink className="h-4 w-4" />
-        {tw("openInNewTab")}
-      </DropdownMenuItem>
-      <DropdownMenuSeparator />
-      <DropdownMenuItem onClick={() => actions.favorite(entry.kind, id, !favorite)}>
-        <Heart className={`h-4 w-4 ${favorite ? "fill-red-400 text-red-400" : ""}`} />
-        {favorite ? tw("unfavorite") : t("favorite")}
-      </DropdownMenuItem>
+      {!here && film?.artistId && (
+        <DropdownMenuItem onClick={() => router.push(sceneHref({ kind: "artist", id: film.artistId! }))}>
+          <UserRound className="h-4 w-4" />
+          {all("musicPages.toArtist")}
+        </DropdownMenuItem>
+      )}
+      {!here && (
+        <DropdownMenuItem onClick={() => window.open(href, "_blank", "noopener")}>
+          <ExternalLink className="h-4 w-4" />
+          {tw("openInNewTab")}
+        </DropdownMenuItem>
+      )}
+      {can.dimensions && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => actions.favorite(entry.kind, id, !favorite)}>
+            <Heart className={`h-4 w-4 ${favorite ? "fill-red-400 text-red-400" : ""}`} />
+            {favorite ? tw("unfavorite") : t("favorite")}
+          </DropdownMenuItem>
+        </>
+      )}
       {film && can.watched && !resume && (
         <DropdownMenuItem onClick={() => actions.watched(id, !film.isWatched)}>
           <CheckCircle className={`h-4 w-4 ${film.isWatched ? "text-green-400" : ""}`} />
           {film.isWatched ? tw("markUnwatched") : tw("markWatched")}
         </DropdownMenuItem>
       )}
-      <DropdownMenuItem onClick={() => open("rating")}>
-        <Star className="h-4 w-4" />
-        {t("setRating")}
-      </DropdownMenuItem>
-      {resume && (
-        <DropdownMenuItem onClick={() => actions.dismiss(entry.kind, id)}>
-          <X className="h-4 w-4" />
-          {all(wallOf(entry.kind).watching.leave.label)}
+      {can.dimensions && (
+        <DropdownMenuItem onClick={() => open("rating")}>
+          <Star className="h-4 w-4" />
+          {t("setRating")}
         </DropdownMenuItem>
       )}
-      {(can.Info || manage) && <DropdownMenuSeparator />}
+      {resume && watching && (
+        <DropdownMenuItem onClick={() => actions.dismiss(entry.kind, id)}>
+          <X className="h-4 w-4" />
+          {all(watching.leave.label)}
+        </DropdownMenuItem>
+      )}
+      {!here && (can.Info || manage) && <DropdownMenuSeparator />}
       {manage && (
         <>
           <DropdownMenuItem onClick={() => open("metadata")}>
             <Pencil className="h-4 w-4" />
             {tm("editMetadata")}
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => open("images")}>
-            <ImageIcon className="h-4 w-4" />
-            {tm("editImages")}
-          </DropdownMenuItem>
+          {can.images && (
+            <DropdownMenuItem onClick={() => open("images")}>
+              <ImageIcon className="h-4 w-4" />
+              {tm("editImages")}
+            </DropdownMenuItem>
+          )}
         </>
       )}
       {can.Info && (
@@ -133,7 +166,9 @@ function MenuBody({ entry, actions, open }: { entry: WallEntry; actions: WallAct
   );
 }
 
-function Panels({ kind, entry, actions, onClose }: { kind: Panel; entry: WallEntry; actions: WallActions; onClose: () => void }) {
+type Removed = (id: string) => void;
+
+function Panels({ kind, entry, actions, onClose, onRemoved }: { kind: Panel; entry: WallEntry; actions: WallActions; onClose: () => void; onRemoved?: Removed }) {
   const id = entryId(entry);
   const close = (o: boolean) => {
     if (!o) onClose();
@@ -143,7 +178,7 @@ function Panels({ kind, entry, actions, onClose }: { kind: Panel; entry: WallEnt
   if (kind === "images") return images && <ImageEditorDialog open onOpenChange={close} entityType={images} entityId={id} entityName={entryName(entry)} />;
   if (kind === "info") return Info && <Info id={id} open onOpenChange={close} />;
   if (kind === "rating") return <RatingPanel entry={entry} actions={actions} onClose={onClose} />;
-  return <DeletePanel entry={entry} actions={actions} onClose={onClose} />;
+  return <DeletePanel entry={entry} actions={actions} onClose={onClose} onRemoved={onRemoved} />;
 }
 
 interface UserData {
@@ -155,7 +190,7 @@ function RatingPanel({ entry, actions, onClose }: { entry: WallEntry; actions: W
   const id = entryId(entry);
   const { data: prefs } = useUserPreferences();
   const { tier, dimensions } = TILES[entry.kind];
-  const { names, weights } = dimensions(prefs);
+  const { names, weights } = dimensions?.(prefs) ?? { names: [], weights: undefined };
   const { data } = useQuery<UserData>({
     queryKey: [entry.kind, id, "user-data"],
     queryFn: () => fetch(`${KINDS[entry.kind].api}/${id}/user-data`).then((r) => r.json()),
@@ -177,7 +212,7 @@ function RatingPanel({ entry, actions, onClose }: { entry: WallEntry; actions: W
   );
 }
 
-function DeletePanel({ entry, actions, onClose }: { entry: WallEntry; actions: WallActions; onClose: () => void }) {
+function DeletePanel({ entry, actions, onClose, onRemoved }: { entry: WallEntry; actions: WallActions; onClose: () => void; onRemoved?: Removed }) {
   const words = TILES[entry.kind].remove;
   const t = useTranslations();
   const tc = useTranslations("common");
@@ -204,7 +239,7 @@ function DeletePanel({ entry, actions, onClose }: { entry: WallEntry; actions: W
           </button>
           <button
             onClick={() => {
-              actions.remove(entry.kind, entryId(entry), files);
+              actions.remove(entry.kind, entryId(entry), files, () => onRemoved?.(entryId(entry)));
               onClose();
             }}
             className="cursor-pointer rounded-lg bg-destructive px-4 py-2.5 text-sm font-semibold text-destructive-foreground transition-colors hover:bg-destructive/90"

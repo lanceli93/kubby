@@ -1,7 +1,6 @@
 /* Global music player: the pill at the bottom and the full view it grows into.
    Glass lies behind the controls (.glass), never around them, so that the
-   panels above a bar are not glass inside glass.
-   While /music is a classic page, classic.css lends it the liquid tokens. */
+   panels above a bar are not glass inside glass. */
 
 /* ── Shared controls ── */
 

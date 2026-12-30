@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { musicAlbums } from "@/lib/db/schema";
-import { and, asc, count, desc, eq, like, sql } from "drizzle-orm";
+import { musicAlbumArtists, musicAlbums, musicArtists } from "@/lib/db/schema";
+import { and, asc, count, desc, eq, inArray, like, or, sql } from "drizzle-orm";
 import { getAlbumArtistNames, getAlbumTrackCounts } from "@/lib/music/queries";
 
 // GET /api/music/albums?libraryId=&sort=&sortOrder=&search=&offset=&limit=
+// `search` looks at the title and at the names of the album artists.
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -17,7 +18,14 @@ export async function GET(request: NextRequest) {
 
     const conditions = [];
     if (libraryId) conditions.push(eq(musicAlbums.libraryId, libraryId));
-    if (search) conditions.push(like(musicAlbums.title, `%${search}%`));
+    if (search) {
+      const by = db
+        .select({ id: musicAlbumArtists.albumId })
+        .from(musicAlbumArtists)
+        .innerJoin(musicArtists, eq(musicArtists.id, musicAlbumArtists.artistId))
+        .where(like(musicArtists.name, `%${search}%`));
+      conditions.push(or(like(musicAlbums.title, `%${search}%`), inArray(musicAlbums.id, by)));
+    }
     const where = conditions.length > 0 ? and(...conditions) : undefined;
 
     const orderFn = sortOrder === "asc" ? asc : desc;
@@ -45,7 +53,7 @@ export async function GET(request: NextRequest) {
       })
       .from(musicAlbums)
       .where(where)
-      .orderBy(orderClause)
+      .orderBy(orderClause, musicAlbums.title, musicAlbums.id) // pages must not overlap when many share a year or a date
       .limit(limit)
       .offset(offset)
       .all();
@@ -53,6 +61,10 @@ export async function GET(request: NextRequest) {
     const albumIds = pageRows.map((r) => r.id);
     const artistNames = getAlbumArtistNames(albumIds);
     const trackCounts = getAlbumTrackCounts(albumIds);
+    const artistIds = new Map<string, string>(); // the first one, for "go to artist"
+    if (albumIds.length > 0)
+      for (const r of db.select().from(musicAlbumArtists).where(inArray(musicAlbumArtists.albumId, albumIds)).all())
+        if (!artistIds.has(r.albumId)) artistIds.set(r.albumId, r.artistId);
 
     const items = pageRows.map((r) => ({
       id: r.id,
@@ -61,6 +73,7 @@ export async function GET(request: NextRequest) {
       coverPath: r.coverPath,
       coverBlur: r.coverBlur,
       artistName: artistNames.get(r.id) ?? "",
+      artistId: artistIds.get(r.id) ?? null,
       trackCount: trackCounts.get(r.id) ?? 0,
     }));
 

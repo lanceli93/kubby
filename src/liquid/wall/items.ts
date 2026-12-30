@@ -31,6 +31,10 @@ export interface WallMovie {
   progress?: number;
   playbackPositionSeconds?: number | null;
   discLabel?: string | null;
+  // albums
+  artist?: string;
+  artistId?: string | null;
+  trackCount?: number;
   currentDisc?: number;
   /** Next in line, but not started yet. */
   fresh?: boolean;
@@ -47,11 +51,13 @@ export interface WallPerson {
   movieCount: number;
   /** In the TV area, instead of movieCount. */
   showCount?: number;
+  /** Artists. */
+  albumCount?: number;
 }
 
 /** Titles have a poster and a cast, people a portrait and titles. */
-export type TitleKind = "movie" | "show";
-export type PersonKind = "person" | "tvPerson";
+export type TitleKind = "movie" | "show" | "album";
+export type PersonKind = "person" | "tvPerson" | "artist";
 
 export interface TitleEntry {
   kind: TitleKind;
@@ -99,10 +105,12 @@ export interface ItemText {
   episodes?: (n: number) => string;
   /** "S2 E5" */
   place?: (season: number, episode: number) => string;
+  // only where albums are listed
+  songs?: (n: number) => string;
 }
 
 /** Preference that switches the own rating on the slab and the caption. */
-const BADGE: Record<StageKind, keyof UserPreferences> = {
+const BADGE: Partial<Record<StageKind, keyof UserPreferences>> = {
   movie: "showMovieRatingBadge", show: "showTvShowRatingBadge", person: "showPersonRatingBadge", tvPerson: "showPersonRatingBadge",
 };
 
@@ -130,12 +138,13 @@ const plain = (text: string): PlateRun => ({ text, size: M * 0.96, weight: 480, 
 
 export function toItem(e: WallEntry, t: ItemText, prefs: Partial<UserPreferences> | undefined, captions = false): StageItem {
   const fx = prefs?.showTierEffects !== false;
-  const badge = prefs?.[BADGE[e.kind]] !== false;
+  const b = BADGE[e.kind];
+  const badge = !b || prefs?.[b] !== false;
   if (!isTitle(e)) {
     const p = e.person;
     const mine = p.personalRating && p.personalRating > 0 ? p.personalRating : null;
     const showMine = mine != null && badge;
-    const credits = p.showCount ?? p.movieCount;
+    const credits = p.showCount ?? p.albumCount ?? p.movieCount;
     return {
       key: `p:${p.id}`, id: p.id, kind: e.kind, title: p.name,
       poster: p.photoPath ?? typePoster(p.name), blur: p.photoBlur ?? null, still: null,
@@ -163,6 +172,16 @@ export function toItem(e: WallEntry, t: ItemText, prefs: Partial<UserPreferences
       rating: null, wide: true, progress: done, rows: sub ? [[plain(sub)]] : [],
       label: { title, sub, align: "left", lines: 1 },
       version: `c:${m.id}|${title}|${sub}|${still}|${t.locale}`,
+    };
+  }
+  if (e.kind === "album") {
+    const year = m.year ? String(m.year) : undefined;
+    const songs = m.trackCount && t.songs ? t.songs(m.trackCount) : null;
+    return {
+      key: `a:${m.id}`, id: m.id, kind: e.kind, title: m.title, poster: m.posterPath ?? typePoster(m.title, m.artist), blur: m.posterBlur ?? null, still: null, rating: null,
+      rows: [m.artist ? [plain(m.artist)] : [], [year, songs].flatMap((s) => (s ? [plain(s)] : []))].filter((r) => r.length),
+      caption: captions ? { title: m.title, sub: m.artist, right: year, tier: 0 } : undefined,
+      version: `a:${m.id}|${m.title}|${m.artist ?? ""}|${year ?? ""}|${songs ?? ""}|${t.locale}`,
     };
   }
   const res = prefs?.showResolutionBadge !== false ? resolutionLabel(m.videoWidth, m.videoHeight) : null;

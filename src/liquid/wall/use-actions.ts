@@ -6,10 +6,11 @@ import { useRouter } from "next/navigation";
 import { fetchOk, useErrorToast } from "@/components/shared/use-error-toast";
 import type { Player } from "@/lib/external-player";
 import { KINDS, type StageKind } from "../domains";
+import { listen } from "../music/data";
 import { useLaunch } from "../player/use-launch";
 import { usePlayer } from "../player/use-player";
 import { wallOf } from "./domain";
-import type { TitleEntry } from "./items";
+import { entryId, isTitle, type WallEntry } from "./items";
 import { TILES } from "./kinds";
 
 type Kind = StageKind;
@@ -37,7 +38,7 @@ export function useWallActions() {
   /** The row of what is being watched; for films it is one of their lists already. */
   const refreshWatching = (kind: Kind) => {
     const { title, watching } = wallOf(kind);
-    if (kind === title && watching.key[0] !== KINDS[kind].list) void client.invalidateQueries({ queryKey: watching.key });
+    if (watching && kind === title && watching.key[0] !== KINDS[kind].list) void client.invalidateQueries({ queryKey: watching.key });
   };
 
   const userData = useMutation({
@@ -61,6 +62,7 @@ export function useWallActions() {
       // titles and people of a domain list each other
       for (const k of Object.values(KINDS)) if (k.domain === KINDS[kind].domain) void client.invalidateQueries({ queryKey: [k.list] });
       refreshWatching(kind);
+      for (const key of wallOf(kind).also ?? []) void client.invalidateQueries({ queryKey: [key] });
       void client.invalidateQueries({ queryKey: ["libraries"] });
     },
     onError: () => showError(t("deleteFailed")),
@@ -75,7 +77,9 @@ export function useWallActions() {
     other,
     launch,
     /** In the default player, or in the one named, just this once. */
-    play: async ({ kind, section, movie }: TitleEntry, player: Player = current) => {
+    play: async (entry: WallEntry, player: Player = current) => {
+      if (!isTitle(entry)) return;
+      const { kind, section, movie } = entry;
       try {
         const it = await TILES[kind].play?.(movie, section === "continue");
         if (!it) return showError(tp("nothing"));
@@ -86,17 +90,27 @@ export function useWallActions() {
         showError(t("actionFailed"));
       }
     },
+    /** Its songs, in the music player. */
+    listen: async (entry: WallEntry, shuffled = false) => {
+      try {
+        listen((await TILES[entry.kind].tracks?.(client, entryId(entry))) ?? [], 0, shuffled);
+      } catch {
+        showError(t("actionFailed"));
+      }
+    },
     favorite: (kind: Kind, id: string, on: boolean) => userData.mutate({ kind, id, body: { isFavorite: on }, change: { isFavorite: on } }),
     watched: (id: string, on: boolean) => userData.mutate({ kind: "movie", id, body: { isPlayed: on }, change: { isWatched: on } }),
     rate: (kind: Kind, id: string, rating: number | null, dims?: Record<string, number> | null) =>
       userData.mutate({ kind, id, body: { personalRating: rating, dimensionRatings: dims }, change: { personalRating: rating } }),
     /** Out of the row of what is being watched. */
     dismiss: (kind: Kind, id: string) => {
-      const { key, read, leave } = wallOf(kind).watching;
+      const { watching } = wallOf(kind);
+      if (!watching) return;
+      const { key, read, leave } = watching;
       client.setQueryData(key, (old: unknown[] | undefined) => old?.filter((row) => read([row])[0].id !== id));
       userData.mutate({ kind, id, body: leave.body });
     },
-    remove: (kind: Kind, id: string, files: boolean) => remove.mutate({ kind, id, files }),
+    remove: (kind: Kind, id: string, files: boolean, done?: () => void) => remove.mutate({ kind, id, files }, { onSuccess: done }),
   };
 }
 

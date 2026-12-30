@@ -1,4 +1,4 @@
-import type { DomainId } from "../domains";
+import { DOMAINS, KINDS, type DomainId } from "../domains";
 import { onGlassChange } from "../glass-registry";
 import { Drop, type DropTarget } from "./drop";
 import { GlassBodies } from "./glass-bodies";
@@ -9,10 +9,13 @@ import { GlassFrame, NO_VEIL, Renderer, SRC_POSTER, SRC_WIDE, type BoxLayers, ty
 import { Scenes, type SceneText, type SwitchKind } from "./scenes";
 import { Tile, TileField } from "./tile-field";
 import { breath, TIER_LOOKS, tierIndex, TOP_TIER } from "./tiers";
+import { readView, sleeveBox } from "./view";
 import type { HoverInfo, StageItem, StageScene, StageSnapshot, StageStatus, StageView, WallSource } from "./types";
 
 const MAX_PIXELS = 9.5e6;
 const SCENE_POSTER_SCALE = 1.42;
+/** Corners of a picture that stays whole, design px. */
+const SLEEVE_RADIUS = 9;
 /** Progress of the card up to which the slab rides on it. */
 const CARRY = 0.3;
 
@@ -117,6 +120,18 @@ export class StageEngine {
   private land: Tile | null = null;
   private solo = false; // no tile to grow from / shrink into: fade instead
   private cardFace: { layer: number; source: number; aspect: number } = { layer: -1, source: 0, aspect: 2 / 3 };
+  private domain: DomainId | null = null;
+
+  // pages that keep the picture whole
+  private sleeveEl: HTMLElement | null = null;
+  private sleeveAt: Rect | null = null;
+  /** The page's own drawing has it; before and after, it flies on its own. */
+  private sleeved = false;
+  private sleeveOf: HTMLElement | null = null;
+  /** How far the tile was lifted when it was opened. */
+  private homeUp = 0;
+  /** Tile whose picture is in the air. */
+  private lent: Tile | null = null;
 
   // detail page
   private sceneTiles: LiveSceneTile[] = [];
@@ -189,7 +204,7 @@ export class StageEngine {
       status: this.status,
       view: this.status === "on" ? this.view : "none",
       sceneId: this.view === "scene" ? (this.scenes?.current?.id ?? null) : null,
-      sceneReady: this.status === "on" && this.view === "scene" && this.flood.x > 0.62 && !this.scenes?.sw,
+      sceneReady: this.status === "on" && this.view === "scene" && this.flood.x > (this.whole ? 0.82 : 0.62) && !this.scenes?.sw, // words wait until a flying cover has passed
     };
     const old = this.snapshot;
     if (next.status === old.status && next.view === old.view && next.sceneId === old.sceneId && next.sceneReady === old.sceneReady) return;
@@ -292,10 +307,11 @@ export class StageEngine {
     this.measureView();
     // texture size follows the physical width of a tile at this screen size
     const guess = this.W < 640 ? this.W / 3 : ((this.H - 8.4 * this.rem) / 3) * (2 / 3);
-    const tileW = (this.source?.layout.tileW ?? guess) * this.dpr;
+    const square = !!this.domain && !!DOMAINS[this.domain].square;
+    const tileW = ((square ? undefined : this.source?.layout.tileW) ?? guess) * this.dpr; // square covers have a size of their own
     const posterWidth = tileW <= 205 ? 256 : 384;
     const kept = this.parked;
-    const renderer = kept?.canvas === canvas && kept.posters.width === posterWidth ? kept : new Renderer(canvas, gl, { posterWidth, onArrive: () => this.wake() });
+    const renderer = kept?.canvas === canvas && kept.posterWidth === posterWidth ? kept : new Renderer(canvas, gl, { posterWidth, onArrive: () => this.wake() });
     this.parked = null;
     try {
       await Promise.all([renderer.programs, this.loadFont()]);
@@ -320,6 +336,7 @@ export class StageEngine {
     }
     this.scenes = scenes;
     this.applySize();
+    renderer.setSquare(!!this.domain && !!DOMAINS[this.domain].square);
     renderer.warm(this.glass);
     if (this.source) this.field.setSource(this.source, this.savedScroll, true);
     if (this.pendingScene) {
@@ -537,6 +554,10 @@ export class StageEngine {
 
   /** Entering a domain: a wall that belongs to another one is forgotten. */
   keepWallOf(domain: DomainId | null) {
+    if (domain && domain !== this.domain) {
+      this.domain = domain;
+      this.renderer?.setSquare(!!DOMAINS[domain].square);
+    }
     if (!this.source || this.source.domain === domain) return;
     this.source = null;
     this.savedScroll = 0;
@@ -661,6 +682,8 @@ export class StageEngine {
     this.selected = index;
     this.opened = { index, id: item.id };
     this.land = null;
+    this.sleeveAt = null;
+    this.homeUp = clamp(tile.up.x);
     this.solo = false;
     scenes.reset(s);
     this.home = field.screenBox(tile, this.slabRect(tile, false));
@@ -685,7 +708,7 @@ export class StageEngine {
   private faceOf(item: StageItem) {
     const f = this.field!.face(item, performance.now());
     if (item.wide && item.still) return { layer: f.layer, source: SRC_WIDE, aspect: 16 / 9 };
-    return { layer: f.layer, source: f.source, aspect: 2 / 3 };
+    return { layer: f.layer, source: f.source, aspect: this.renderer!.faceAspect };
   }
 
   private pendingScene: StageScene | null = null;
@@ -718,6 +741,7 @@ export class StageEngine {
       return;
     }
     scenes.reset(scene);
+    this.sleeveAt = null;
     this.solo = true;
     this.land = null;
     if (this.view === "none" || !this.source) this.flood.set(1); // opened directly: no wall behind it
@@ -774,6 +798,7 @@ export class StageEngine {
       }
     }
     this.land = tile;
+    if (tile) this.opened = { index: tile.index, id };
     if (this.still) this.drop.vanish();
     this.solo = !tile;
     this.keyed = !!tile && hold;
@@ -783,9 +808,13 @@ export class StageEngine {
       if (tile.item) this.cardFace = this.faceOf(tile.item);
     } else {
       const c = scenes.slots[scenes.base].scene;
-      this.cardFace = { layer: c ? scenes.posterLayer(c) : -1, source: SRC_POSTER, aspect: 2 / 3 };
+      this.cardFace = { layer: c ? scenes.posterLayer(c) : -1, source: SRC_POSTER, aspect: this.renderer!.faceAspect };
       const k = 0.62;
       this.home = { x: (this.W * (1 - k)) / 2, y: (this.H * (1 - k)) / 2, w: this.W * k, h: this.H * k };
+      if (c && KINDS[c.kind].sleeve) { // no place on the wall: it shrinks a little where it is
+        const b = this.sleeve();
+        this.home = { x: b.x + b.w * 0.12, y: b.y + b.h * 0.12, w: b.w * 0.76, h: b.h * 0.76 };
+      }
     }
     this.flood.stiffness = this.still ? 400 : 300;
     this.flood.target = 0;
@@ -829,7 +858,9 @@ export class StageEngine {
       const item = s.item(k);
       if (item?.box) return null;
       if (!item) s.request(k);
-      else this.prefetchStill(item.behind ?? item.still);
+      else if (KINDS[item.kind].sleeve) {
+        if (item.poster) this.renderer?.poster(item.poster, 5, true);
+      } else this.prefetchStill(item.behind ?? item.still);
       return item;
     };
     return { prev: get(i - 1), next: get(i + 1) };
@@ -898,6 +929,32 @@ export class StageEngine {
       }
       if (el.style.clipPath !== path) el.style.clipPath = path;
     }
+  }
+
+  /** The page has put the sleeve somewhere (see `sleeveBox` for where it should). */
+  setSleeve(el: HTMLElement): () => void {
+    this.sleeveEl = el;
+    this.scenes?.markDirty();
+    this.wake();
+    return () => {
+      if (this.sleeveEl === el) this.sleeveEl = null;
+    };
+  }
+
+  /** Where the whole picture rests. Without its page: where that is going to put it, or where it last was. */
+  private sleeve(): Rect {
+    return (this.sleeveAt ??= sleeveBox(readView()));
+  }
+
+  private measureSleeve() {
+    const el = this.sleeveEl;
+    if (!el || this.view !== "scene" || this.scenes?.sw) return; // meanwhile the page that goes still needs its own
+    this.sleeveOf = el;
+    const r = toRect(el.getBoundingClientRect());
+    const o = this.sleeveAt;
+    if (r.w < 2 || (o && o.x === r.x && o.y === r.y && o.w === r.w)) return;
+    this.sleeveAt = r;
+    this.scenes?.markDirty();
   }
 
   /** Where a tile (wall or detail page) is right now, for `travel(..., "card", from)`. */
@@ -1100,6 +1157,7 @@ export class StageEngine {
     }
     this.bodies.measure();
     this.measureSceneTiles();
+    this.measureSleeve();
 
     const p = this.pointer;
     if (clock - p.t > 24) {
@@ -1247,7 +1305,14 @@ export class StageEngine {
   private cardRect(): Rect {
     const q = clamp(this.flood.x);
     const g = this.still ? 1 : q * smoothstep(0, 0.07, q);
+    if (this.whole) return mixRect(this.home, this.sleeve(), clamp(g * 1.002)); // there before the page takes over
     return mixRect(this.home, { x: 0, y: 0, w: this.W, h: this.H }, g);
+  }
+
+  /** The page that is open, or closing, keeps its picture whole. */
+  private get whole(): boolean {
+    const c = this.scenes?.current;
+    return !!c && !!KINDS[c.kind].sleeve;
   }
 
   /** At least half of it in the window. */
@@ -1284,11 +1349,25 @@ export class StageEngine {
     const u = this.u;
     const q = this.flood.x;
     const opts = { now: clock, u, time: this.breathT, still: this.still, slabRadius: 26 * u };
+    const lent = this.whole && !this.solo && !this.still && q > 0.0005 ? (this.land ?? field.byIndex(this.opened.index)) : null;
+    if (lent !== this.lent) {
+      this.lent = lent;
+      this.wallDirty = true;
+    }
+    const sleeved = this.whole && q >= 0.9985 && !scenes.sw;
+    if (sleeved !== this.sleeved) {
+      this.sleeved = sleeved;
+      if (sleeved) { // the page that came may be scrolled elsewhere than the one that went
+        this.sleeveAt = null;
+        this.measureSleeve();
+      }
+      scenes.markDirty();
+    }
 
     if (q < 0.96) {
       if (!this.still && clock - this.wallAt > 34 && field.hasTopTier(this.dock?.tile ?? null)) this.wallDirty = true;
       if (this.wallDirty) {
-        this.wallQuads = field.quads((t) => (t.up.x > 0.001 && !t.item?.box ? this.slabRect(t) : undefined), opts);
+        this.wallQuads = field.quads((t) => (t.up.x > 0.001 && !t.item?.box ? this.slabRect(t) : undefined), lent, opts);
         this.headQuads = field.headingQuads();
         this.cases = field.boxes(this.rem, clock);
         r.drawWall(this.wallQuads, this.headQuads, this.lamp, u, this.veil(), this.cases);
@@ -1309,10 +1388,10 @@ export class StageEngine {
     // what the glass looks at
     let under: "wall" | "mix" | number = q <= 0.0005 ? "wall" : scenes.base;
     if (q > 0.0005 && q < 0.9985) {
-      r.drawCard(this.cardDraw(q));
+      r.drawCard(this.cardDraw(q), this.flying(q, clock), u);
       under = "mix";
     } else if (q >= 0.9985 && scenes.sw) {
-      r.drawCard(this.switchDraw());
+      r.drawCard(this.switchDraw(), this.changing(clock), u);
       under = "mix";
     }
 
@@ -1339,7 +1418,8 @@ export class StageEngine {
   }
 
   private sceneQuads(now: number) {
-    const groups = new Map<HTMLElement | null, TileQuad[]>();
+    const own = this.sleeved ? this.field!.cover(this.scenes!.current!, this.sleeve(), SLEEVE_RADIUS * this.u, 1, now) : null;
+    const groups = new Map<HTMLElement | null, TileQuad[]>(own ? [[null, [own]]] : []);
     const lifted: TileQuad[] = [];
     for (const t of this.sceneTiles) {
       if (!t.rect) continue;
@@ -1369,6 +1449,40 @@ export class StageEngine {
     return [b.left, b.right, Math.min(el.scrollLeft, w), Math.min(right, w)];
   }
 
+  /** The whole picture between its tile and its page. */
+  private flying(q: number, now: number): TileQuad[] {
+    if (!this.whole) return [];
+    const { u } = this;
+    const still = this.still;
+    const from = lerp(9, 26, this.view === "scene" ? this.homeUp : clamp(this.land?.up.x ?? 0));
+    const alpha = still || (this.solo && this.view === "scene") ? clamp(q) : this.solo ? smoothstep(0.02, 0.5, q) : 1;
+    const rect = still || (this.solo && this.view === "scene") ? this.sleeve() : this.cardRect();
+    const c = this.field!.cover(this.scenes!.slots[this.scenes!.base].scene!, rect, lerp(from, SLEEVE_RADIUS, clamp(q)) * u, alpha, now);
+    return c ? [c] : [];
+  }
+
+  /** From one page to the next: each whole picture goes or comes on its own. */
+  private changing(now: number): TileQuad[] {
+    const s = this.scenes!;
+    const { q: spring, kind, dir, from } = s.sw!;
+    const q = clamp(spring.x);
+    const was = this.sleeve();
+    const el = this.sleeveEl !== this.sleeveOf ? this.sleeveEl : null; // the next page, once it is there
+    const at = el ? toRect(el.getBoundingClientRect()) : sleeveBox(readView());
+    const old = s.slots[s.base].scene;
+    const next = s.slots[s.top].scene;
+    const move = this.still || kind !== "slide" ? 0 : dir * at.w * 0.5;
+    const r = SLEEVE_RADIUS * this.u;
+    const out: (TileQuad | null)[] = [];
+    if (old && KINDS[old.kind].sleeve) out.push(this.field!.cover(old, { ...was, x: was.x - move * q }, r, 1 - smoothstep(0, 0.7, q), now));
+    if (next && KINDS[next.kind].sleeve) {
+      const g = clamp(q * 1.002);
+      const grows = kind === "card" && !!from && !this.still;
+      out.push(this.field!.cover(next, grows ? mixRect(from, at, g * smoothstep(0, 0.07, g)) : { ...at, x: at.x + move * (1 - g) }, r, grows ? 1 : smoothstep(0.1, 0.8, g), now));
+    }
+    return out.filter((c) => c !== null);
+  }
+
   private cardDraw(q: number): CardDraw {
     const c = this.cardRect();
     const u = this.u;
@@ -1379,7 +1493,7 @@ export class StageEngine {
       centre: [c.x + c.w / 2, c.y + c.h / 2], half: [c.w / 2, c.h / 2],
       radius: lerp(start, 10 * u, clamp(q)) * (1 - smoothstep(0.93, 1, q)),
       progress: clamp(q),
-      fade: this.still || (this.solo && this.view === "scene"),
+      fade: this.still || this.whole || (this.solo && this.view === "scene"),
       shift: 0,
       alpha: this.solo && this.view === "wall" ? smoothstep(0.02, 0.5, q) : 1,
       faceLayer: face, faceSource: this.cardFace.source, faceAspect: this.cardFace.aspect,
@@ -1392,6 +1506,7 @@ export class StageEngine {
     const q = clamp(sw.q.x);
     const { W, H } = this;
     const full: Rect = { x: 0, y: 0, w: W, h: H };
+    const whole = [s.base, s.top].some((i) => KINDS[s.slots[i].scene!.kind].sleeve);
     const from: Rect = sw.kind === "card" && sw.from ? sw.from : { x: sw.dir > 0 ? W * 1.02 : -W * 1.02, y: 0, w: W, h: H };
     const c = mixRect(from, full, sw.kind === "card" ? q * smoothstep(0, 0.07, q) : q);
     const scene = s.slots[s.top].scene!;
@@ -1400,11 +1515,11 @@ export class StageEngine {
       centre: [c.x + c.w / 2, c.y + c.h / 2], half: [c.w / 2, c.h / 2],
       radius: (sw.kind === "card" ? lerp(20, 10, q) : 16) * this.u * (1 - smoothstep(0.9, 1, q)),
       progress: q,
-      fade: sw.kind === "fade" || this.still,
+      fade: sw.kind === "fade" || this.still || whole,
       shift: sw.kind === "slide" ? -sw.dir * W * 0.1 * q : 0,
       alpha: 1,
       faceLayer: sw.kind === "card" ? s.posterLayer(scene) : -1,
-      faceSource: SRC_POSTER, faceAspect: 2 / 3,
+      faceSource: SRC_POSTER, faceAspect: this.renderer!.faceAspect,
     };
   }
 
