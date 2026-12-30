@@ -54,7 +54,7 @@ export function usePlay(movie: Movie | null) {
         void getStage().setScrim(0).then(() => router.push(playHref(id, at)));
       };
       if (player === "web") here();
-      else void launch(player, id, at, here);
+      else void launch(player, `/api/movies/${id}`, at, here);
     },
     [id, current, launch, router],
   );

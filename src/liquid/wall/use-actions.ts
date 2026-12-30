@@ -67,7 +67,7 @@ export function useWallActions() {
       const disc = m.currentDisc && m.currentDisc > 1 ? m.currentDisc : null;
       const here = () => router.push(`/movies/${m.id}/play${disc ? `?disc=${disc}` : ""}`);
       if (player === "web") here();
-      else void launch(player, m.id, { disc, t: resume ? (m.playbackPositionSeconds ?? undefined) : undefined }, here);
+      else void launch(player, `/api/movies/${m.id}`, { disc, t: resume ? (m.playbackPositionSeconds ?? undefined) : undefined }, here);
     },
     favorite: (kind: Kind, id: string, on: boolean) => userData.mutate({ kind, id, body: { isFavorite: on }, change: { isFavorite: on } }),
     watched: (id: string, on: boolean) => userData.mutate({ kind: "movie", id, body: { isPlayed: on }, change: { isWatched: on } }),

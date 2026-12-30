@@ -60,21 +60,22 @@ function handOver(url: string): Promise<void> {
 }
 
 /**
- * Open a film in a desktop player, the default or not. On the server itself the
+ * Open a film or an episode in a desktop player, the default or not. `api` is
+ * its address: `/api/movies/<id>` or `/api/tv/episodes/<id>`. On the server itself the
  * server starts it with the file, elsewhere the browser hands over a stream
  * address. Rejects with a LaunchError.
  */
-export async function launchExternal(player: DesktopPlayer, prefs: Prefs, id: string, at: { disc?: number | null; t?: number } = {}): Promise<void> {
+export async function launchExternal(player: DesktopPlayer, prefs: Prefs, api: string, at: { disc?: number | null; t?: number } = {}): Promise<void> {
   const disc = at.disc ?? undefined;
   if (prefs?.externalPlayerMode === "stream" || !canOpenFile(player, prefs)) {
-    const url = `${location.origin}/api/movies/${id}/stream${disc && disc > 1 ? `?disc=${disc}` : ""}`;
+    const url = `${location.origin}${api}/stream${disc && disc > 1 ? `?disc=${disc}` : ""}`;
     return handOver(
       player === "IINA"
         ? `iina://weblink?url=${encodeURIComponent(url)}${at.t ? `&start=${at.t}` : ""}`
         : `potplayer://${url}${at.t ? ` /seek=${Math.round(at.t)}` : ""}`,
     );
   }
-  const res = await fetch(`/api/movies/${id}/play-external`, {
+  const res = await fetch(`${api}/play-external`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ player, disc, startSeconds: at.t }),
   }).catch(() => null);
   if (res?.ok) return;
