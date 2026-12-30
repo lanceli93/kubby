@@ -38,21 +38,16 @@ chunk, dynamic import).
 
 ## Player controls grouping
 
-`src/components/player/player-controls.tsx` — Desktop: right-side buttons organized
-into 4 groups (Bookmarks | Mode | Playback | System) separated by
-`w-px h-4 bg-white/20` dividers. Text buttons (360°, speed, resolution) use unified
-chip style (`bg-white/10 rounded`, active `bg-primary/25 text-primary`). Mobile uses
-smaller icons (`h-4 w-4`) and tighter gaps (`gap-1 md:gap-1.5`) to prevent overflow.
+`src/components/player/liquid-controls.tsx` is the bar (types shared with the timeline and the
+overlays in `player-controls.tsx`), `player-screen.tsx` holds keys, wheel, volume and menus'
+state. Nothing over the video may use `backdrop-filter`, `filter`, masks or blend modes
+(`liquid-player.css`). Buttons for sound tracks (≥ 2) and subtitles (≥ 1) appear only when
+there is a choice; sizes are offered whenever the server has ffmpeg, not only while converting.
 Fullscreen hidden on iOS (WebKit doesn't support Fullscreen API) — detect with `useIsIOS()` (`hooks/use-is-ios.ts`, server snapshot `false`), never a render-time `navigator` check, or hydration mismatches.
 
-**Mobile skip**: no skip buttons — double-tap left/right half of screen to skip
-(YouTube-style), logic in `play/page.tsx`. Single tap delayed 300ms to distinguish
-double-tap, then toggles play.
-
-**Subtitles** (`Captions` icon): first in the desktop Playback group and above speed in the mobile column; hidden when the track list is empty. One `renderSubtitleMenu(variant)` builds the desktop popover + mobile centered sheet (Off / tracks with External·Embedded tag + format / disabled image tracks / delay −·+·Reset row). All subtitle props are optional so the TV player compiles untouched. Details: architecture.md → Video Playback → Subtitles.
-
-**Mobile right panel**: subtitles, speed (Gauge), skip duration (Timer, 1–60s slider dialog),
-resolution (transcode only). Skip duration also applies to desktop skip buttons.
+**Mobile skip**: double-tap left/right half of the screen. A single tap waits 300ms to tell them
+apart, then toggles play. On a desktop a click toggles at once and a double click is fullscreen:
+its two clicks cancel each other.
 
 ## Navigation structure
 
@@ -457,7 +452,9 @@ knowing when extending it:
 - **Shared player via `basePath`.** Rather than fork the 699-line movie play page,
   `usePlaybackSession`/`useProgressSave` take a `basePath` option; the TV play page
   (`app/(main)/tv/episodes/[id]/play/page.tsx`) passes `/api/tv/episodes/{id}` and the
-  movie page passes `/api/movies/{id}`. The decide/stream/keyframes/frame/bookmarks
+  movie page passes `/api/movies/{id}`. The playback/pipe/preview/subtitles
+  routes of both only look the file up and share their handlers (`lib/playback/routes.ts`,
+  `lib/subtitles/routes.ts`). The decide/stream/frame/bookmarks
   routes under `/api/tv/episodes/[id]/*` are copies of the movie routes with the disc
   logic dropped (episodes are single-file, `discNumber` always 1) and the iOS-HEVC
   decide block reading `tv_media_streams` by `episode_id`. **The raw episode stream

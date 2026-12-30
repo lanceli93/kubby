@@ -37,6 +37,8 @@ export class PipePlayer {
   private later: ReturnType<typeof setTimeout> | undefined;
   private timer: ReturnType<typeof setInterval>;
   private dead = false;
+  /** Where to pick up after a reload: left alone the decoder waits for the next key frame, with the sound going on. */
+  private resume: number | null = null;
   /** The next jump, to this time, may end on the key frame before it. */
   rough: number | null = null;
 
@@ -78,6 +80,7 @@ export class PipePlayer {
     this.run++;
     this.abort?.abort();
     this.active = false;
+    const at = this.video.currentTime;
     const run = this.run;
     if (this.buffer) {
       await this.settled();
@@ -90,7 +93,9 @@ export class PipePlayer {
         // being closed
       }
     }
-    if (run === this.run) this.open(this.video.currentTime);
+    if (run !== this.run) return;
+    this.resume = at;
+    this.open(at);
   }
 
   private range(t: number): [number, number] | null {
@@ -304,6 +309,8 @@ export class PipePlayer {
     if (here && !this.landed) {
       this.landed = true;
       this.failures = 0;
+      if (this.resume !== null && Math.abs(video.currentTime - this.resume) < 5) video.currentTime = this.resume;
+      this.resume = null;
     }
     const b = this.buffer.buffered;
     if (b.length && !this.buffer.updating && video.currentTime - b.start(0) > BEHIND * 2 && this.range(video.currentTime)?.[0] === b.start(0)) this.buffer.remove(b.start(0), video.currentTime - BEHIND);

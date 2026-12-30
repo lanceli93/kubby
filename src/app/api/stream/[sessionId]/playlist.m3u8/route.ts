@@ -47,6 +47,8 @@ export async function GET(
     /^(segment_\d{4}\.(?:ts|m4s))$/gm,
     `${segBase}/$1`,
   );
+  // The list grows until ffmpeg is done, which players take for a broadcast to be joined at its end
+  content = content.replace(/^#EXTM3U\r?\n/, "$&#EXT-X-START:TIME-OFFSET=0,PRECISE=YES\n");
   // 2. fMP4 init segment in EXT-X-MAP tag: URI="init.mp4"
   content = content.replace(
     /URI="(init\.mp4)"/g,

@@ -38,7 +38,8 @@ export function buildFfmpegArgs({ inputPath, outputDir, decision, seekToSeconds,
   // Hardware acceleration input flags (before -i)
   if (video) args.push(...video.input);
 
-  args.push("-i", inputPath);
+  // Left to choose, ffmpeg adds a text subtitle as a second playlist, and players stop at it
+  args.push("-i", inputPath, "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn");
 
   // Normalize output timestamps from 0 after seeking
   if (seekToSeconds && seekToSeconds > 0) {

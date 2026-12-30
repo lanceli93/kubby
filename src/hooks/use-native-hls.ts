@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 
 /**
- * iPhone and iPad: Safari's own HLS player on a session of the server
+ * iPhone and iPad: HLS on a session of the server
  * (lib/transcode/transcode-manager.ts). A session starts where it was asked
  * to, so its times are off by that; everything else plays files or pipes.
  */
@@ -13,10 +13,13 @@ interface Started {
   hlsUrl?: string;
   directUrl?: string;
   mode: "direct" | "remux" | "transcode";
+  videoCodec?: string | null;
   encoder?: string;
   durationSeconds?: number;
   actualStartSeconds?: number;
 }
+
+const CONFIG = { maxBufferLength: 30, maxMaxBufferLength: 60, startPosition: 0 };
 
 export function useNativeHls(videoRef: RefObject<HTMLVideoElement | null>, showOsd: (message: string) => void) {
   const session = useRef<string | null>(null);
@@ -27,7 +30,27 @@ export function useNativeHls(videoRef: RefObject<HTMLVideoElement | null>, showO
   const queued = useRef<number | null>(null);
   const debounce = useRef<ReturnType<typeof setTimeout>>(undefined);
 
+  const player = useRef<{ destroy(): void } | null>(null);
+  const hevc = useRef(false);
+
+  /** Safari's own player where it has to be, for HEVC; hls.js where it runs. */
+  const show = useCallback(async (url: string) => {
+    const video = videoRef.current;
+    if (!video) return;
+    const { default: Hls } = await import("hls.js");
+    player.current?.destroy();
+    player.current = null;
+    if (Hls.isSupported() && !(hevc.current && video.canPlayType("application/vnd.apple.mpegurl"))) {
+      const hls = new Hls(CONFIG);
+      player.current = hls;
+      hls.loadSource(url);
+      hls.attachMedia(video);
+    } else video.src = url;
+  }, [videoRef]);
+
   const stop = useCallback(() => {
+    player.current?.destroy();
+    player.current = null;
     clearTimeout(debounce.current);
     if (session.current) void fetch(`/api/stream/${session.current}`, { method: "DELETE", keepalive: true }).catch(() => {});
     session.current = null;
@@ -48,6 +71,7 @@ export function useNativeHls(videoRef: RefObject<HTMLVideoElement | null>, showO
       const data: Started = await r.json();
       if (data.sessionId) {
         session.current = data.sessionId;
+        hevc.current = /^(hevc|h265)$/i.test(data.videoCodec ?? "");
         offset.current = o.at > 0 ? (data.actualStartSeconds ?? o.at) : 0;
       }
       return data;
@@ -82,8 +106,8 @@ export function useNativeHls(videoRef: RefObject<HTMLVideoElement | null>, showO
             const data: Started = await r.json();
             session.current = data.sessionId!;
             offset.current = data.actualStartSeconds ?? to;
-            videoRef.current.src = data.hlsUrl!;
-            videoRef.current.play().catch(() => {});
+            await show(data.hlsUrl!);
+            videoRef.current?.play().catch(() => {});
           }
         } catch {
           // the next jump tries again
@@ -95,7 +119,7 @@ export function useNativeHls(videoRef: RefObject<HTMLVideoElement | null>, showO
         if (next !== null) seek(next);
       }, 200);
     },
-    [videoRef, showOsd],
+    [videoRef, showOsd, show],
   );
 
   useEffect(() => {
@@ -110,5 +134,5 @@ export function useNativeHls(videoRef: RefObject<HTMLVideoElement | null>, showO
     };
   }, [stop]);
 
-  return { session, offset, seeking, start, stop, seek };
+  return { session, offset, seeking, start, show, stop, seek };
 }

@@ -47,7 +47,7 @@ kubby/
 │   │   │   │   ├── recommend/page.tsx    # 今晚看什么 draw-a-hand recommendations (static segment beside [id]; loads RecommendPage ssr:false)
 │   │   │   │   └── [id]/
 │   │   │   │       ├── page.tsx          # Movie detail (fanart + poster + metadata + bookmark mode/FrameScrubber + cast)
-│   │   │   │       └── play/page.tsx     # Video player (HLS.js, bookmarks, progress save)
+│   │   │   │       └── play/page.tsx     # Video player (components/player/player-screen.tsx)
 │   │   │   ├── people/[id]/page.tsx      # Person detail (filmography + photo gallery)
 │   │   │   ├── search/page.tsx           # Search (movies + people + bookmarks)
 │   │   │   ├── profile/page.tsx          # Profile (displayName/password/account type)
@@ -102,11 +102,13 @@ kubby/
 │   │   │   ├── probe.ts                  # Shared ffprobe wrapper (video codec/resolution/duration)
 │   │   │   ├── nfo-parser.ts             # NFO XML parser
 │   │   │   └── nfo-writer.ts             # NFO generator (Kodi/Jellyfin compatible)
+│   │   ├── playback/                     # pipe (ffmpeg → fMP4 response), source, previews, caches, shared route handlers
+│   │   ├── player/                       # browser side: choose, pipe-player (MSE), mp4 header reading
 │   │   ├── transcode/
 │   │   │   ├── playback-decider.ts       # direct/remux/transcode decision
-│   │   │   ├── ffmpeg-command.ts         # HLS command builder (maxWidth, hw-accel args)
+│   │   │   ├── ffmpeg-command.ts         # HLS command builder (iPhone/iPad, photos)
 │   │   │   ├── hw-accel.ts              # Hardware encoder auto-detect (VideoToolbox/NVENC/libx264)
-│   │   │   ├── keyframe-index.ts         # direct-play keyframe snap index + predictRemuxStart() (real HLS copy-mode start)
+│   │   │   ├── keyframe-index.ts         # keyframeBefore() for jumps, predictRemuxStart() for HLS
 │   │   │   └── transcode-manager.ts      # FFmpeg process singleton (globalThis, version key — bump on class shape change)
 │   │   ├── subtitles/                    # sidecar + embedded subtitle discovery, ffmpeg→WebVTT conversion + cache
 │   │   ├── webvtt.ts                     # client WebVTT parser + activeCuesAt()
@@ -362,9 +364,10 @@ users ──1:N──> tv_episode_bookmarks ──N:1──> tv_episodes
 - `GET /api/tv` list also honors `genre`/`studio`/`tag` (JSON-text LIKE, mirroring movies) on the grid/count/recently-added, `libraryId` on `filter=next-up`, plus NEW `personId` (filmography — shows a TV person appears in) and `filter=favorites` (favorited shows) branches
 - `GET/DELETE /api/movies/[id]` — Detail (with cast/directors/userData) / Delete
 - `GET /api/movies/[id]/stream` — Video stream (HTTP 206 Range)
-- `GET /api/movies/[id]/stream/decide` — Playback decision (direct/remux/transcode); HLS responses include `actualStartSeconds` (real session start, see Video Playback → Client)
-- `GET /api/movies/[id]/subtitles?disc=N` — Subtitle track list (`SubtitleTrack[]`: external sidecars first, then embedded `media_streams` subtitle rows; image codecs listed with `supported:false`)
-- `GET /api/movies/[id]/subtitles/[trackId]?disc=N` — One track as WebVTT (`ext-<sha1-12>` / `emb-<streamIndex>`; track re-discovered server-side, never a client path; 404 unknown, 415 image-based)
+- `GET /api/movies/[id]/{playback,pipe,keyframe,preview,subtitle-fonts}` and the same under `/api/tv/episodes/[id]/` — see Video Playback (shared handlers in `lib/playback/routes.ts`, `lib/subtitles/routes.ts`)
+- `GET /api/movies/[id]/stream/decide` — HLS decision for iPhone/iPad; includes `actualStartSeconds`
+- `GET /api/movies/[id]/subtitles?disc=N`, `/api/tv/episodes/[id]/subtitles` — Subtitle track list (external first, then embedded), each with `kind` text/ass/pgs
+- `…/subtitles/[trackId]?disc=N` — One track as WebVTT, `raw=1` as it is, `from=&for=` a stretch (`ext-<sha1-12>` / `emb-<streamIndex>`; looked up again server-side, never a client path)
 - `GET/PUT /api/movies/[id]/user-data` — Progress/favorite/watched/ratings; PUT `{countPlay:true}` → `playCount + 1` (ignored if an explicit `playCount` is sent). Any playback field (position/isPlayed/countPlay) bumps `lastPlayedAt`. Same contract on `/api/tv/episodes/[id]/user-data` (also bumps the show's `user_tv_show_data.lastPlayedAt`)
 - `GET/POST /api/movies/[id]/bookmarks` — Bookmark list / create
 - `PUT/DELETE /api/movies/[id]/bookmarks/[bookmarkId]` — Update/delete bookmark
@@ -545,58 +548,59 @@ scanMusicLibrary
 
 ## Video Playback
 
-Photos-domain video reuses this whole pipeline via `/api/photos/[id]/stream/decide`
-— same `playback-decider` + `transcode-manager`. iOS passes `?noHevc=1` (HEVC
-direct→remux instead of the mediaStreams profile check, which photo videos lack).
+Films and episodes: `hooks/use-playback-session.ts` decides, `lib/player/` plays, `lib/playback/`
+serves. Photos videos and iPhone/iPad still use HLS sessions (last section).
 
-### Decision flow
+### Flow
 ```
-GET /api/movies/{id}/stream/decide?disc=N
-  → decidePlayback({ container, videoCodec, audioCodec })
-  → direct: MP4+H.264+AAC, WebM+VP8/VP9+Opus (browser native)
-  → remux: browser-compatible codec, wrong container (MKV/MOV/TS+H.264) — copy streams to HLS
-  → transcode: incompatible codec (mpeg4/wmv2/flv1 etc) — re-encode to H.264+AAC HLS
+GET {api}/playback            → PlaybackSource: container, codecs, sound tracks, encoder ({api} = /api/movies/{id} or /api/tv/episodes/{id})
+lib/player/choose.ts          → the BROWSER chooses (canPlayType / isTypeSupported), best first:
+  direct     the file itself, {api}/stream with ranges
+  remux      {api}/pipe?v=copy    picture as it is, sound copied or → AAC
+  transcode  {api}/pipe?v=encode  H.264; also when a smaller size is picked
+a mode that fails (error, no picture) is avoided and the next one is loaded at the same time of the film
 ```
+- **MKV is never direct**, although Chrome takes it: a jump that interrupts its first jump leaves it without the index, and from then on it reads the file up to every target.
+- `lib/serve-file.ts` is the only way to send a media file: it reads on demand. A read stream pushed into a `ReadableStream` holds the whole film in memory.
 
-### Hardware acceleration (hw-accel.ts)
-- Auto-detect priority: `h264_videotoolbox` (macOS) → `h264_nvenc` (NVIDIA) → `libx264` (CPU fallback)
-- Detected on first transcode, cached in TranscodeManager singleton
-- Runtime fallback: if HW encoder fails, auto-retry with libx264
+### Pipe (`lib/playback/pipe.ts` ↔ `lib/player/pipe-player.ts`)
+- One endless fragmented MP4 from ffmpeg's stdout. **No session, nothing on disk**: a player with a full buffer stops reading and ffmpeg blocks; a jump or leaving closes the connection and ffmpeg is killed.
+- **Times are times of the film** (`-copyts -start_at_zero`, `+frag_discont`, `-use_editlist 0`) plus `PIPE_OFFSET`, which `timestampOffset` takes off again. So `video.currentTime` is the truth and setting it is how to jump; `PipePlayer` opens a new pipe where there is no data.
+- `-force_key_frames` counts from the last one (`prev_forced_t`), never `n_forced*2`: times do not start at 0.
+- `stampDuration()`: a zero duration in the header makes Chrome treat the stream as live and decode on ONE thread.
+- Full `SourceBuffer`: wait. Removing by hand takes whole groups of frames, the one being played with them.
+- `advance()` tracks how far the pipe has got; where it began may have been evicted.
+- AC3 "5.1(side)" → AAC needs `aformat` first, or browsers refuse the channel layout.
 
-### FFmpeg args (ffmpeg-command.ts)
-- Remux: `-c:v copy -c:a copy -f hls -hls_time 6 -hls_list_size 0`
-- Transcode (VideoToolbox): `-vf scale='min({maxWidth},iw)':-2 -c:v h264_videotoolbox -q:v 65 -maxrate 4M -bufsize 8M`
-- Transcode (NVENC): `-hwaccel cuda -vf scale='min({maxWidth},iw)':-2 -c:v h264_nvenc -preset p4 -cq 23`
-- Transcode (libx264): `-threads 0 -vf scale='min({maxWidth},iw)':-2 -c:v libx264 -preset ultrafast -crf 23`
-- `maxWidth` configurable (default 1920): 1920/1280/854/0 (0 = original, skip scale filter)
-- Seek: `-ss {seconds}` before `-i`
+### Jumps
+From the timeline (`seekTo(t, rough=true)`) they land on the key frame before: a pixel is seconds wide, and decoding up to the exact place takes long. A pipe learns it from its first fragment (`firstPicture`), otherwise `{api}/keyframe?t=` (one packet read by ffprobe, asked for on hover). Keys are exact, except at 4K and up. `hold` keeps the clock at the target meanwhile.
 
-### TranscodeManager
-- globalThis singleton with version key (survives hot reload)
-- Temp files: `os.tmpdir()/kubby-transcode/{sessionId}/`
-- 15s cleanup interval, 90s idle timeout (client sends 30s PATCH heartbeat)
-- seekSession(): delete old session from map first to prevent orphan FFmpeg processes
-- SIGTERM + 2s SIGKILL fallback for stubborn processes
-- SIGTERM/SIGINT: kill all FFmpeg + cleanup cache
+### Conversion (`lib/transcode/`)
+- `pickEncoder()`: VideoToolbox → NVENC → Quick Sync → AMF → libx264, each **tried once** on a few frames; being listed by ffmpeg means nothing. A failure on a film falls back to libx264.
+- `videoPath()` in `video-filters.ts`: size, 8 bit, deinterlacing, and HDR → SDR through a generated `.cube` table (works in every ffmpeg build, cheaper than zscale + tonemap). Software HDR is capped at 1080p (720p on ≤ 4 threads).
 
-### Client (play/page.tsx)
-- Direct play: `video.src = streamUrl`
-- HLS: HLS.js `loadSource()` + `attachMedia()` (Safari: native HLS fallback)
-- `hlsTimeOffsetRef` tracks the session's REAL start; `getRealTime()` returns true position. With `-c:v copy`, ffmpeg's `-ss` lands on a GOP start before the target (mkv: last keyframe ≤ T + format start_time, B-frame fudge; mp4: GOP earliest pts), so the server predicts it (`predictRemuxStart()` in `keyframe-index.ts`, small ffprobe window, 3s cap, falls back to T; mpegts/avi fall back) and returns `actualStartSeconds` from decide + seek; the client's `applyHlsStart()` uses it as the offset and holds the bar at the requested time via `displayHoldRef`. Transcode cuts are frame-accurate → offset = T
-- hls.js config `startPosition: 0` (`HLS_CONFIG`): EVENT playlists have no ENDLIST while ffmpeg runs, so hls.js treats them as live and would otherwise start near the live edge (minutes in on a fast remux)
-- HLS-aware seek: `seekTo()` with 500ms debounce + AbortController, destroy+recreate HLS instance
-- 30s PATCH heartbeat to keep session alive
-- Backend `durationSeconds` for progress bar (HLS.js reports unreliable duration)
-- Mode badge: Direct/Remux/HW/SW with encoder detail popover
-- Resolution selector: 原画/1080p/720p/480p (transcode mode only), smart filtering by source width
-- Progress saved every 10s via `PUT /api/movies/{id}/user-data`
-- **Play counting** (`hooks/use-progress-save.ts`, shared by movie + TV players via `basePath`): one playback session = one play. A session is keyed by `basePath` (a new episode in the same mounted player = new session; a disc switch is not). The FIRST save of a session carries `countPlay: true` — normally the first 10s interval save (a natural "actually watched" threshold); an exit/ended `mutate()` before that carries it instead, but only if playback actually started. External players can't report back, so the successful `play-external` launch counts the play server-side. Both update `lastPlayedAt` (continue watching / recently played ordering).
-- Bookmarks: B (quick) / Shift+B (detailed with icon/tags/note)
+### Timeline pictures (`lib/playback/previews.ts`)
+`{api}/preview?t=`: the key frame near a moment, made when first pointed at, two at a time, newest first, cached in `{dataDir}/cache/previews/{id}/`. `previewStep()` is shared with the client so addresses match.
 
-### Subtitles (movies)
-- **Discovery** (`lib/subtitles/discover.ts`), live per request — no scan step, no DB rows for sidecars: `.srt/.ass/.ssa/.vtt` next to the video or in a `Subs/Subtitles` subfolder whose name starts with the video basename (single-video folders accept any subtitle file). Suffix tokens → language (`zh`/`zh-Hans`/`zh-Hant`/`en`/`ja`…, table in `languages.ts`, incl. 简/繁/简英 tokens) + forced/default/SDH flags. Embedded = `media_streams` rows with `stream_type='subtitle'`; text codecs (subrip/ass/ssa/webvtt/mov_text) supported, PGS/VobSub/DVB not.
-- **Conversion** (`lib/subtitles/convert.ts`): ffmpeg → WebVTT, cached at `{dataDir}/cache/subtitles/{movieId}/{trackId}-d{disc}-{mtime}-{size}.vtt` (source edits invalidate; tmp+rename; concurrent conversions coalesced on globalThis). Sidecars are decoded in Node first (BOM → strict UTF-8 → GB18030) and handed to ffmpeg as clean UTF-8. Embedded: `-map 0:{streamIndex}`. Cache removed on movie delete / movie-library teardown / scanner removal.
-- **Rendering**: NOT native `<track>` — HLS sessions restart at the seek point so `video.currentTime` ≠ file time. `hooks/use-subtitles.ts` fetches + parses VTT (`lib/webvtt.ts`) and a rAF loop reads `getRealTime()` (minus user delay), re-rendering only when the active-cue set changes; hidden while `hlsSeekingRef`. `components/player/subtitle-overlay.tsx` renders plain text, raised above the control bar when controls show. Initial pick: localStorage `kubby-subtitle:{basePath}` → forced → default → UI-locale language → first external → off. Keys: `c` cycle, `z`/`x` delay ∓0.5s (mpv sign: + = later). Hook/overlay/controls props are `basePath`-generic; TV episode player not wired yet.
+### Subtitles (films and episodes)
+- **Discovery** (`lib/subtitles/discover.ts`), live per request: `.srt/.ass/.ssa/.vtt` next to the video or in `Subs/`, whose name starts with the video's (not followed by a letter or digit), has the same SxxExx, or is in a single-video folder. Embedded = `media_streams` / `tv_media_streams`. Suffix tokens → language + forced/default/SDH (`languages.ts`).
+- `kind`: **text** (WebVTT, our overlay), **ass** (`?raw=1`, libass via `jassub`), **pgs** (`?raw=1`, `libpgs`); VobSub/DVB are not supported. Both renderers live in `components/player/drawn-subtitles.tsx`; if one fails, in 360° mode and on iOS the words are shown as text (not PGS).
+- An embedded track means reading the whole file. Until that is done `?from=&for=` returns a **stretch** around the current time (`subtitleStretch`).
+- Fonts: `{api}/subtitle-fonts` lists those attached to the MKV and one with CJK from the server's system (`fallback-font.ts`, family name read from the file because libass goes by name id 1). Never from the network.
+- `public/vendor/jassub/` is generated by `node scripts/vendor-jassub.mjs`: Turbopack breaks the worker's import. Run it after changing the version.
+- Cached in `{dataDir}/cache/subtitles/{id}/`. Deleting a film or episode must call `removePlaybackCaches(id)` (`lib/playback/caches.ts`).
+- Initial pick: `kubby-subtitle:{api}` → forced → default → UI language → first external → off. Sound: `kubby-audio:{api}` → last language picked → default.
+
+### Player keys and memory
+Space/K, ←/→ 5 s (Shift 30), 0-9 tenths, `,` `.` frame, `<` `>` speed, ↑/↓ and wheel volume (above 100% through a `GainNode`), A sound track, C subtitle, Z/X delay, B bookmark, I details, F/Enter/double click fullscreen. Volume, mute and skip length are kept in `localStorage` (`kubby-player`).
+- Progress saved every 10s via `PUT {api}/user-data`.
+- **Play counting** (`hooks/use-progress-save.ts`): one playback session = one play, keyed by `basePath` (a new episode in the same mounted player = new session; a disc switch is not). The FIRST save carries `countPlay: true`, normally the 10 s one; an exit before that carries it only if playback started. `play-external` counts server-side.
+
+### HLS sessions: iPhone, iPad, photos
+`hooks/use-native-hls.ts` + `{api}/stream/decide?noHevc=1` → `playback-decider` → `TranscodeManager` (globalThis singleton with version key; temp files in `os.tmpdir()/kubby-transcode/{sessionId}/`; 90 s idle timeout, 30 s heartbeat; SIGTERM + SIGKILL). hls.js where it runs, Safari's own player for HEVC.
+- A session's time 0 is where it started: `offset` = `actualStartSeconds`, predicted by `predictRemuxStart()` for copied video.
+- `-map` picture and sound only: left to choose, ffmpeg adds a text subtitle as a second playlist and players stop.
+- MPEG-TS segments carry H.264 only; everything else copied goes to fMP4.
 
 ## Audio Playback
 

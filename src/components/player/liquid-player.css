@@ -32,6 +32,21 @@ html[data-ui="liquid"] .pl .lg.pl-bar {
   .pl[data-idle] {
     cursor: none;
   }
+  /* subtitles that draw themselves: out from under the bar while it is up, a paused line is there to be read */
+  .pl-drawn {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+  }
+  .pl :is(.JASSUB, .pl-drawn) {
+    transition: translate 0.25s ease-out;
+  }
+  .pl:not([data-idle]) :is(.JASSUB, .pl-drawn) {
+    translate: 0 calc(-1 * var(--pl-bar) - 0.4rem);
+  }
   /* visibility drops the layers once faded, so playback composites alone */
   .pl-fade {
     transition: opacity 0.14s ease-out;

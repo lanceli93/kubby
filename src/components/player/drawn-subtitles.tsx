@@ -29,6 +29,7 @@ export function DrawnSubtitles({ subtitle, video, delay, fonts, onFail }: {
   // The renderer stays while a stretch is replaced by the whole
   useEffect(() => {
     let gone = false;
+    let canvas: HTMLCanvasElement | null = null;
     const element = video.current;
     if (!element) return;
     const fail = (error: unknown) => {
@@ -39,7 +40,10 @@ export function DrawnSubtitles({ subtitle, video, delay, fonts, onFail }: {
     if (kind === "pgs") {
       import("libpgs").then(({ PgsRenderer }) => {
         if (gone) return;
-        pgs.current = new PgsRenderer({ video: element, workerUrl: new URL("libpgs/dist/libpgs.worker.js", import.meta.url).href, timeOffset: -latest.current.delay });
+        canvas = document.createElement("canvas");
+        canvas.className = "pl-drawn";
+        element.after(canvas);
+        pgs.current = new PgsRenderer({ video: element, canvas, workerUrl: new URL("libpgs/dist/libpgs.worker.js", import.meta.url).href, timeOffset: -latest.current.delay });
         // its own clock ticks four times a second, a quarter of a second late
         const tick = () => {
           if (gone) return;
@@ -81,6 +85,7 @@ export function DrawnSubtitles({ subtitle, video, delay, fonts, onFail }: {
       ass.current = null;
       pgs.current?.dispose();
       pgs.current = null;
+      canvas?.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `subtitle` changes below
   }, [kind, fonts, video, onFail]);

@@ -58,7 +58,7 @@ export function choose(source: PlaybackSource, track: AudioTrack | null, o: { sm
   const container = CONTAINER[source.container];
   const probe = document.createElement("video");
   const pipes = (type: string) => typeof MediaSource !== "undefined" && MediaSource.isTypeSupported(type);
-  const audioCopy = !!a && a !== "vorbis" && pipes(`audio/mp4; codecs="${a}"`);
+  const audioCopy = !!a && a !== "vorbis" && (pipes(`audio/mp4; codecs="${a}"`) || pipes(`video/mp4; codecs="${a}"`)); // Firefox knows FLAC by the second only
 
   if (!o.smaller) {
     // <video> plays the first sound track there is, and offers no way to another

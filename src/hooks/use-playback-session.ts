@@ -181,7 +181,8 @@ export function usePlaybackSession({ basePath, disc, maxWidth, startAt, ready, s
         setMode(started.mode);
         setEncoderName(started.encoder ?? null);
         if (started.durationSeconds) setDuration(started.durationSeconds);
-        video.src = started.hlsUrl ?? started.directUrl!;
+        if (started.hlsUrl) await hls.show(started.hlsUrl);
+        else video.src = started.directUrl!;
         if (!started.sessionId && startAt > 0) video.currentTime = startAt;
         video.play().catch(() => setWaiting(false));
         return;
@@ -373,7 +374,8 @@ export function usePlaybackSession({ basePath, disc, maxWidth, startAt, ready, s
         const video = videoRef.current!;
         freeze();
         const started = await hls.start(basePath, { disc, at: time, maxWidth: width || 2560 });
-        video.src = started.hlsUrl ?? started.directUrl!;
+        if (started.hlsUrl) await hls.show(started.hlsUrl);
+        else video.src = started.directUrl!;
         video.play().catch(() => {});
       } else if (source) {
         avoid.current.clear();

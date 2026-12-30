@@ -17,7 +17,8 @@ The UI was designed with [Kiro](https://kiro.dev) + [Pencil](https://pencil.dev)
 - Drop-in compatible with existing Jellyfin and Kodi movie libraries (NFO + folder structure)
 - TMDB scraper for automatic metadata, posters, actor photos, and biographies
 - In-browser playback with progress tracking and multi-disc support
-- HLS transcoding — plays MKV, AVI, WMV, FLV, MOV, TS files in the browser via FFmpeg on-demand remux/transcode
+- Plays MKV, AVI, WMV, FLV, MOV, TS, HEVC, AV1 and HDR files in the browser: as they are where it can, through FFmpeg where it cannot
+- Sound tracks, ASS subtitles as they were styled, Blu-ray picture subtitles, pictures over the timeline
 - Full mobile support — browse your library and watch videos (including VR 360°) on your phone's browser, with responsive UI, touch-optimized controls, and HEVC hardware decoding on iOS/Android
 - English / Chinese interface
 
