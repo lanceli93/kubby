@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { useParams, usePathname, useSearchParams } from "next/navigation";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
@@ -40,7 +40,6 @@ export default function EpisodePlayerPage() {
   const client = useQueryClient();
   const t = useTranslations("tvWall");
   const api = `/api/tv/episodes/${id}`;
-  const [moved, setMoved] = useState(false); // came here from another episode
 
   // read once per visit: a new position halfway would start the video over
   const { data: episode } = useQuery<Episode>({
@@ -62,7 +61,6 @@ export default function EpisodePlayerPage() {
 
   const open = (e: { id: string } | undefined) =>
     e ? () => {
-      setMoved(true);
       window.history.replaceState(null, "", `/tv/episodes/${e.id}/play`); // Next follows
     } : null;
 
@@ -84,7 +82,6 @@ export default function EpisodePlayerPage() {
       title={[episode?.showTitle, place, episode?.title].filter(Boolean).join(" · ")}
       startAt={(at ? parseInt(at, 10) : episode?.userData?.playbackPositionSeconds) || 0}
       vrLayout={episode?.userData?.vrLayout}
-      autoPlay={moved}
       previous={open(previous)}
       next={open(next)}
       onLeft={refresh}

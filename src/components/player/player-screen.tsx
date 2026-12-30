@@ -13,15 +13,18 @@ import { useProgressSave } from "@/hooks/use-progress-save";
 import { useSubtitles, formatSubtitleDelay } from "@/hooks/use-subtitles";
 import "./liquid-player.css";
 import type { BookmarkData } from "./player-controls";
-import { LiquidPlayerControls } from "./liquid-controls";
+import { audioName, LiquidPlayerControls } from "./liquid-controls";
 import {
   LiquidBookmarkPanel,
   LiquidCenterPlay,
   LiquidHelp,
+  LiquidInfo,
   LiquidOsd,
+  LiquidWait,
   LiquidPlayerTopBar,
   type BookmarkDraft,
 } from "./liquid-overlays";
+import { previewStep } from "@/lib/playback/types";
 import { SubtitleOverlay } from "./subtitle-overlay";
 
 // The web player for films and episodes. The page around it knows what is
@@ -49,8 +52,6 @@ export interface PlayerScreenProps {
   disc?: { current: number; total: number };
   /** The server has a list of subtitles for it. */
   subtitles?: boolean;
-  /** Start without waiting for a click: one episode after another. */
-  autoPlay?: boolean;
   /** Buttons and keys for the episodes around this one; null where there is none, undefined for films. */
   previous?: (() => void) | null;
   next?: (() => void) | null;
@@ -61,8 +62,19 @@ export interface PlayerScreenProps {
 }
 
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const LOUDEST = 2;
+const SETTINGS_KEY = "kubby-player";
 
-export function PlayerScreen({ id, api, bookmarksKey, ready, title, startAt, vrLayout: savedLayout, disc, subtitles: hasSubtitles = false, autoPlay = false, previous, next, onEnded, onLeft }: PlayerScreenProps) {
+/** Kept in this browser: how loud is a matter of the room. */
+function readSettings(): { volume?: number; muted?: boolean; skip?: number } {
+  try {
+    return JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+
+export function PlayerScreen({ id, api, bookmarksKey, ready, title, startAt, vrLayout: savedLayout, disc, subtitles: hasSubtitles = false, previous, next, onEnded, onLeft }: PlayerScreenProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
@@ -75,6 +87,7 @@ export function PlayerScreen({ id, api, bookmarksKey, ready, title, startAt, vrL
   const controlsTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const osdTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const doubleTapTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const lastWheel = useRef(0);
   const lastTapRef = useRef<{ time: number; x: number } | null>(null);
 
   const layoutOf = useRef("");
@@ -92,8 +105,9 @@ export function PlayerScreen({ id, api, bookmarksKey, ready, title, startAt, vrL
   const [isLocked, setIsLocked] = useState(false);
   const [skipSeconds, setSkipSeconds] = useState(10);
   const isMobile = typeof navigator !== "undefined" && /iPad|iPhone|iPod|Android/i.test(navigator.userAgent);
-  // Mobile caps at 2.5K to avoid choking on high-res (e.g. 8K VR) content
-  const [selectedMaxWidth, setSelectedMaxWidth] = useState(isMobile ? 2560 : 0);
+  const [selectedMaxWidth, setSelectedMaxWidth] = useState(0);
+  const [showInfo, setShowInfo] = useState(false);
+  const boost = useRef<{ context: AudioContext; gain: GainNode } | null>(null);
 
   const { data: bookmarks } = useQuery<BookmarkData[]>({
     queryKey: bookmarksKey,
@@ -178,16 +192,14 @@ export function PlayerScreen({ id, api, bookmarksKey, ready, title, startAt, vrL
     osdTimer.current = setTimeout(() => setOsdMessage(null), 800);
   }, []);
 
-  // Playback session hook
   const session = usePlaybackSession({
-    movieId: id,
     basePath: api,
-    currentDisc,
-    isMultiDisc,
-    selectedMaxWidth,
+    disc: isMultiDisc ? currentDisc : null,
+    maxWidth: selectedMaxWidth,
     startAt,
     ready,
     showOsd,
+    failedText: tPlayer("cannotPlay"),
   });
 
   // Progress save hook
@@ -205,7 +217,7 @@ export function PlayerScreen({ id, api, bookmarksKey, ready, title, startAt, vrL
     basePath: api,
     currentDisc,
     getRealTime: session.getRealTime,
-    seekingRef: session.hlsSeekingRef,
+    seekingRef: session.seekingRef,
     enabled: ready && hasSubtitles,
   });
 
@@ -283,25 +295,68 @@ export function PlayerScreen({ id, api, bookmarksKey, ready, title, startAt, vrL
     }
   }
 
-  // Volume helpers
-  function changeVolume(v: number) {
-    if (!session.videoRef.current) return;
-    const clamped = Math.max(0, Math.min(1, v));
-    session.videoRef.current.volume = clamped;
-    setVolume(clamped);
-    if (clamped > 0 && isMuted) {
-      session.videoRef.current.muted = false;
-      setIsMuted(false);
+  // Volume: up to 100% is the element's, above that an amplifier
+  const applyVolume = useCallback((v: number, muted: boolean) => {
+    const video = session.videoRef.current;
+    if (!video) return;
+    video.volume = Math.min(1, v);
+    video.muted = muted;
+    if (v > 1 && !boost.current) {
+      // once it exists the sound of the element goes through it for good
+      const context = new AudioContext();
+      const gain = context.createGain();
+      context.createMediaElementSource(video).connect(gain).connect(context.destination);
+      boost.current = { context, gain };
     }
-    showOsd(tPlayer("volumeOsd", { value: Math.round(clamped * 100) }));
+    if (boost.current) {
+      boost.current.gain.gain.value = Math.max(1, v);
+      void boost.current.context.resume();
+    }
+  }, [session.videoRef]);
+
+  useEffect(() => {
+    const kept = readSettings();
+    const v = Math.min(1, kept.volume ?? 1); // louder than loud is not a surprise to start with
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- storage of the browser, not there on the server
+    setVolume(v);
+    setIsMuted(!!kept.muted);
+    if (kept.skip) setSkipSeconds(kept.skip);
+    applyVolume(v, !!kept.muted);
+    return () => void boost.current?.context.close();
+  }, [applyVolume]);
+
+  const keep = (changed: ReturnType<typeof readSettings>) => {
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...readSettings(), ...changed }));
+    } catch {
+      // not kept, then
+    }
+  };
+
+  function changeVolume(v: number) {
+    const next = Math.round(Math.max(0, Math.min(isIOS ? 1 : LOUDEST, v)) * 100) / 100;
+    const muted = next > 0 ? false : isMuted;
+    setVolume(next);
+    setIsMuted(muted);
+    applyVolume(next, muted);
+    keep({ volume: next, muted });
+    showOsd(tPlayer("volumeOsd", { value: Math.round(next * 100) }));
   }
 
   function toggleMute() {
-    if (!session.videoRef.current) return;
-    const muted = !session.videoRef.current.muted;
-    session.videoRef.current.muted = muted;
+    const muted = !isMuted;
     setIsMuted(muted);
+    applyVolume(volume, muted);
+    keep({ muted });
     showOsd(muted ? tPlayer("muted") : tPlayer("volumeOsd", { value: Math.round(volume * 100) }));
+  }
+
+  function cycleAudio() {
+    const tracks = session.source?.audio ?? [];
+    if (tracks.length < 2) return;
+    const i = (tracks.findIndex((a) => a.index === session.audioTrack?.index) + 1) % tracks.length;
+    session.changeAudio(tracks[i]);
+    showOsd(tPlayer("audioOsd", { name: audioName(tracks[i], i, tPlayer) }));
   }
 
   // Fullscreen
@@ -426,13 +481,14 @@ export function PlayerScreen({ id, api, bookmarksKey, ready, title, startAt, vrL
           break;
         case "ArrowUp":
           e.preventDefault();
-          changeVolume(volume + 0.1);
+          changeVolume(volume + 0.05);
           break;
         case "ArrowDown":
           e.preventDefault();
-          changeVolume(volume - 0.1);
+          changeVolume(volume - 0.05);
           break;
         case "f":
+        case "Enter":
           e.preventDefault();
           if (!isIOS) toggleFullscreen();
           break;
@@ -440,13 +496,34 @@ export function PlayerScreen({ id, api, bookmarksKey, ready, title, startAt, vrL
           e.preventDefault();
           toggleMute();
           break;
-        case ">":
         case ".":
+        case ",":
+          e.preventDefault();
+          session.step(e.key === "." ? 1 : -1);
+          break;
+        case "a":
+        case "A":
+          if (e.ctrlKey || e.metaKey || e.altKey) break;
+          e.preventDefault();
+          cycleAudio();
+          break;
+        case "i":
+        case "I":
+          if (e.ctrlKey || e.metaKey || e.altKey) break;
+          e.preventDefault();
+          setShowInfo((v) => !v);
+          break;
+        case "0": case "1": case "2": case "3": case "4": case "5": case "6": case "7": case "8": case "9":
+          if (e.ctrlKey || e.metaKey || e.altKey || !session.duration) break;
+          e.preventDefault();
+          session.seekTo((session.duration * Number(e.key)) / 10);
+          resetControlsTimer();
+          break;
+        case ">":
           e.preventDefault();
           cycleSpeed(1);
           break;
         case "<":
-        case ",":
           e.preventDefault();
           cycleSpeed(-1);
           break;
@@ -514,9 +591,12 @@ export function PlayerScreen({ id, api, bookmarksKey, ready, title, startAt, vrL
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [volume, isMuted, playbackRate, session.isPlaying, showHelp, showBookmarkPanel, is360Mode, subtitles.tracks, subtitles.selectedId, subtitles.delay, previous, next]);
+  }, [volume, isMuted, playbackRate, session.isPlaying, session.duration, session.seekTo, session.source, session.audioTrack, session.changeAudio, showHelp, showBookmarkPanel, is360Mode, subtitles.tracks, subtitles.selectedId, subtitles.delay, previous, next]);
 
   const controlsShown = showControls || controlsPinned;
+  const step = previewStep(session.duration);
+  // rounded here too: the address is what the browser keeps a picture by
+  const previewUrl = session.source?.encoder ? (seconds: number) => `${api}/preview?t=${Math.round(seconds / step) * step}${isMultiDisc ? `&disc=${currentDisc}` : ""}` : null;
 
   return (
     <div
@@ -527,6 +607,18 @@ export function PlayerScreen({ id, api, bookmarksKey, ready, title, startAt, vrL
         // In 360° mode, suppress controls during drag (mouse button held)
         if (is360Mode && e.buttons > 0) return;
         resetControlsTimer();
+      }}
+      onWheel={(e) => {
+        // the menus scroll, a 360° view zooms
+        if (is360Mode || (e.target as Element).closest(".lg") || Math.abs(e.deltaY) < 4) return;
+        const now = performance.now();
+        if (now - lastWheel.current < 40) return; // a touchpad sends dozens
+        lastWheel.current = now;
+        changeVolume(volume + (e.deltaY < 0 ? 0.05 : -0.05));
+      }}
+      // its two clicks have started and stopped the video, so that is as it was
+      onDoubleClick={(e) => {
+        if (!isMobile && !(e.target as Element).closest(".lg, button")) toggleFullscreen();
       }}
       onTouchStart={is360Mode ? undefined : resetControlsTimer}
       onClick={(e) => {
@@ -571,31 +663,8 @@ export function PlayerScreen({ id, api, bookmarksKey, ready, title, startAt, vrL
         className={is360Mode ? "absolute h-0 w-0 opacity-0" : "h-full w-full"}
         playsInline
         disableRemotePlayback
-        onPlay={() => session.setIsPlaying(true)}
-        onPause={() => session.setIsPlaying(false)}
-        onTimeUpdate={session.reportTimeUpdate}
-        onLoadedMetadata={() => {
-          if (session.hlsDurationRef.current) {
-            session.setDuration(session.hlsDurationRef.current);
-          } else {
-            session.setDuration(session.videoRef.current?.duration || 0);
-          }
-          if (autoPlay && session.videoRef.current) session.videoRef.current.playbackRate = playbackRate; // a new video starts at 1×
-          if (session.isPlaying || currentDisc > 1 || autoPlay) {
-            session.videoRef.current?.play().catch(() => {});
-          }
-        }}
-        onCanPlay={() => {
-          if (session.pendingSeekRef.current !== null && session.videoRef.current) {
-            const video = session.videoRef.current;
-            video.currentTime = session.pendingSeekRef.current;
-            session.pendingSeekRef.current = null;
-            // Force frame render: play briefly then pause to display the seeked frame
-            // (iOS WebKit won't render a frame for a paused+seeked video)
-            if (video.paused) {
-              video.play().then(() => video.pause()).catch(() => {});
-            }
-          }
+        onLoadedMetadata={(e) => {
+          e.currentTarget.playbackRate = playbackRate; // a new source starts at 1×
         }}
         onEnded={() => onEnded(saveProgress.mutate, () => session.setCurrentTime(0))}
       />
@@ -639,9 +708,12 @@ export function PlayerScreen({ id, api, bookmarksKey, ready, title, startAt, vrL
         onHelp={() => setShowHelp((v) => !v)}
       />
 
-      <LiquidCenterPlay show={!session.isPlaying && !osdMessage && !isLocked && !showBookmarkPanel} />
+      <LiquidWait show={session.waiting} />
+      <LiquidCenterPlay show={!session.isPlaying && !session.waiting && !session.failed && !osdMessage && !isLocked && !showBookmarkPanel} />
       <LiquidOsd message={osdMessage} />
-      <LiquidHelp show={showHelp} subtitles={hasSubtitles} episodes={next !== undefined} onClose={() => setShowHelp(false)} />
+      <LiquidHelp show={showHelp} subtitles={hasSubtitles} sounds={(session.source?.audio.length ?? 0) > 1} episodes={next !== undefined} onClose={() => setShowHelp(false)} />
+
+      {showInfo && <LiquidInfo video={session.videoRef} source={session.source} mode={session.playbackMode} encoder={session.encoderName} audio={session.audioTrack} />}
 
       <LiquidBookmarkPanel
         show={showBookmarkPanel}
@@ -660,7 +732,7 @@ export function PlayerScreen({ id, api, bookmarksKey, ready, title, startAt, vrL
         isPlaying={session.isPlaying}
         playbackMode={session.playbackMode}
         encoderName={session.encoderName}
-        sourceVideoWidth={session.sourceVideoWidth}
+        sourceVideoWidth={session.source?.video.width ?? null}
         selectedMaxWidth={selectedMaxWidth}
         playbackRate={playbackRate}
         volume={volume}
@@ -675,6 +747,7 @@ export function PlayerScreen({ id, api, bookmarksKey, ready, title, startAt, vrL
         customIcons={customIcons}
         skipSeconds={skipSeconds}
         onSeek={session.seekTo}
+        onPrepareSeek={session.prepareSeek}
         onSkip={session.skip}
         onTogglePlay={session.togglePlay}
         onSpeedChange={changeSpeed}
@@ -712,7 +785,17 @@ export function PlayerScreen({ id, api, bookmarksKey, ready, title, startAt, vrL
           setSelectedMaxWidth(maxWidth);
           await session.changeResolution(maxWidth);
         }}
-        onSkipSecondsChange={setSkipSeconds}
+        onSkipSecondsChange={(seconds) => {
+          setSkipSeconds(seconds);
+          keep({ skip: seconds });
+        }}
+        audioTracks={session.source?.audio ?? []}
+        audioTrack={session.audioTrack}
+        onAudioChange={session.changeAudio}
+        buffered={session.buffered}
+        previewUrl={previewUrl}
+        canConvert={!!session.source?.encoder || session.playbackMode === "transcode"}
+        onInfo={() => setShowInfo(true)}
         onRestoreView={(vs) => view360Ref.current?.setView(vs)}
         showOsd={showOsd}
         subtitleTracks={subtitles.tracks}

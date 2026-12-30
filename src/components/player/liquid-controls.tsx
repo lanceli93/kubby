@@ -2,10 +2,12 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
+  AudioLines,
   Bookmark,
   BookmarkPlus,
   Captions,
   Check,
+  Info,
   LocateFixed,
   Lock,
   Maximize,
@@ -25,6 +27,7 @@ import { useTranslations } from "next-intl";
 import { Switch } from "@/components/ui/switch";
 import { formatSubtitleDelay } from "@/hooks/use-subtitles";
 import { Glass, GlassButton, GlassSegmented } from "@/liquid/glass";
+import type { AudioTrack } from "@/lib/playback/types";
 import { LiquidTimeline } from "./liquid-timeline";
 import { formatTime, type PlayerControlsProps } from "./player-controls";
 
@@ -43,9 +46,9 @@ const VR_LAYOUTS = [
   { value: "sbs", labelKey: "vrLayoutSBS" },
 ] as const;
 
-type Menu = "subtitles" | "speed" | "volume" | "layout" | "settings";
+type Menu = "audio" | "subtitles" | "speed" | "volume" | "layout" | "settings";
 
-interface LiquidPlayerControlsProps extends Omit<PlayerControlsProps, "disabledIconIds"> {
+interface LiquidPlayerControlsProps extends PlayerControlsProps {
   /** A menu is open or the timeline is being dragged: keep the controls up. */
   onPinChange: (pinned: boolean) => void;
   /** Episodes around this one: null = there is none, undefined = not a show, no buttons. */
@@ -152,8 +155,11 @@ export function LiquidPlayerControls(p: LiquidPlayerControlsProps) {
             icons={p.customIcons}
             subtle={p.subtleMarkers}
             onSeek={p.onSeek}
+            onPrepareSeek={p.onPrepareSeek}
             onRestoreView={p.onRestoreView}
             onDragChange={setDragging}
+            buffered={p.buffered}
+            previewUrl={p.previewUrl}
           />
           <span className="pl-clock">{formatTime(p.duration)}</span>
         </div>
@@ -202,6 +208,19 @@ export function LiquidPlayerControls(p: LiquidPlayerControlsProps) {
                 )}
               </>
             )}
+            {p.audioTracks.length > 1 && (
+              <MenuButton label={t("audioLabel")} hint="A" open={menu === "audio"} onToggle={() => toggle("audio")} icon={<AudioLines />}>
+                <Options
+                  title={t("audioLabel")}
+                  value={p.audioTrack?.index ?? -1}
+                  items={p.audioTracks.map((a, i) => ({ value: a.index, label: audioName(a, i, t), note: `${a.codec.toUpperCase()} · ${channelName(a.channels)}` }))}
+                  onPick={(index) => {
+                    p.onAudioChange(p.audioTracks.find((a) => a.index === index)!);
+                    setMenu(null);
+                  }}
+                />
+              </MenuButton>
+            )}
             {subtitles && (
               <MenuButton label={t("subtitlesLabel")} hint="C" open={menu === "subtitles"} on={(p.selectedSubtitleId ?? "off") !== "off"} onToggle={() => toggle("subtitles")} icon={<Captions />}>
                 <SubtitleMenu {...p} tracks={subtitles} onDone={() => setMenu(null)} />
@@ -247,6 +266,19 @@ export function LiquidPlayerControls(p: LiquidPlayerControlsProps) {
       </Glass>
     </>
   );
+}
+
+export const channelName = (n: number) => ({ 1: "1.0", 2: "2.0", 6: "5.1", 7: "6.1", 8: "7.1" })[n] ?? `${n}ch`;
+
+export function audioName(a: AudioTrack, i: number, t: (key: "audioTrack", values: { number: number }) => string): string {
+  let language = a.language && a.language !== "und" ? a.language : null;
+  try {
+    if (language) language = new Intl.DisplayNames([document.documentElement.lang || "en"], { type: "language" }).of(language) ?? language;
+  } catch {
+    // a tag that is no language
+  }
+  if (a.title && language && !a.title.toLowerCase().includes(language.toLowerCase())) return `${language} · ${a.title}`;
+  return a.title ?? language ?? t("audioTrack", { number: i + 1 });
 }
 
 /** Round arrow with the number of seconds inside. */
@@ -300,15 +332,22 @@ function MenuButton({ icon, label, hint, open, on, onToggle, className = "", chi
 function Options<V extends string | number>({ title, value, items, onPick }: {
   title: string;
   value: V;
-  items: { value: V; label: string }[];
+  items: { value: V; label: string; note?: string }[];
   onPick: (v: V) => void;
 }) {
   return (
     <>
       <h3 className="pl-menu-title">{title}</h3>
       {items.map((o) => (
-        <button key={o.value} type="button" className="pl-row focus-ring" aria-pressed={o.value === value} onClick={() => onPick(o.value)}>
-          {o.label}
+        <button key={o.value} type="button" className={`pl-row focus-ring ${o.note ? "pl-row-2" : ""}`} aria-pressed={o.value === value} onClick={() => onPick(o.value)}>
+          {o.note ? (
+            <span className="min-w-0">
+              <span className="block max-w-[17rem] truncate">{o.label}</span>
+              <span className="pl-sub">{o.note}</span>
+            </span>
+          ) : (
+            o.label
+          )}
           {o.value === value && <Check />}
         </button>
       ))}
@@ -402,7 +441,9 @@ function SubtitleMenu({ tracks, selectedSubtitleId = "off", onSubtitleChange, su
   );
 }
 
-const ENCODERS: Record<string, string> = {
+export const ENCODERS: Record<string, string> = {
+  h264_qsv: "Quick Sync (Intel GPU)",
+  h264_amf: "AMF (AMD GPU)",
   h264_videotoolbox: "VideoToolbox (Apple GPU)",
   h264_nvenc: "NVENC (NVIDIA GPU)",
 };
@@ -473,7 +514,7 @@ function SettingsMenu(p: LiquidPlayerControlsProps & { onDone: () => void }) {
           </Field>
         )}
       </div>
-      {p.playbackMode === "transcode" && (
+      {p.canConvert && resolutions.length > 1 && (
         <Field label={t("resolutionLabel")}>
           <div className="flex flex-wrap gap-1.5">
             {resolutions.map((o) => (
@@ -503,9 +544,20 @@ function SettingsMenu(p: LiquidPlayerControlsProps & { onDone: () => void }) {
         <Switch checked={p.autoHideControls} onCheckedChange={p.onToggleAutoHide} />
       </label>
       {mode && (
-        <div className="pl-mode">
-          <span className="font-semibold text-[var(--lq-text-2)]">{mode.name}</span> {mode.about}
-        </div>
+        <button
+          type="button"
+          className="pl-mode focus-ring"
+          title="I"
+          onClick={() => {
+            p.onDone();
+            p.onInfo();
+          }}
+        >
+          <span>
+            <span className="font-semibold text-[var(--lq-text-2)]">{mode.name}</span> {mode.about}
+          </span>
+          <Info />
+        </button>
       )}
     </div>
   );

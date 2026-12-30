@@ -50,7 +50,7 @@ export async function GET(
 
   // Need HLS — check if FFmpeg is available
   const manager = getTranscodeManager();
-  if (!manager.checkFfmpegAvailable()) {
+  if (!(await manager.checkFfmpegAvailable())) {
     return NextResponse.json({
       mode: "direct",
       directUrl: `/api/photos/${id}/file`,

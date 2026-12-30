@@ -94,6 +94,11 @@ export function getSubtitleCacheDir(): string {
   return path.join(getDataDir(), "cache", "subtitles");
 }
 
+/** Small pictures for the timeline of the player, one subfolder per film or episode. Safe to wipe. */
+export function getPreviewCacheDir(): string {
+  return path.join(getDataDir(), "cache", "previews");
+}
+
 /**
  * Convert an absolute path under KUBBY_DATA_DIR to a relative path for DB storage.
  * e.g. "D:\KubbyData\metadata\people\A\Actor\photo.jpg" → "metadata/people/A/Actor/photo.jpg"
