@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
 import { db } from "@/lib/db";
 import { photoAlbums, photoAlbumItems, photoItems, mediaLibraries } from "@/lib/db/schema";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { requireUser } from "@/lib/auth-guard";
 
+const ALBUM_PICTURES = 3;
+
 // GET /api/photos/albums?libraryId=
-// List albums (optionally scoped to one library) with member count and a
-// resolved cover item id. Cover = explicit coverItemId, else the newest member.
+// List albums (optionally scoped to one library) with member count, resolved
+// cover item id and the first pictures ({ id, width, height }, cover first).
 export async function GET(request: NextRequest) {
   const guard = await requireUser();
   if (guard instanceof NextResponse) return guard;
@@ -30,30 +32,18 @@ export async function GET(request: NextRequest) {
       .orderBy(desc(photoAlbums.sortOrder), desc(photoAlbums.createdAt))
       .all();
 
-    // Resolve each album's cover to a photo item id: prefer the explicit
-    // coverItemId (if it's still a member), else the most-recently-taken member.
+    // The cover (chosen, if still a member, else the newest) and what stands
+    // behind it on the album's card.
     const albums = rows.map((album) => {
-      let coverId: string | null = null;
-      if (album.coverItemId) {
-        const stillMember = db
-          .select({ itemId: photoAlbumItems.itemId })
-          .from(photoAlbumItems)
-          .where(and(eq(photoAlbumItems.albumId, album.id), eq(photoAlbumItems.itemId, album.coverItemId)))
-          .get();
-        if (stillMember) coverId = album.coverItemId;
-      }
-      if (!coverId) {
-        const newest = db
-          .select({ id: photoItems.id })
-          .from(photoAlbumItems)
-          .innerJoin(photoItems, eq(photoAlbumItems.itemId, photoItems.id))
-          .where(eq(photoAlbumItems.albumId, album.id))
-          .orderBy(desc(photoItems.takenAt), desc(photoItems.id))
-          .limit(1)
-          .get();
-        coverId = newest?.id ?? null;
-      }
-      return { ...album, coverItemId: coverId };
+      const members = db
+        .select({ id: photoItems.id, width: photoItems.width, height: photoItems.height })
+        .from(photoAlbumItems)
+        .innerJoin(photoItems, eq(photoAlbumItems.itemId, photoItems.id))
+        .where(eq(photoAlbumItems.albumId, album.id))
+        .orderBy(desc(sql`${photoItems.id} = ${album.coverItemId ?? ""}`), desc(photoItems.takenAt), desc(photoItems.id))
+        .limit(ALBUM_PICTURES)
+        .all();
+      return { ...album, coverItemId: members[0]?.id ?? null, pictures: members };
     });
 
     return NextResponse.json(albums);

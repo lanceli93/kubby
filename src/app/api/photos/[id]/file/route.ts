@@ -103,32 +103,31 @@ export async function GET(
       });
     }
 
+    // Shown on a page: the neighbours of an open photo are fetched ahead, so let
+    // the browser keep them; an edited file still shows up through the ETag.
+    const shown = (filePath: string, contentType: string) => {
+      const stat = fs.statSync(filePath);
+      const etag = `"${stat.size.toString(36)}-${Math.floor(stat.mtimeMs).toString(36)}"`;
+      const headers = { "Cache-Control": "private, max-age=600", ETag: etag };
+      if (request.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers });
+      return new Response(readableFromFile(filePath), {
+        headers: { ...headers, "Content-Type": contentType, "Content-Length": String(stat.size) },
+      });
+    };
+
     // Default: prefer the browser-renderable preview (HEIC/HEIF etc.), else original.
     if (item.previewPath) {
       const previewFullPath = resolveDataPath(item.previewPath);
       if (!fs.existsSync(previewFullPath)) {
         return NextResponse.json({ error: "File not found" }, { status: 404 });
       }
-      const stat = fs.statSync(previewFullPath);
-      return new Response(readableFromFile(previewFullPath), {
-        headers: {
-          "Content-Type": "image/webp",
-          "Content-Length": String(stat.size),
-        },
-      });
+      return shown(previewFullPath, "image/webp");
     }
 
     if (!fs.existsSync(item.filePath)) {
       return NextResponse.json({ error: "File not found" }, { status: 404 });
     }
-    const stat = fs.statSync(item.filePath);
-    const contentType = item.mimeType || "application/octet-stream";
-    return new Response(readableFromFile(item.filePath), {
-      headers: {
-        "Content-Type": contentType,
-        "Content-Length": String(stat.size),
-      },
-    });
+    return shown(item.filePath, item.mimeType || "application/octet-stream");
   } catch (error) {
     console.error("Photo file error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
