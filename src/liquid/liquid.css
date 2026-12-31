@@ -368,7 +368,7 @@ html[data-ui="liquid"][data-stage="on"] .lg-popover[data-layer="stage"][data-sta
   }
   @media (max-width: 767px) {
     .lq-main:not([data-bleed]):not(:has(.lq-page)) {
-      padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
+      padding-bottom: calc(5.25rem + var(--np-space) + env(safe-area-inset-bottom));
     }
   }
 
@@ -726,7 +726,7 @@ html[data-ui="liquid"][data-stage="on"] .lg-popover[data-layer="stage"][data-sta
     flex-direction: column;
     gap: 1.5rem;
     margin: 0 auto;
-    padding: var(--lq-top) var(--lq-gutter) 4rem;
+    padding: var(--lq-top) var(--lq-gutter) calc(4rem + var(--np-space));
   }
   .lq-page[data-width="text"] > .lq-page-body {
     max-width: calc(46rem + 2 * var(--lq-gutter));
@@ -737,7 +737,7 @@ html[data-ui="liquid"][data-stage="on"] .lg-popover[data-layer="stage"][data-sta
   @media (max-width: 767px) {
     .lq-page-body {
       gap: 1.15rem;
-      padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+      padding-bottom: calc(6rem + var(--np-space) + env(safe-area-inset-bottom));
     }
   }
   .lq-page-head,
@@ -882,10 +882,36 @@ html[data-stage="on"] .lq-tab[aria-current] {
 html[data-ui="liquid"] body:has(.lq-menu[data-open="true"]) .now-playing-bar {
   pointer-events: none;
 }
+
+/* ── Music player ── (src/liquid/music/player) */
+
+/* Room the floating player takes at the bottom of every page; 0 when nothing
+   plays. Pages add it to whatever they keep down there. */
+:root {
+  --np-space: 0rem;
+  --np-bottom: 1rem;
+  --np-height: 3.75rem;
+}
+html[data-np] {
+  --np-space: 4.25rem;
+}
 @media (max-width: 767px) {
-  html[data-ui="liquid"] .now-playing-bar {
-    bottom: calc(5rem + env(safe-area-inset-bottom));
+  :root {
+    /* above the tabs */
+    --np-bottom: calc(5rem + env(safe-area-inset-bottom));
+    --np-height: 3.4rem;
   }
+  html[data-ui="classic"] {
+    --np-bottom: calc(4rem + env(safe-area-inset-bottom));
+  }
+  html[data-np] {
+    --np-space: 3.9rem;
+  }
+}
+/* A snapshot has nothing behind its glass. */
+html[data-vt="domain"] .now-playing-bar {
+  border-radius: 99rem;
+  background-color: rgba(24, 25, 31, 0.92);
 }
 
 /* ── Radix surfaces (components/ui) ───────────────────── */

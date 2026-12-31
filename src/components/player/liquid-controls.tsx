@@ -15,6 +15,8 @@ import {
   Play,
   Plus,
   Settings2,
+  SkipBack,
+  SkipForward,
   Volume1,
   Volume2,
   VolumeX,
@@ -46,13 +48,15 @@ type Menu = "subtitles" | "speed" | "volume" | "layout" | "settings";
 interface LiquidPlayerControlsProps extends Omit<PlayerControlsProps, "disabledIconIds"> {
   /** A menu is open or the timeline is being dragged: keep the controls up. */
   onPinChange: (pinned: boolean) => void;
+  /** Episodes around this one: null = there is none, undefined = not a show, no buttons. */
+  onPrevious?: (() => void) | null;
+  onNext?: (() => void) | null;
 }
 
 /**
- * Controls of the film player: one glass bar with the timeline in it.
+ * Controls of the player: one glass bar with the timeline in it.
  * Nothing here filters the video behind it (see liquid-player.css), and menus
  * render in place, not in a portal, so they work in fullscreen.
- * The TV player keeps player-controls.tsx.
  */
 export function LiquidPlayerControls(p: LiquidPlayerControlsProps) {
   const t = useTranslations("player");
@@ -118,6 +122,11 @@ export function LiquidPlayerControls(p: LiquidPlayerControlsProps) {
         }}
       >
         <div className="pl-transport">
+          {p.onPrevious !== undefined && (
+            <button type="button" className="pl-btn pl-wide pl-episode focus-ring" disabled={!p.onPrevious} onClick={p.onPrevious ?? undefined} aria-label={t("previousEpisode")} title={`${t("previousEpisode")} (P)`}>
+              <SkipBack />
+            </button>
+          )}
           <button type="button" className="pl-btn focus-ring" onClick={() => skip(-1)} aria-label={t("rewind", { seconds: p.skipSeconds })} title={t("rewind", { seconds: p.skipSeconds })}>
             <SkipIcon seconds={p.skipSeconds} />
           </button>
@@ -127,6 +136,11 @@ export function LiquidPlayerControls(p: LiquidPlayerControlsProps) {
           <button type="button" className="pl-btn focus-ring" onClick={() => skip(1)} aria-label={t("forward", { seconds: p.skipSeconds })} title={t("forward", { seconds: p.skipSeconds })}>
             <SkipIcon seconds={p.skipSeconds} forward />
           </button>
+          {p.onNext !== undefined && (
+            <button type="button" className="pl-btn pl-episode focus-ring" disabled={!p.onNext} onClick={p.onNext ?? undefined} aria-label={t("nextEpisode")} title={`${t("nextEpisode")} (N)`}>
+              <SkipForward />
+            </button>
+          )}
         </div>
 
         <div className="pl-line">
@@ -417,6 +431,19 @@ function SettingsMenu(p: LiquidPlayerControlsProps & { onDone: () => void }) {
           {t("detailedBookmark")}
           <BookmarkPlus />
         </button>
+        {p.onPrevious && (
+          <button
+            type="button"
+            className="pl-row focus-ring"
+            onClick={() => {
+              p.onDone();
+              p.onPrevious!();
+            }}
+          >
+            {t("previousEpisode")}
+            <SkipBack />
+          </button>
+        )}
         <Field label={t("speedLabel")}>
           <GlassSegmented
             variant="quiet"

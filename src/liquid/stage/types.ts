@@ -1,3 +1,4 @@
+import type { DomainId, StageKind } from "../domains";
 import type { Rect } from "./math";
 import type { PlateRun } from "./plate";
 
@@ -6,12 +7,14 @@ export interface StageItem {
   /** Unique inside its list (the same film may appear in two sections). */
   key: string;
   id: string;
-  kind: "movie" | "person";
+  kind: StageKind;
   title: string;
   /** API paths, resolved with resolveImageSrc by the engine. */
   poster: string | null;
   blur: string | null;
   still: string | null;
+  /** The picture behind its page, when `still` shows something else (an episode). */
+  behind?: string | null;
   /** Personal rating → edge light, coating, halo. Pass null to switch effects off. */
   rating: number | null;
   /** Lines under the title on the slab. */
@@ -50,6 +53,8 @@ export interface WallLayout {
 export interface WallSource {
   /** Same key = same list: positions are kept. Different key = re-sorted / re-filtered. */
   key: string;
+  /** Whose wall this is. Another domain never gets to see it. */
+  domain: DomainId;
   layout: WallLayout;
   item(index: number): StageItem | null;
   indexOf(id: string): number;
@@ -63,7 +68,7 @@ export interface WallSource {
 
 export interface StageScene {
   id: string;
-  kind: "movie" | "person";
+  kind: StageKind;
   still: string | null;
   poster: string | null;
   blur?: string | null;

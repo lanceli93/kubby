@@ -97,6 +97,9 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
           setScanState(libraryId, { scanning: false, progress: null, result: `done:${scannedCount}:${skippedCount}`, skipped: skippedList });
           queryClient.invalidateQueries({ queryKey: ["libraries"] });
           queryClient.invalidateQueries({ queryKey: ["movies"] });
+          // lists of the other areas; only the ones in use are fetched again
+          for (const key of ["people", "tv-shows", "tv-people", "tv-next-up", "photos", "photo-albums", "music-albums", "music-artists", "music-songs", "domain-previews"])
+            queryClient.invalidateQueries({ queryKey: [key] });
           setTimeout(() => removeScan(libraryId), 5000);
         } catch (err) {
           if ((err as Error).name !== "AbortError") {

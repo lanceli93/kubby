@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
+import { KINDS } from "@/liquid/domains";
 import { getStage, sceneHref, useLiquidStage } from "@/liquid/stage/liquid-stage";
+import type { TitleKind } from "@/liquid/wall/items";
 import type { Movie } from "./types";
 
 interface Next {
@@ -20,13 +22,13 @@ const PAGE = 500;
 const none: Pair = { prev: null, next: null };
 
 /** Newest first within the library: the order the wall has by default. */
-async function defaultOrder(id: string, libraryId: string | undefined): Promise<Pair> {
+async function defaultOrder(kind: TitleKind, id: string, libraryId: string | undefined): Promise<Pair> {
   const pick = (r?: Row): Next | null => (r ? { id: r.id, title: r.title, still: r.fanartPath ?? null, poster: r.posterPath ?? null, rating: r.personalRating ?? null } : null);
   let last: Row | undefined;
   for (let offset = 0; ; offset += PAGE) {
     const p = new URLSearchParams({ sort: "dateAdded", sortOrder: "desc", limit: String(PAGE), offset: String(offset) });
     if (libraryId) p.set("libraryId", libraryId);
-    const r = await fetch(`/api/movies?${p}`);
+    const r = await fetch(`${KINDS[kind].api}?${p}`);
     if (!r.ok) return none;
     const { items, hasMore } = (await r.json()) as { items: Row[]; hasMore?: boolean };
     const i = items.findIndex((m) => m.id === id);
@@ -35,7 +37,7 @@ async function defaultOrder(id: string, libraryId: string | undefined): Promise<
       if (!next && hasMore) {
         p.set("offset", String(offset + PAGE));
         p.set("limit", "1");
-        next = ((await (await fetch(`/api/movies?${p}`)).json()) as { items: Row[] }).items[0];
+        next = ((await (await fetch(`${KINDS[kind].api}?${p}`)).json()) as { items: Row[] }).items[0];
       }
       return { prev: pick(items[i - 1] ?? last), next: pick(next) };
     }
@@ -44,11 +46,11 @@ async function defaultOrder(id: string, libraryId: string | undefined): Promise<
   }
 }
 
-/** The films left and right of this one: in the wall it came from, else in the library's default order. */
-export function useNeighbours(movie: Movie | null, showTier: boolean) {
+/** The films or shows left and right of this one: in the wall it came from, else in the library's default order. */
+export function useNeighbours(kind: TitleKind, title: Pick<Movie, "id" | "mediaLibraryId"> | null, showTier: boolean) {
   const stage = useLiquidStage();
   const router = useRouter();
-  const id = movie?.id;
+  const id = title?.id;
   const [wall, setWall] = useState<Pair | null>(null);
 
   // the engine is asked after the page is up; pages further down the wall may still be loading
@@ -58,7 +60,7 @@ export function useNeighbours(movie: Movie | null, showTier: boolean) {
     let timer = 0;
     const read = () => {
       const n = stage.neighbours();
-      const film = (i: typeof n.prev): Next | null => (i && i.kind === "movie" ? { id: i.id, title: i.title, still: i.still, poster: i.poster, rating: i.rating } : null);
+      const film = (i: typeof n.prev): Next | null => (i && i.kind === kind ? { id: i.id, title: i.title, still: i.still, poster: i.poster, rating: i.rating } : null);
       setWall({ prev: film(n.prev), next: film(n.next) });
       if ((!n.prev || !n.next) && tries++ < 3) timer = window.setTimeout(read, 500);
     };
@@ -69,10 +71,10 @@ export function useNeighbours(movie: Movie | null, showTier: boolean) {
   }, [id, stage.sceneId]);
 
   const orphan = !!wall && !wall.prev && !wall.next;
-  const libraryId = movie?.mediaLibraryId;
+  const libraryId = title?.mediaLibraryId;
   const { data: order } = useQuery({
-    queryKey: ["movies", "order", libraryId ?? "", id],
-    queryFn: () => defaultOrder(id!, libraryId),
+    queryKey: [KINDS[kind].list, "order", libraryId ?? "", id],
+    queryFn: () => defaultOrder(kind, id!, libraryId),
     enabled: !!id && !!libraryId && (orphan || stage.status === "unsupported"),
     staleTime: 5 * 60_000,
   });
@@ -82,12 +84,12 @@ export function useNeighbours(movie: Movie | null, showTier: boolean) {
     (dir: 1 | -1) => {
       const to = dir > 0 ? pair.next : pair.prev;
       if (!to) return false;
-      const scene = { id: to.id, kind: "movie" as const, still: to.still, poster: to.poster, rating: showTier ? to.rating : null };
+      const scene = { id: to.id, kind, still: to.still, poster: to.poster, rating: showTier ? to.rating : null };
       getStage().travel(scene, "slide", dir); // no-op without WebGL
       router.replace(sceneHref(scene));
       return true;
     },
-    [pair, router, showTier],
+    [kind, pair, router, showTier],
   );
   return { ...pair, step };
 }

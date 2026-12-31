@@ -3,7 +3,7 @@ import path from "path";
 import { execFile } from "child_process";
 import { v4 as uuidv4 } from "uuid";
 import { db } from "@/lib/db";
-import { mediaLibraries, photoItems } from "@/lib/db/schema";
+import { mediaLibraries, photoItems, settings } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { parseFolderPaths } from "@/lib/folder-paths";
 import { getPhotoThumbsDir, getFfmpegPath, toRelativeDataPath, resolveDataPath } from "@/lib/paths";
@@ -219,6 +219,67 @@ function buildExifJson(exif: Record<string, unknown> | null | undefined): string
   }
 }
 
+interface PhotoExif {
+  /** Capture time from the file itself; null = the file does not say. */
+  capturedAt: number | null;
+  cameraMake: string | null;
+  cameraModel: string | null;
+  gpsLat: number | null;
+  gpsLng: number | null;
+  orientation: number | null;
+  exifJson: string | null;
+}
+
+/** Everything EXIF knows about an image. Never throws: no EXIF = all null. */
+async function readExif(filePath: string): Promise<PhotoExif> {
+  let exif: Record<string, unknown> | null = null;
+  try {
+    const exifr = (await import("exifr")).default;
+    // Pass the bytes, not the path: exifr loads `fs` through a computed require()
+    // that Turbopack replaces with a throwing stub, so path input always fails
+    // once bundled (dev and production).
+    const bytes = await fs.promises.readFile(filePath);
+    exif = await exifr.parse(bytes, { gps: true, translateValues: true });
+  } catch (e) {
+    console.warn(`EXIF parse failed for ${filePath}:`, (e as Error).message);
+  }
+  const text = (v: unknown) => (typeof v === "string" ? v : null);
+  const num = (v: unknown) => (typeof v === "number" ? v : null);
+  return {
+    capturedAt: dateToEpochMs(exif?.DateTimeOriginal) ?? dateToEpochMs(exif?.CreateDate),
+    cameraMake: text(exif?.Make),
+    cameraModel: text(exif?.Model),
+    gpsLat: num(exif?.latitude),
+    gpsLng: num(exif?.longitude),
+    orientation: orientationToNumber(exif?.Orientation),
+    exifJson: buildExifJson(exif),
+  };
+}
+
+// ─── One-time EXIF re-read ─────────────────────────────────────
+
+// Up to v0.9.0 EXIF was never read once the app was bundled, and an incremental
+// scan skips unchanged files. So every library gets one pass over its unchanged
+// images without EXIF. Done = a row in `settings`, which also keeps photos that
+// really have none from being read again on every scan.
+const exifPassKey = (libraryId: string) => `photo_exif_pass:${libraryId}`;
+
+const exifPassDone = (libraryId: string) =>
+  !!db.select({ key: settings.key }).from(settings).where(eq(settings.key, exifPassKey(libraryId))).get();
+
+const markExifPass = (libraryId: string) =>
+  db.insert(settings).values({ key: exifPassKey(libraryId), value: new Date().toISOString() }).onConflictDoNothing().run();
+
+/** Fills the EXIF columns of an existing row; nothing else about it changes. */
+async function rereadExif(row: PhotoRow): Promise<void> {
+  const { capturedAt, ...exif } = await readExif(row.filePath);
+  if (capturedAt == null && Object.values(exif).every((v) => v == null)) return;
+  db.update(photoItems)
+    .set({ ...exif, ...(capturedAt != null ? { takenAt: capturedAt } : {}) })
+    .where(eq(photoItems.id, row.id))
+    .run();
+}
+
 // ─── Thumbnail directory ───────────────────────────────────────
 
 function thumbPathsFor(libraryId: string, id: string): { thumbDir: string; thumb: string; preview: string } {
@@ -260,24 +321,9 @@ async function processImage(
     sharpMod = null;
   }
 
-  // EXIF extraction — non-fatal.
-  let exif: Record<string, unknown> | null = null;
-  try {
-    const exifr = (await import("exifr")).default;
-    exif = await exifr.parse(file.fullPath, { gps: true, translateValues: true });
-  } catch (e) {
-    console.warn(`EXIF parse failed for ${file.fullPath}:`, (e as Error).message);
-  }
-
-  const takenAt =
-    dateToEpochMs(exif?.DateTimeOriginal) ??
-    dateToEpochMs(exif?.CreateDate) ??
-    Math.floor(stat.mtimeMs);
-  const orientation = orientationToNumber(exif?.Orientation);
-  const cameraMake = typeof exif?.Make === "string" ? exif.Make : null;
-  const cameraModel = typeof exif?.Model === "string" ? exif.Model : null;
-  const gpsLat = typeof exif?.latitude === "number" ? exif.latitude : null;
-  const gpsLng = typeof exif?.longitude === "number" ? exif.longitude : null;
+  const { capturedAt, ...exif } = await readExif(file.fullPath);
+  const takenAt = capturedAt ?? Math.floor(stat.mtimeMs);
+  const { orientation } = exif;
 
   // Dimensions in display orientation (swap for EXIF orientation 5-8).
   let width: number | null = null;
@@ -375,14 +421,9 @@ async function processImage(
     container: null,
     fileSize: stat.size,
     mimeType: MIME_BY_EXT[ext] ?? null,
-    cameraMake,
-    cameraModel,
-    gpsLat,
-    gpsLng,
-    orientation,
+    ...exif,
     thumbnailPath,
     previewPath,
-    exifJson: buildExifJson(exif),
     folderPath: file.folderPath,
     dateModified: Math.floor(stat.mtimeMs),
   };
@@ -400,8 +441,8 @@ async function processVideo(
 
   const probe = await probeVideo(file.fullPath);
   const durationSeconds = probe?.durationSeconds ?? null;
-  const width = probe?.videoWidth ?? null;
-  const height = probe?.videoHeight ?? null;
+  let width = probe?.videoWidth ?? null;
+  let height = probe?.videoHeight ?? null;
   const videoCodec = probe?.videoCodec ?? null;
   const audioCodec = probe?.audioCodec ?? null;
   // Container from probe (file extension, e.g. "mov"/"mp4") — matches the movie
@@ -421,6 +462,17 @@ async function processVideo(
     if (fileExistsWithSize(thumb)) thumbnailPath = toRelativeDataPath(thumb);
   } catch (e) {
     console.warn(`Video thumbnail failed for ${file.fullPath}:`, (e as Error).message);
+  }
+
+  // Phones store upright videos sideways with a rotation flag that the probe
+  // does not report. ffmpeg applied it to the thumbnail, so that one is right.
+  if (thumbnailPath && width && height) {
+    try {
+      const meta = await (await import("sharp")).default(thumb).metadata();
+      if (meta.width && meta.height && meta.width !== meta.height && (meta.width > meta.height) !== (width > height)) [width, height] = [height, width];
+    } catch {
+      // no sharp: keep what the probe says
+    }
   }
 
   return {
@@ -542,7 +594,8 @@ export async function scanPhotoLibrary(
   let scannedCount = 0;
 
   // Partition into unchanged (skip) vs new/changed (process).
-  const toProcess: { file: WalkedFile; stat: fs.Stats; existing: PhotoRow | undefined }[] = [];
+  const toProcess: { file: WalkedFile; stat: fs.Stats; existing: PhotoRow | undefined; exifOnly?: boolean }[] = [];
+  const exifPass = !exifPassDone(library.id);
   for (const file of files) {
     seenPaths.add(file.fullPath);
     let stat: fs.Stats;
@@ -554,7 +607,11 @@ export async function scanPhotoLibrary(
     }
     const existing = rowByPath.get(file.fullPath);
     if (existing && existing.dateModified === Math.floor(stat.mtimeMs) && existing.fileSize === stat.size) {
-      scannedCount++; // unchanged — counts as scanned
+      if (exifPass && !file.isVideo && existing.cameraModel == null && existing.exifJson == null) {
+        toProcess.push({ file, stat, existing, exifOnly: true });
+      } else {
+        scannedCount++; // unchanged — counts as scanned
+      }
       continue;
     }
     toProcess.push({ file, stat, existing });
@@ -565,9 +622,14 @@ export async function scanPhotoLibrary(
   const total = toProcess.length;
   let lastPctBucket = -1;
 
-  await runPool(toProcess, 4, async ({ file, stat, existing }) => {
+  await runPool(toProcess, 4, async ({ file, stat, existing, exifOnly }) => {
     const id = existing?.id || uuidv4();
     try {
+      if (existing && exifOnly) {
+        await rereadExif(existing);
+        scannedCount++;
+        return;
+      }
       const values = file.isVideo
         ? await processVideo(file, id, library.id, stat)
         : await processImage(file, id, library.id, stat);
@@ -603,6 +665,7 @@ export async function scanPhotoLibrary(
   if (!stillExists) {
     return { scannedCount, removedCount: 0, skipped: [] };
   }
+  if (exifPass) markExifPass(library.id); // only after a full pass: a scan that died starts over
 
   // 6. Cleanup: rows whose file no longer exists on disk.
   let removedCount = 0;

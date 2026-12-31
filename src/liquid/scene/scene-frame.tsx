@@ -16,10 +16,10 @@ let popped = -Infinity;
 export const comesBack = (id: string) => performance.now() - popped < 3000 && kept.has(id);
 if (typeof window !== "undefined") window.addEventListener("popstate", () => (popped = performance.now()));
 
-/** True while something on top of the page should get the keyboard instead. */
+/** True while something on top of the page should get the keyboard instead. The closed menu stays in the page, inert. */
 export const overlayOpen = () =>
   document.documentElement.dataset.book === "open" ||
-  !!document.querySelector('[role="dialog"]:not([data-glass-hidden]), [role="alertdialog"], [role="menu"]');
+  !!document.querySelector('[role="dialog"]:not([data-glass-hidden], [inert]), [role="alertdialog"], [role="menu"]');
 
 interface FrameProps {
   children: ReactNode;

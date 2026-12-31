@@ -2,8 +2,9 @@
 
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useTranslations } from "next-intl";
+import { DOMAINS } from "../domains";
 import { stillPoster } from "../stage/type-poster";
+import { useWallDomain, useWallWords } from "./domain";
 import type { WallBox } from "./items";
 import { EVERY } from "./query";
 
@@ -18,13 +19,14 @@ interface Row {
   cover: string | null;
 }
 
-/** null while loading; empty with fewer than two movie libraries: then there is nothing to choose. */
+/** null while loading; empty with fewer than two libraries of this domain: then there is nothing to choose. */
 export function useShelf(): Shelf | null {
-  const t = useTranslations("wall");
+  const t = useWallWords();
+  const domain = useWallDomain();
   const { data, isError } = useQuery<Row[]>({
-    queryKey: ["libraries", "shelf"], // refreshed together with the libraries
+    queryKey: ["libraries", "shelf", DOMAINS[domain.id].library], // refreshed together with the libraries
     queryFn: async () => {
-      const r = await fetch("/api/libraries/shelf");
+      const r = await fetch(domain.shelf);
       if (!r.ok) throw new Error(String(r.status));
       return r.json();
     },

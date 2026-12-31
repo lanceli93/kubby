@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { DOMAINS, isScenePath, isWallPath, sceneHref, stageDomain } from "../domains";
 import { StageEngine } from "./engine";
 import type { Rect } from "./math";
 import type { StageItem, StageScene, StageSnapshot } from "./types";
@@ -21,9 +22,7 @@ export const getStage = () => {
   return engine;
 };
 
-export const isWallPath = (p: string) => p === "/" || p === "/movies";
-export const isScenePath = (p: string) => /^\/(movies|people)\/[^/]+$/.test(p) && p !== "/movies/recommend";
-export const sceneHref = (s: Pick<StageScene, "kind" | "id">) => (s.kind === "person" ? `/people/${s.id}` : `/movies/${s.id}`);
+export { isWallPath, sceneHref };
 
 /** How many history entries lie between this page and the wall it was opened from. */
 const DEPTH_KEY = "kubby-stage-depth";
@@ -63,6 +62,7 @@ export function LiquidStageProvider({ children }: { children: React.ReactNode })
       settle = window.setTimeout(() => (popped = false), 1400);
       if (isWallPath(location.pathname)) {
         depth.set(0);
+        getStage().keepWallOf(stageDomain(location.pathname));
         getStage().closeToWall(holdSlab());
       } else if (isScenePath(here) && isScenePath(location.pathname)) depth.set(depth.get() - 1); // not when leaving the player
     };
@@ -80,6 +80,7 @@ export function LiquidStageProvider({ children }: { children: React.ReactNode })
     const stage = getStage();
     const wall = isWallPath(pathname);
     const scene = isScenePath(pathname);
+    if (wall || scene) stage.keepWallOf(stageDomain(pathname));
     stage.setWanted(wall || scene);
     if (wall) stage.closeToWall(holdSlab());
     const settle = setTimeout(() => {
@@ -140,7 +141,7 @@ export function useLiquidStage(): LiquidStage {
         const n = depth.get();
         getStage().closeToWall(holdSlab());
         if (n > 0 && history.length > n) history.go(-n);
-        else router.push("/");
+        else router.push(DOMAINS[stageDomain(location.pathname) ?? "cinema"].home);
       },
       step,
       neighbours: () => getStage().neighbours(),
@@ -158,7 +159,7 @@ export function useLiquidStage(): LiquidStage {
 }
 
 export const sceneOf = (i: StageItem): StageScene => ({
-  id: i.id, kind: i.kind, still: i.still, poster: i.poster, blur: i.blur, rating: i.rating,
+  id: i.id, kind: i.kind, still: i.behind ?? i.still, poster: i.poster, blur: i.blur, rating: i.rating,
 });
 
 /** Called by the wall right before it navigates to a detail page. */

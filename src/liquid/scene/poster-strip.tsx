@@ -5,6 +5,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { resolveImageSrc } from "@/lib/image-utils";
 import { useStageSnapshot } from "@/liquid/stage/liquid-stage";
 import { useSceneTile, useUnderSlab } from "@/liquid/stage/hooks";
+import { parsePoster } from "@/liquid/stage/type-poster";
 import type { StageItem } from "@/liquid/stage/types";
 import { Strip, useStripHeight, type StripCell, type StripGrid } from "./strip";
 import styles from "./scene.module.css";
@@ -74,11 +75,12 @@ function Tile({ entry, index, cell, aspect, onOpen }: { entry: StripEntry; index
     onOpen(index, ref.current);
   };
   const shared = { ...cell.focus, "aria-label": label, className: styles.tile, style: { aspectRatio: aspect }, onClick: click };
+  const pic = flat && item.poster ? parsePoster(item.poster) : null;
   const face =
     flat &&
-    (item.poster ? (
+    (pic && pic.kind !== "type" ? (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={resolveImageSrc(item.poster, 320)} alt="" draggable={false} />
+      <img src={resolveImageSrc(pic.path, 320)} alt="" draggable={false} />
     ) : (
       <span>{item.title}</span>
     ));

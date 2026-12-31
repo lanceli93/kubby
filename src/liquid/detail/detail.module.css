@@ -26,13 +26,13 @@
     height: 100%;
   }
   .lead.lead {
-    bottom: 9.6rem;
+    bottom: calc(9.6rem + var(--np-space));
   }
   .dock {
     position: absolute;
     left: var(--sc-x);
     right: var(--sc-x);
-    bottom: 2.7rem;
+    bottom: calc(2.7rem + var(--np-space));
     display: flex;
     align-items: center;
     height: 5rem;
@@ -114,10 +114,10 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
 }
-.loved {
+.loved.loved {
   color: #ff7d84;
 }
-.seen {
+.seen.seen {
   color: #6fdc9b;
 }
 
@@ -145,6 +145,19 @@
   font-size: 0.84rem;
   font-weight: 560;
   font-variant-numeric: tabular-nums;
+  color: rgba(244, 244, 250, 0.94);
+  text-shadow: 0 0 5px rgba(0, 0, 0, 0.65);
+}
+.end small {
+  font-size: 1em;
+  font-weight: 480;
+  color: rgba(244, 244, 250, 0.7);
+}
+/* says what the tube holds, where that is not the film itself */
+.tag {
+  flex: none;
+  font-size: 0.93rem;
+  font-weight: 620;
   color: rgba(244, 244, 250, 0.94);
   text-shadow: 0 0 5px rgba(0, 0, 0, 0.65);
 }
@@ -453,7 +466,7 @@ button.lensHead {
 .mini {
   position: fixed;
   right: 2.6rem;
-  bottom: 2.2rem;
+  bottom: calc(2.2rem + var(--np-space));
   z-index: 2;
 }
 .mini.mini:not([data-away]) {
@@ -514,7 +527,7 @@ button.lensHead {
   padding-top: 2.6rem;
 }
 .section:last-of-type {
-  padding-bottom: 6rem;
+  padding-bottom: calc(6rem + var(--np-space));
 }
 .section > h2 {
   width: max-content;
@@ -523,7 +536,19 @@ button.lensHead {
   font-weight: 660;
   line-height: 1.4;
 }
-.section > h2 small {
+.section > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1.4rem;
+  margin: 0 var(--sc-x) 0.95rem;
+}
+.section > header > h2 {
+  font-size: 1.24rem;
+  font-weight: 660;
+  line-height: 1.4;
+}
+.section h2 small {
   margin-left: 0.55rem;
   font-size: 0.8em;
   font-weight: 480;
@@ -700,6 +725,9 @@ button.lensHead {
   min-width: 4.4rem;
   color: rgba(240, 240, 248, 0.7);
 }
+.pairs[data-wide] dt {
+  min-width: 6.4rem;
+}
 .pairs dd {
   max-width: 18rem;
   overflow: hidden;
@@ -861,6 +889,17 @@ button.lensHead {
   .timeline .end {
     display: none;
   }
+  .timeline:has(.tag) {
+    flex-wrap: wrap;
+  }
+  .timeline .tag + .tubeBox {
+    flex: 0 0 100%;
+    order: 3;
+  }
+  .timeline .tag ~ .end {
+    display: block;
+    margin-left: auto;
+  }
   .below.below {
     margin-top: 0.9rem;
   }
@@ -870,7 +909,7 @@ button.lensHead {
   }
   .mini.mini {
     right: 1.15rem;
-    bottom: calc(5.4rem + env(safe-area-inset-bottom));
+    bottom: calc(5.4rem + var(--np-space) + env(safe-area-inset-bottom));
   }
   .main.main svg {
     width: 2.1rem;
@@ -902,6 +941,9 @@ button.lensHead {
     padding-bottom: 0;
   }
   .section > h2 {
+    margin-bottom: 0;
+  }
+  .section > header {
     margin-bottom: 0;
   }
   .tools button {

@@ -6,6 +6,8 @@ import { useTranslations } from "next-intl";
 import { GripVertical, Plus, Search, X } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { resolveImageSrc } from "@/lib/image-utils";
+import { KINDS } from "../domains";
+import type { PersonKind } from "../wall/items";
 
 export const CAST_TYPES = ["actor", "director", "writer", "producer"] as const;
 export type CastType = (typeof CAST_TYPES)[number];
@@ -24,6 +26,7 @@ interface FoundPerson {
   type: string;
   photoPath?: string | null;
   movieCount?: number;
+  showCount?: number;
 }
 
 let serial = 0;
@@ -45,9 +48,10 @@ export function Face({ name, photo }: { name: string; photo?: string | null }) {
 }
 
 /** Search box that adds people already in the library, or a new name. */
-function AddPerson({ rows, onAdd }: { rows: CastRow[]; onAdd: (p: { name: string; type: CastType; photo?: string | null }) => void }) {
+function AddPerson({ rows, people, onAdd }: { rows: CastRow[]; people: PersonKind; onAdd: (p: { name: string; type: CastType; photo?: string | null }) => void }) {
   const t = useTranslations("metaEdit");
   const tm = useTranslations("metadata");
+  const tv = useTranslations("tvWall");
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
@@ -58,8 +62,8 @@ function AddPerson({ rows, onAdd }: { rows: CastRow[]; onAdd: (p: { name: string
     return () => clearTimeout(h);
   }, [text]);
   const { data, isPlaceholderData } = useQuery<{ items: FoundPerson[] }>({
-    queryKey: ["people", "cast-search", query],
-    queryFn: () => fetch(`/api/people?search=${encodeURIComponent(query)}&sort=movieCount&offset=0`).then((r) => r.json()),
+    queryKey: [KINDS[people].list, "cast-search", query],
+    queryFn: () => fetch(`${KINDS[people].api}?search=${encodeURIComponent(query)}&sort=${people === "person" ? "movieCount" : "showCount"}&offset=0`).then((r) => r.json()),
     enabled: query.length > 0,
     placeholderData: (old) => old,
   });
@@ -124,6 +128,7 @@ function AddPerson({ rows, onAdd }: { rows: CastRow[]; onAdd: (p: { name: string
               <small>
                 {has(p) ? t("alreadyIn") : tm(asType(p.type))}
                 {!has(p) && !!p.movieCount && ` · ${t("films", { count: p.movieCount })}`}
+                {!has(p) && !!p.showCount && ` · ${tv("films", { count: p.showCount })}`}
               </small>
             </button>
           ))}
@@ -149,9 +154,11 @@ interface Drag {
   settling?: boolean;
 }
 
-export function CastEditor({ rows, onChange, scroller }: {
+export function CastEditor({ rows, onChange, people = "person", scroller }: {
   rows: CastRow[];
   onChange: (rows: CastRow[]) => void;
+  /** Whose people are offered: films and TV keep their own. */
+  people?: PersonKind;
   /** Scrolls while a row is dragged near its edges. */
   scroller?: RefObject<HTMLElement | null>;
 }) {
@@ -243,6 +250,7 @@ export function CastEditor({ rows, onChange, scroller }: {
     <div className="mt-cast">
       <AddPerson
         rows={rows}
+        people={people}
         onAdd={(p) => {
           const _key = castKey();
           focusNext.current = _key;

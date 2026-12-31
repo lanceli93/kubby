@@ -12,9 +12,10 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { resolveImageSrc } from "@/lib/image-utils";
 import { Glass, GlassSegmented } from "@/liquid/glass";
 import { LiquidPage } from "@/liquid/shell/liquid-page";
-import { useCinemaLibraries } from "@/liquid/wall/filter-panel";
+import { useWallLibraries } from "@/liquid/wall/filter-panel";
 import { ItemMenu, type MenuRequest } from "@/liquid/wall/item-menu";
-import type { WallEntry } from "@/liquid/wall/items";
+import { KINDS } from "@/liquid/domains";
+import { entryId, isTitle, type WallEntry } from "@/liquid/wall/items";
 import { useWallActions, type WallActions } from "@/liquid/wall/use-actions";
 import { BookmarkSearchCard, type BookmarkSearchResult, type CustomIconData } from "./bookmark-search-card";
 import { focusHit, hitsIn, isArrow, neighbour } from "./keyboard";
@@ -57,7 +58,7 @@ const bookmarkCols = (width: number, page: number) => columns(width, isPhone(pag
 function useExternalLaunch({ player, launch }: WallActions) {
   const router = useRouter();
   if (player === "web") return undefined;
-  return (movieId: string, disc: number | null | undefined, start: number, href: string) => void launch(player, movieId, { disc, t: start }, () => router.push(href));
+  return (movieId: string, disc: number | null | undefined, start: number, href: string) => void launch(player, `/api/movies/${movieId}`, { disc, t: start }, () => router.push(href));
 }
 
 export function SearchView() {
@@ -74,7 +75,7 @@ export function SearchView() {
   const jump = useRef(false); // Enter was pressed before the results arrived
   const [widthRef, width] = useWidthRem();
 
-  const libraries = useCinemaLibraries();
+  const libraries = useWallLibraries();
   const libraryName = libraries.find((l) => l.id === libraryId)?.name;
   const { results, counts, pending, failed, settled, more, loadingMore } = useSearch(query, category, libraryId);
   const actions = useWallActions();
@@ -190,13 +191,12 @@ export function SearchView() {
 
   const openMenu = useCallback<OpenMenu>((entry, x, y) => {
     // Search rows don't carry favourite / watched; ask before showing toggles.
-    const movie = entry.kind === "movie";
-    fetch(`/api/${movie ? "movies" : "people"}/${movie ? entry.movie.id : entry.person.id}/user-data`)
+    fetch(`${KINDS[entry.kind].api}/${entryId(entry)}/user-data`)
       .then((r) => (r.ok ? r.json() : {}))
       .catch(() => ({}))
       .then((d: { isFavorite?: boolean; isPlayed?: boolean }) => {
         const full: WallEntry =
-          entry.kind === "movie"
+          isTitle(entry)
             ? { ...entry, movie: { ...entry.movie, isFavorite: d.isFavorite, isWatched: d.isPlayed } }
             : { ...entry, person: { ...entry.person, isFavorite: d.isFavorite } };
         setMenu({ entry: full, x, y });

@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -13,9 +13,8 @@ import { fetchOk, useErrorToast } from "@/components/shared/use-error-toast";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useUserPreferences } from "@/hooks/use-user-preferences";
-import { glassMoved } from "@/liquid/glass-registry";
 import {
-  PosterStrip, SceneFacts, SceneFrame, SceneLead, SceneLink, SceneRating, SceneRows, SceneText, SceneTitle, SceneTool, SceneTools, comesBack, glide, glideIntoView, overlayOpen, type StripEntry,
+  PosterStrip, SceneFacts, SceneFrame, SceneLead, SceneRating, SceneText, SceneTitle, SceneTool, SceneTools, type StripEntry,
 } from "@/liquid/scene";
 import { getStage, sceneOf, useLiquidStage, useStageScene } from "@/liquid/stage/liquid-stage";
 import { ItemMenu, type MenuRequest } from "@/liquid/wall/item-menu";
@@ -23,18 +22,22 @@ import { useWallActions } from "@/liquid/wall/use-actions";
 import { BookmarkEditor } from "./bookmark-editor";
 import { useBookmarkLook } from "./bookmark-look";
 import { BookmarkStrip } from "./bookmark-strip";
+import { Credits, Genres, Role, Score, Why } from "./credits";
 import { Dossier } from "./dossier";
+import { clock } from "./format";
 import { makeLanes } from "./lanes";
 import { Edges, PlayCluster, useScrolledAway } from "./play-cluster";
 import { Section } from "./section";
 import { useStageItems } from "./stage-items";
 import { Timeline } from "./timeline";
 import type { Bookmark, Movie } from "./types";
-import { useBookmarks } from "./use-bookmarks";
-import { patchUserData, useMovie, usePrefetchMovies } from "./use-movie";
+import { filmBookmarks, useBookmarks } from "./use-bookmarks";
+import { useMovie } from "./use-movie";
 import { useNeighbours } from "./use-neighbours";
-import { usePlay } from "./use-play";
-import { useRelated, type Reason } from "./use-related";
+import { goToSection, useBare, useBelow, usePageKeys } from "./use-page";
+import { bookmarkAt, playHref, usePlay } from "./use-play";
+import { useRelated } from "./use-related";
+import { patchUserData, usePrefetch } from "./use-title";
 import styles from "./detail.module.css";
 
 // Opened rarely, loaded on first use.
@@ -46,19 +49,13 @@ const FrameScrubber = dynamic(() => import("@/components/movie/frame-scrubber").
 const DeleteFilm = dynamic(() => import("./delete-film").then((m) => m.DeleteFilm), { ssr: false });
 
 type Panel = "metadata" | "images" | "info" | "rating" | "delete" | "grab";
-type Part = "bookmarks" | "cast" | "related" | "dossier";
-
-/** Room for the header above a section, rem. */
-const HEAD = 5.6;
-/** Stepping while the bare picture is shown keeps it bare. */
-let bareNext = false;
 
 export function MovieDetail({ id }: { id: string }) {
   const t = useTranslations("detail");
   const tm = useTranslations("movies");
   const tg = useTranslations("metadata");
   const state = useMovie(id);
-  const { movie, partial } = state;
+  const { data: movie, partial } = state;
   const router = useRouter();
   const client = useQueryClient();
   const isAdmin = useIsAdmin();
@@ -68,7 +65,8 @@ export function MovieDetail({ id }: { id: string }) {
   const actions = useWallActions();
   const items = useStageItems();
   const { look, custom } = useBookmarkLook();
-  const marks = useBookmarks(id, showError);
+  const source = useMemo(() => filmBookmarks(id), [id]);
+  const marks = useBookmarks(source, showError);
   const play = usePlay(movie);
   const [host, setHost] = useState<HTMLElement | null>(null);
 
@@ -80,10 +78,6 @@ export function MovieDetail({ id }: { id: string }) {
   const [reveal, setReveal] = useState<{ key: string; n: number } | null>(null);
   // the dock goes as one piece before it reaches the header
   const [dock, dockAway] = useScrolledAway<HTMLDivElement>(104);
-  const [bare, setBare] = useState(() => bareNext);
-  useEffect(() => {
-    bareNext = false;
-  }, []);
 
   // ── the picture behind
   const fx = prefs?.showTierEffects !== false;
@@ -93,17 +87,11 @@ export function MovieDetail({ id }: { id: string }) {
   useStageScene(known ? { ...sceneOf(film), scrim: phone ? "bottom" : "left" } : null);
   const stage = useLiquidStage();
   const flat = stage.status === "unsupported";
-  // what is below the first screen waits until the picture has arrived, so opening stays smooth
-  const [below, setBelow] = useState(() => comesBack(id));
-  const arrived = flat || (stage.sceneReady && stage.sceneId === id);
-  useEffect(() => {
-    if (below || !arrived) return;
-    const timer = setTimeout(() => startTransition(() => setBelow(true)), 180);
-    return () => clearTimeout(timer);
-  }, [below, arrived]);
-  const { step, prev, next } = useNeighbours(movie, fx);
-  usePrefetchMovies([prev?.id, next?.id]);
-  const related = useRelated(movie, !partial);
+  const below = useBelow(id);
+  const { step, prev, next } = useNeighbours("movie", movie, fx);
+  usePrefetch("movie", [prev?.id, next?.id]);
+  const related = useRelated("movie", movie, !partial);
+  const bare = useBare(step);
 
   // ── below the first screen: only what there is something in
   const parts = useMemo(() => {
@@ -116,10 +104,6 @@ export function MovieDetail({ id }: { id: string }) {
       ...(partial ? [] : [{ id: "dossier" as const, label: t("dossier"), count: 0 }]),
     ];
   }, [movie, marks.bookmarks.length, related.data, partial, t, tm]);
-  const goTo = (part: Part) => {
-    const el = host?.querySelector<HTMLElement>(`[data-section="${part}"]`);
-    if (el) glideIntoView(el, HEAD * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16));
-  };
 
   // ── the tube
   const several = (movie?.discs.length ?? 0) > 1;
@@ -132,6 +116,8 @@ export function MovieDetail({ id }: { id: string }) {
     if (!(u.playbackPositionSeconds > 0) && disc <= 1) return null;
     return { disc, seconds: u.playbackPositionSeconds, label: several ? discName(disc) : null };
   }, [movie, partial, several, discName]);
+  const at = resume ? { disc: resume.disc, t: resume.seconds } : { disc: 1, t: 0 };
+  usePageKeys(host, step, () => play.play(at));
   const position = resume ? (lanes.find((l) => l.disc === resume.disc)?.start ?? 0) + resume.seconds : null;
 
   // ── pictures of the sections
@@ -152,7 +138,7 @@ export function MovieDetail({ id }: { id: string }) {
   const toggle = (what: "isFavorite" | "isPlayed") => {
     if (!movie) return;
     const on = !movie.userData?.[what];
-    patchUserData(client, id, what === "isPlayed" ? { isPlayed: on, playbackPositionSeconds: 0, currentDisc: 1 } : { isFavorite: on });
+    patchUserData(client, "movie", id, what === "isPlayed" ? { isPlayed: on, playbackPositionSeconds: 0, currentDisc: 1 } : { isFavorite: on });
     if (what === "isFavorite") actions.favorite("movie", id, on);
     else actions.watched(id, on);
   };
@@ -175,103 +161,6 @@ export function MovieDetail({ id }: { id: string }) {
     };
   }, [actions, client, id]);
 
-  // ── keyboard
-  const keys = (e: KeyboardEvent) => {
-    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || overlayOpen()) return;
-    const el = e.target as HTMLElement;
-    if (el.closest("input, textarea, select, [contenteditable=true]")) return;
-    const focused = el.closest<HTMLElement>("a, button, [tabindex='0']");
-    const tile = el.closest("[data-tile]");
-    const scroller = host?.querySelector<HTMLElement>("[data-scene-scroll]");
-    switch (e.key) {
-      case "ArrowLeft":
-      case "ArrowRight":
-        step(e.key === "ArrowRight" ? 1 : -1);
-        break;
-      case "ArrowDown":
-      case "ArrowUp": {
-        // the strips move the focus inside themselves; at their edge it comes here
-        const lists = [...(host?.querySelectorAll<HTMLElement>("[role=list]") ?? [])].filter((l) => l.querySelector("[data-tile]"));
-        const at = tile ? lists.findIndex((l) => l.contains(tile)) : -1;
-        const to = e.key === "ArrowDown" ? at + 1 : at - 1;
-        if (to >= lists.length) {
-          if (scroller) glide(scroller, scroller.scrollHeight);
-          break;
-        }
-        if (to < 0) {
-          focused?.blur();
-          if (scroller) glide(scroller, 0);
-          break;
-        }
-        lists[to].querySelector<HTMLElement>("[data-tile][tabindex='0']")?.focus({ preventScroll: true });
-        const part = lists[to].closest<HTMLElement>("[data-section]")?.dataset.section as Part | undefined;
-        if (part) goTo(part);
-        break;
-      }
-      case "PageDown":
-      case "PageUp":
-        if (scroller) glide(scroller, scroller.scrollTop + (e.key === "PageDown" ? 0.8 : -0.8) * scroller.clientHeight);
-        break;
-      case "Home":
-      case "End":
-        if (scroller) glide(scroller, e.key === "Home" ? 0 : scroller.scrollHeight);
-        break;
-      case "Enter":
-      case " ":
-        if (focused) return; // it has its own meaning there
-        play.play(resume ? { disc: resume.disc, t: resume.seconds } : { disc: 1, t: 0 });
-        break;
-      case "Escape":
-        if (tile) focused?.blur();
-        else if (history.length > 1) router.back(); // one step, like the button at the top
-        else stage.back();
-        break;
-      default:
-        return;
-    }
-    e.preventDefault();
-  };
-  const onKey = useRef(keys);
-  useEffect(() => {
-    onKey.current = keys;
-  });
-  useEffect(() => {
-    const f = (e: KeyboardEvent) => onKey.current(e);
-    window.addEventListener("keydown", f);
-    return () => window.removeEventListener("keydown", f);
-  }, []);
-
-  const endBare = useCallback(() => setBare(false), []);
-  // Only the picture: the shell's controls go too, and stepping stays possible.
-  // Registered before SceneFrame listens for "any key ends it".
-  const onBareKey = useRef<(e: KeyboardEvent) => void>(() => {});
-  useEffect(() => {
-    onBareKey.current = (e) => {
-      if (!bare || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      bareNext = true;
-      if (!step(e.key === "ArrowRight" ? 1 : -1)) bareNext = false;
-    };
-  });
-  useLayoutEffect(() => {
-    const f = (e: KeyboardEvent) => onBareKey.current(e);
-    window.addEventListener("keydown", f, true);
-    return () => window.removeEventListener("keydown", f, true);
-  }, []);
-  useLayoutEffect(() => {
-    if (!bare) return;
-    const shell = [...document.querySelectorAll(".lq-header, .lq-tabs")];
-    document.documentElement.dataset.bareStill = "";
-    shell.forEach((el) => el.setAttribute("data-glass-hidden", ""));
-    glassMoved();
-    return () => {
-      delete document.documentElement.dataset.bareStill;
-      shell.forEach((el) => el.removeAttribute("data-glass-hidden"));
-      glassMoved();
-    };
-  }, [bare]);
-
   if (state.failed && !movie)
     return (
       <div className={styles.missing}>
@@ -284,11 +173,22 @@ export function MovieDetail({ id }: { id: string }) {
     <>
       {movie.tagline && <p className={styles.tagline}>{movie.tagline}</p>}
       {movie.overview && <SceneText>{movie.overview}</SceneText>}
-      <Credits movie={movie} partial={partial} />
+      <Credits title={movie} kind="person" partial={partial} />
     </>
   );
+  const player = play.choice.current;
+  const from = resume && t("resumeFrom", { time: `${resume.label ? `${resume.label} ` : ""}${clock(resume.seconds)}` });
   const controls = (
-    <PlayCluster play={play} resume={resume} prev={prev?.title ?? null} next={next?.title ?? null} onStep={step} />
+    <PlayCluster
+      choice={play.choice} onNotSaved={play.notSaved} label={player !== "web" ? tm("playExternal", { player }) : (from ?? tm("play"))} onPlay={(p) => play.play(at, p)}
+      prev={prev?.title ?? null} next={next?.title ?? null} onStep={step}
+      line={from && (
+        <p className={styles.resume}>
+          <span>{from}</span>
+          <button type="button" className="focus-ring" onClick={() => play.play({ disc: 1, t: 0 })}>{t("fromStart")}</button>
+        </p>
+      )}
+    />
   );
   // an empty tube says nothing: it comes with the first bookmark or a resume point
   const timeline = lanes.length > 0 && (marks.bookmarks.length > 0 || position != null) && (
@@ -311,7 +211,7 @@ export function MovieDetail({ id }: { id: string }) {
 
   return (
     <div ref={setHost} className={styles.page}>
-      <SceneFrame scroll bare={bare} onBareEnd={endBare} fallback={movie?.fanartPath} id={id} ready={!!movie && !play.leaving}>
+      <SceneFrame scroll bare={bare.bare} onBareEnd={bare.end} fallback={movie?.fanartPath} id={id} ready={!!movie && !play.leaving}>
         {movie && (
           <>
             <div className={styles.first}>
@@ -328,7 +228,7 @@ export function MovieDetail({ id }: { id: string }) {
                     icon={<CheckCircle2 />} label={tm("watched")} active={!!movie.userData?.isPlayed}
                     className={movie.userData?.isPlayed ? styles.seen : undefined} onClick={() => toggle("isPlayed")}
                   />
-                  {movie.fanartPath && <SceneTool icon={<Expand />} label={tm("viewFanart")} onClick={() => setBare(true)} />}
+                  {movie.fanartPath && <SceneTool icon={<Expand />} label={tm("viewFanart")} onClick={bare.show} />}
                   {!!(movie.runtimeSeconds || movie.runtimeMinutes) && !partial && (
                     <SceneTool icon={<BookmarkPlus />} label={tm("addBookmark")} onClick={() => setPanel("grab")} />
                   )}
@@ -360,7 +260,7 @@ export function MovieDetail({ id }: { id: string }) {
                 {timeline}
                 <nav className={styles.jump} aria-label={t("sections")}>
                   {parts.map((p, i) => (
-                    <button key={p.id} type="button" className="focus-ring" onClick={() => goTo(p.id)}>
+                    <button key={p.id} type="button" className="focus-ring" onClick={() => goToSection(host, p.id)}>
                       {p.label}
                       {p.id === "bookmarks" && <small>{p.count}</small>}
                       {i === parts.length - 1 && <ChevronDown aria-hidden />}
@@ -375,8 +275,8 @@ export function MovieDetail({ id }: { id: string }) {
                 {marks.bookmarks.length > 0 && (
                   <Section id="bookmarks" title={tm("bookmarks")} count={marks.bookmarks.length}>
                     <BookmarkStrip
-                      movieId={id} bookmarks={marks.bookmarks} look={look} discName={several ? discName : null} flat={flat} reveal={reveal}
-                      onPlay={(b) => play.play({ disc: b.discNumber ?? 1, t: b.timestampSeconds, view: b.viewState, bookmark: true })}
+                      bookmarks={marks.bookmarks} href={(b) => playHref(id, bookmarkAt(b))} look={look} placeOf={several ? (b) => discName(b.discNumber ?? 1) : null} flat={flat} reveal={reveal}
+                      onPlay={(b) => play.play(bookmarkAt(b))}
                       onEdit={setEditing} onRemove={marks.remove} onPick={setPicked} onHover={setHovered}
                     />
                   </Section>
@@ -423,7 +323,7 @@ export function MovieDetail({ id }: { id: string }) {
           open onOpenChange={(o) => !o && setPanel(null)} value={mine} dimensions={prefs?.movieRatingDimensions ?? []}
           dimensionRatings={movie.userData?.dimensionRatings} dimensionWeights={prefs?.movieDimensionWeights}
           onSave={(rating, dims) => {
-            patchUserData(client, id, { personalRating: rating, dimensionRatings: dims ?? null });
+            patchUserData(client, "movie", id, { personalRating: rating, dimensionRatings: dims ?? null });
             actions.rate("movie", id, rating, dims);
           }}
         />
@@ -440,8 +340,8 @@ export function MovieDetail({ id }: { id: string }) {
       {panel === "delete" && movie && <DeleteFilm title={movie.title} onConfirm={(files) => remove.mutate(files)} onClose={() => setPanel(null)} />}
       {editing && (
         <BookmarkEditor
-          key={editing.id} bookmark={editing} disc={several ? discName(editing.discNumber ?? 1) : null} look={look} custom={custom} disabled={prefs?.disabledBookmarkIcons}
-          onSave={(edit) => marks.save(editing.id, edit)} onRemove={() => marks.remove(editing)} onClose={() => setEditing(null)}
+          key={editing.id} bookmark={editing} place={several ? discName(editing.discNumber ?? 1) : null} look={look} custom={custom} disabled={prefs?.disabledBookmarkIcons}
+          onSave={(edit) => marks.save(editing, edit)} onRemove={() => marks.remove(editing)} onClose={() => setEditing(null)}
         />
       )}
       <ItemMenu request={menu} onClose={() => setMenu(null)} actions={menuActions} />
@@ -468,49 +368,10 @@ function Facts({ movie: m }: { movie: Movie }) {
       items={[
         m.year || m.premiereDate?.slice(0, 4),
         minutes ? (h ? t("hours", { h, m: minutes % 60 }) : t("minutes", { m: minutes })) : null,
-        m.genres.length > 0 && (
-          <span className={styles.genres}>
-            {m.genres.map((g, i) => (
-              <span key={g}>{i > 0 && " / "}<SceneLink href={`/movies?${lib}genre=${encodeURIComponent(g)}`}>{g}</SceneLink></span>
-            ))}
-          </span>
-        ),
+        m.genres.length > 0 && <Genres genres={m.genres} href={(g) => `/movies?${lib}genre=${encodeURIComponent(g)}`} />,
         m.officialRating,
-        m.communityRating ? <span className={styles.tmdb}><small>TMDB</small> {m.communityRating.toFixed(1)}</span> : null,
+        m.communityRating ? <Score value={m.communityRating} /> : null,
       ]}
     />
   );
-}
-
-const LEAD_CAST = 4;
-
-function Credits({ movie: m, partial }: { movie: Movie; partial: boolean }) {
-  const tm = useTranslations("movies");
-  const t = useTranslations("detail");
-  // the lines are kept free until the names arrive, so nothing jumps
-  if (partial) return <SceneRows rows={[tm("director"), t("starring")].map((label) => ({ label, value: "\u00a0" }))} />;
-  const names = (l: { id: string; name: string }[]) =>
-    l.length > 0 && (
-      <span className={styles.credit}>
-        {l.map((p, i) => <span key={p.id}>{i > 0 && t("comma")}<SceneLink href={`/people/${p.id}`}>{p.name}</SceneLink></span>)}
-      </span>
-    );
-  return <SceneRows rows={[{ label: tm("director"), value: names(m.directors.slice(0, 3)) }, { label: t("starring"), value: names(m.cast.slice(0, LEAD_CAST)) }]} />;
-}
-
-/** The role may be cut short, the age never. */
-function Role({ role, age }: { role?: string | null; age?: number | null }) {
-  const t = useTranslations("detail");
-  return (
-    <span className={styles.part}>
-      {role && <span>{role}</span>}
-      {age != null && <b>{t("age", { age })}</b>}
-    </span>
-  );
-}
-
-function Why({ why, year }: { why: Reason; year?: number | null }) {
-  const t = useTranslations("detail");
-  const text = why.kind === "director" ? t("sameDirector") : why.kind === "new" ? t("recentlyAdded") : why.name;
-  return <span className={styles.part}>{year && <b>{year}</b>}<span>{text}</span></span>;
 }

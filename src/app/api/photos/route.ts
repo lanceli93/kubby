@@ -1,34 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { photoItems, photoAlbumItems } from "@/lib/db/schema";
-import { and, desc, eq, inArray, lt, or } from "drizzle-orm";
+import { photoItems } from "@/lib/db/schema";
+import { and, desc, eq, lt, or } from "drizzle-orm";
+import { requireUser } from "@/lib/auth-guard";
+import { photoScope } from "@/lib/photos/timeline";
 
 // GET /api/photos?cursor=&limit=&libraryId=&albumId=
 // Timeline pagination, ordered by takenAt DESC with id as a same-millisecond
 // tiebreak. Cursor format: "{takenAt}_{id}" (the last item of the previous page).
 // libraryId scopes to one photo library; albumId scopes to one album's members.
 export async function GET(request: NextRequest) {
+  const guard = await requireUser();
+  if (guard instanceof NextResponse) return guard;
+
   try {
     const { searchParams } = request.nextUrl;
-    const libraryId = searchParams.get("libraryId");
-    const albumId = searchParams.get("albumId");
     const cursorParam = searchParams.get("cursor");
     const limitParam = searchParams.get("limit");
     const limit = Math.max(1, Math.min(500, parseInt(limitParam || "100", 10) || 100));
 
-    const conditions = [];
-    if (libraryId) {
-      conditions.push(eq(photoItems.libraryId, libraryId));
-    }
-    if (albumId) {
-      // Restrict to the album's members. A subquery keeps the same cursor
-      // pagination path (still ordered by taken_at on photo_items).
-      const memberIds = db
-        .select({ id: photoAlbumItems.itemId })
-        .from(photoAlbumItems)
-        .where(eq(photoAlbumItems.albumId, albumId));
-      conditions.push(inArray(photoItems.id, memberIds));
-    }
+    const conditions = [photoScope(searchParams)];
 
     if (cursorParam) {
       const sepIdx = cursorParam.lastIndexOf("_");
@@ -51,6 +42,7 @@ export async function GET(request: NextRequest) {
     const results = db
       .select({
         id: photoItems.id,
+        libraryId: photoItems.libraryId,
         isVideo: photoItems.isVideo,
         takenAt: photoItems.takenAt,
         width: photoItems.width,
@@ -59,7 +51,7 @@ export async function GET(request: NextRequest) {
         fileName: photoItems.fileName,
       })
       .from(photoItems)
-      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .where(and(...conditions))
       .orderBy(desc(photoItems.takenAt), desc(photoItems.id))
       .limit(limit)
       .all();

@@ -26,9 +26,6 @@ export function Dossier({ movie: m, onDisc, onMediaInfo }: Props) {
   const tm = useTranslations("movies");
   const tg = useTranslations("metadata");
   const locale = useLocale();
-  const under = useUnderSlab<HTMLDivElement>();
-  const people = (type: string) => m.allPeople.filter((p) => p.type === type);
-  const names = (l: { id: string; name: string }[]) => l.map((p) => <SceneLink key={p.id} href={`/people/${p.id}`}>{p.name}</SceneLink>);
   const ch = channels(m.audioChannels);
   const sound = ch === "stereo" || ch === "mono" ? t(ch) : ch;
   const several = m.discs.length > 1;
@@ -44,85 +41,120 @@ export function Dossier({ movie: m, onDisc, onMediaInfo }: Props) {
   const audio = [codecName(m.audioCodec), sound].filter(Boolean).join("  ");
 
   return (
-    <div className={styles.dossier}>
-      <div ref={under} className={styles.columns}>
-        {several && (
-          <Group title={tm("discs")}>
-            <ul className={styles.discs}>
-              {m.discs.map((d) => (
-                <li key={d.id}>
-                  <button type="button" className="focus-ring" onClick={() => onDisc(d.discNumber)} aria-label={t("playDisc", { disc: d.label || `${tm("disc")} ${d.discNumber}` })}>
-                    {d.posterPath && d.posterPath !== m.posterPath ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={resolveImageSrc(d.posterPath, 120)} alt="" />
-                    ) : (
-                      <i><Play /></i>
-                    )}
-                    <b>{d.label || `${tm("disc")} ${d.discNumber}`}</b>
-                    <span>{[d.runtimeSeconds ? clock(d.runtimeSeconds) : null, resolutionLabel(d.videoWidth, d.videoHeight)].filter(Boolean).join("  ")}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </Group>
-        )}
-        {(m.videoWidth || video || audio) && (
-          <Group title={t("picture")}>
-            {!!m.videoWidth && (
-              <p className={styles.big}>
-                {resolutionLabel(m.videoWidth, m.videoHeight)}
-                {!!m.videoHeight && <small>{m.videoWidth} × {m.videoHeight}</small>}
-              </p>
-            )}
-            {video && <p>{video}</p>}
-            {audio && <p>{audio}</p>}
-            <button type="button" className={cn(styles.quietLink, "focus-ring")} onClick={onMediaInfo}>{tm("mediaInfo")}</button>
-          </Group>
-        )}
-        <Group title={t("file")}>
-          <dl className={styles.pairs}>
-            {facts.filter(([, v]) => v).map(([k, v]) => (
-              <div key={k}>
-                <dt>{k}</dt>
-                <dd>{v}</dd>
-              </div>
+    <Columns>
+      {several && (
+        <Group title={tm("discs")}>
+          <ul className={styles.discs}>
+            {m.discs.map((d) => (
+              <li key={d.id}>
+                <button type="button" className="focus-ring" onClick={() => onDisc(d.discNumber)} aria-label={t("playDisc", { disc: d.label || `${tm("disc")} ${d.discNumber}` })}>
+                  {d.posterPath && d.posterPath !== m.posterPath ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={resolveImageSrc(d.posterPath, 120)} alt="" />
+                  ) : (
+                    <i><Play /></i>
+                  )}
+                  <b>{d.label || `${tm("disc")} ${d.discNumber}`}</b>
+                  <span>{[d.runtimeSeconds ? clock(d.runtimeSeconds) : null, resolutionLabel(d.videoWidth, d.videoHeight)].filter(Boolean).join("  ")}</span>
+                </button>
+              </li>
             ))}
-            {(m.imdbId || m.tmdbId) && (
-              <div>
-                <dt>{tm("links")}</dt>
-                <dd className={styles.names} data-row>
-                  {m.imdbId && <SceneLink external href={`https://www.imdb.com/title/${encodeURIComponent(m.imdbId)}/`}>IMDb</SceneLink>}
-                  {m.tmdbId && <SceneLink external href={`https://www.themoviedb.org/movie/${encodeURIComponent(m.tmdbId)}`}>TMDB</SceneLink>}
-                </dd>
-              </div>
-            )}
-          </dl>
+          </ul>
         </Group>
-        {(["writer", "producer"] as const).map((type) => people(type).length > 0 && (
-          <Group key={type} title={tm(type)}>
-            <div className={styles.names}>{names(people(type))}</div>
-          </Group>
-        ))}
-        {m.studios.length > 0 && (
-          <Group title={tm("studio")}>
-            <div className={styles.names}>{m.studios.map((s) => <SceneLink key={s} href={filter(m, "studio", s)}>{s}</SceneLink>)}</div>
-          </Group>
-        )}
-        {m.tags.length > 0 && (
-          <Group title={tm("tags")}>
-            <div className={styles.names} data-quiet>{m.tags.map((s, i) => <SceneLink key={`${s}${i}`} href={filter(m, "tag", s)}>{s}</SceneLink>)}</div>
-          </Group>
-        )}
-      </div>
+      )}
+      {(m.videoWidth || video || audio) && (
+        <Group title={t("picture")}>
+          {!!m.videoWidth && (
+            <p className={styles.big}>
+              {resolutionLabel(m.videoWidth, m.videoHeight)}
+              {!!m.videoHeight && <small>{m.videoWidth} × {m.videoHeight}</small>}
+            </p>
+          )}
+          {video && <p>{video}</p>}
+          {audio && <p>{audio}</p>}
+          <button type="button" className={cn(styles.quietLink, "focus-ring")} onClick={onMediaInfo}>{tm("mediaInfo")}</button>
+        </Group>
+      )}
+      <Group title={t("file")}>
+        <Pairs facts={facts}>
+          <Links imdb={m.imdbId && `title/${m.imdbId}`} tmdb={m.tmdbId && `movie/${m.tmdbId}`} />
+        </Pairs>
+      </Group>
+      <People all={m.allPeople} page="/people" />
+      {m.studios.length > 0 && (
+        <Group title={tm("studio")}>
+          <div className={styles.names}>{m.studios.map((s) => <SceneLink key={s} href={filter(m, "studio", s)}>{s}</SceneLink>)}</div>
+        </Group>
+      )}
+      {m.tags.length > 0 && (
+        <Group title={tm("tags")}>
+          <div className={styles.names} data-quiet>{m.tags.map((s, i) => <SceneLink key={`${s}${i}`} href={filter(m, "tag", s)}>{s}</SceneLink>)}</div>
+        </Group>
+      )}
+    </Columns>
+  );
+}
+
+// ── the same parts for films and shows
+
+export function Columns({ children }: { children: ReactNode }) {
+  const under = useUnderSlab<HTMLDivElement>();
+  return (
+    <div className={styles.dossier}>
+      <div ref={under} className={styles.columns}>{children}</div>
     </div>
   );
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
+export function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className={styles.group}>
       <h3>{title}</h3>
       {children}
     </section>
   );
+}
+
+/** Name and value; empty ones are left out. */
+export function Pairs({ facts, wide, children }: { facts: [string, ReactNode][]; /** Room for longer names. */ wide?: boolean; children?: ReactNode }) {
+  return (
+    <dl className={styles.pairs} data-wide={wide || undefined}>
+      {facts.filter(([, v]) => v).map(([k, v]) => (
+        <div key={k}>
+          <dt>{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+      {children}
+    </dl>
+  );
+}
+
+/** Pages elsewhere, by the path below each site's address. */
+export function Links({ imdb, tmdb, more }: { imdb?: string | null; tmdb?: string | null; more?: ReactNode }) {
+  const tm = useTranslations("movies");
+  if (!imdb && !tmdb && !more) return null;
+  return (
+    <div>
+      <dt>{tm("links")}</dt>
+      <dd className={styles.names} data-row>
+        {imdb && <SceneLink external href={`https://www.imdb.com/${encodeURI(imdb)}/`}>IMDb</SceneLink>}
+        {tmdb && <SceneLink external href={`https://www.themoviedb.org/${encodeURI(tmdb)}`}>TMDB</SceneLink>}
+        {more}
+      </dd>
+    </div>
+  );
+}
+
+/** Writers and producers; `page` is where people of this area live. */
+export function People({ all, page }: { all: Movie["allPeople"]; page: string }) {
+  const tm = useTranslations("movies");
+  return (["writer", "producer"] as const).map((type) => {
+    const of = all.filter((p) => p.type === type);
+    return of.length > 0 && (
+      <Group key={type} title={tm(type)}>
+        <div className={styles.names}>{of.map((p) => <SceneLink key={p.id} href={`${page}/${p.id}`}>{p.name}</SceneLink>)}</div>
+      </Group>
+    );
+  });
 }

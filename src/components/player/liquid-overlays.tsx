@@ -55,21 +55,21 @@ export function LiquidOsd({ message }: { message: string | null }) {
   );
 }
 
-export function LiquidHelp({ show, onClose }: { show: boolean; onClose: () => void }) {
+export function LiquidHelp({ show, subtitles, episodes, onClose }: { show: boolean; subtitles: boolean; episodes: boolean; onClose: () => void }) {
   const t = useTranslations("player");
   if (!show) return null;
   const rows: [string[], string][] = [
     [["Space", "K"], t("help.play")],
     [["←", "→"], t("help.seek5")],
     [["Shift ←", "Shift →"], t("help.seek30")],
+    ...(episodes ? [[["P", "N"], t("help.episode")] satisfies [string[], string]] : []),
     [["↑", "↓"], t("help.volume")],
     [["M"], t("help.mute")],
     [["F"], t("help.fullscreen")],
     [["<", ">"], t("help.speed")],
     [["B"], t("quickBookmark")],
     [["Shift B"], t("detailedBookmark")],
-    [["C"], t("help.subtitles")],
-    [["Z", "X"], t("help.subtitleDelay")],
+    ...(subtitles ? ([[["C"], t("help.subtitles")], [["Z", "X"], t("help.subtitleDelay")]] satisfies [string[], string][]) : []),
     [["R"], t("help.resetView")],
     [["?"], t("help.help")],
   ];

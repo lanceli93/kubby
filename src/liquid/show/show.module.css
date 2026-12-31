@@ -1,0 +1,370 @@
+/* TV show page: what the film page does not have. First screen, dock, tube and
+   sections come from detail/ and scene/. */
+
+/* ── dock ── */
+
+/* which episode plays: under the tube, or beside the drop while there is none */
+.line {
+  position: absolute;
+  top: calc(50% + 1.35rem);
+  left: calc(100% + 0.55rem); /* where the season begins */
+  display: flex;
+  gap: 0.9rem;
+  font-size: 0.84rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: rgba(240, 240, 248, 0.86);
+  text-shadow: 0 0 5px rgba(0, 0, 0, 0.6);
+}
+.line b {
+  max-width: 24rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 640;
+  color: #fff;
+}
+.line button {
+  border-radius: 0.3rem;
+  color: rgba(240, 240, 248, 0.74);
+  cursor: pointer;
+}
+.line button:hover {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.line[data-alone] {
+  top: 50%;
+  left: calc(100% + 0.7rem);
+  flex-wrap: wrap;
+  gap: 0.05rem 0.9rem;
+  width: max-content;
+  max-width: 26rem;
+  font-size: 0.93rem;
+  translate: 0 -50%;
+}
+.line[data-alone] b {
+  flex-basis: 100%;
+  font-size: 1.06rem;
+}
+
+.ruler {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.ruler span {
+  position: absolute;
+  left: calc(0.9rem + 5px + var(--at) * (100% - 1.8rem - 10px));
+  top: 50%;
+  font-size: 0.74rem;
+  font-weight: 620;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.82);
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.7);
+  translate: -50% -50%;
+}
+.plain {
+  display: grid;
+  place-items: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  margin: -0.65rem;
+  font-size: 0.72rem;
+  font-weight: 680;
+}
+
+/* ── lens ── */
+
+.number {
+  flex: none;
+  font-weight: 720;
+  font-variant-numeric: tabular-nums;
+}
+.lensTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.length {
+  flex: none;
+}
+.lensState {
+  align-items: center;
+  align-self: center;
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.86);
+}
+.lensState svg {
+  width: 0.95rem;
+  height: 0.95rem;
+  color: #6fdc9b;
+}
+.bar {
+  display: block;
+  height: 3px;
+  margin-top: 0.4rem;
+  border-radius: 9px;
+  background: linear-gradient(90deg, #a5b0ff calc(var(--done) * 100%), rgba(255, 255, 255, 0.2) 0);
+}
+.still .bar {
+  position: absolute;
+  inset: auto 0.6rem 0.5rem;
+}
+
+/* ── seasons ── */
+
+.pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 2.15rem;
+  padding: 0 0.8rem 0 1rem;
+  border-radius: 99rem;
+  font-size: 0.93rem;
+  font-weight: 580;
+  background: rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+}
+.pick:hover,
+.pick[data-state="open"] {
+  background: rgba(255, 255, 255, 0.17);
+}
+.pick svg {
+  width: 1rem;
+  height: 1rem;
+  opacity: 0.75;
+  transition: rotate 0.15s;
+}
+.pick svg[data-open] {
+  rotate: 180deg;
+}
+.panel.panel {
+  width: 17rem;
+  max-height: min(30rem, var(--radix-popover-content-available-height));
+  padding: 0.5rem;
+}
+.panel button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.35rem 0.8rem;
+  width: 100%;
+  padding: 0.55rem 0.8rem 0.6rem;
+  border-radius: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+.panel button:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.panel button[aria-current] {
+  background: rgba(255, 255, 255, 0.13);
+}
+.panel b {
+  font-size: 0.97rem;
+  font-weight: 580;
+}
+.panel small {
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--lq-text-2);
+}
+.panel small svg {
+  width: 1rem;
+  height: 1rem;
+  color: #6fdc9b;
+}
+.panel i {
+  grid-column: 1 / -1;
+  height: 3px;
+  border-radius: 9px;
+  background: linear-gradient(90deg, #a5b0ff calc(var(--done) * 100%), rgba(255, 255, 255, 0.14) 0);
+}
+/* only a season that is being watched has something to measure */
+.panel i[data-quiet] {
+  visibility: hidden;
+}
+
+/* ── episodes ── */
+
+.none {
+  margin: 0 var(--sc-x);
+  color: var(--lq-text-2);
+}
+.episode {
+  position: relative;
+}
+.still.still {
+  position: relative;
+  aspect-ratio: 16 / 9;
+}
+.digits {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 3.2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: rgba(230, 230, 240, 0.3);
+}
+.words {
+  min-width: 0;
+  padding-top: 0.5rem;
+  font-size: 0.87rem;
+  line-height: 1.4;
+}
+.name {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 1.5rem;
+  font-size: 0.97rem;
+  font-weight: 620;
+}
+.name > b {
+  flex: none;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  color: rgba(240, 240, 248, 0.66);
+}
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.episode[data-seen] .title {
+  color: rgba(240, 240, 248, 0.76);
+}
+.meta {
+  display: flex;
+  gap: 0.75rem;
+  height: 1.3rem;
+  overflow: hidden;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: rgba(240, 240, 248, 0.72);
+}
+.meta em {
+  font-style: normal;
+  font-weight: 620;
+  color: #b9c1ff;
+}
+.about {
+  display: -webkit-box;
+  margin-top: 0.15rem;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: rgba(240, 240, 248, 0.8);
+  text-wrap: pretty;
+}
+.tools {
+  display: flex;
+  flex: none;
+  margin: 0 -0.3rem 0 auto;
+}
+.tools button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  padding: 0 0.3rem;
+  border-radius: 99rem;
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+  color: rgba(240, 240, 248, 0.86);
+  cursor: pointer;
+}
+.tools svg {
+  width: 1rem;
+  height: 1rem;
+}
+.tools button:first-child svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+.tools button[aria-pressed="true"] {
+  color: #6fdc9b;
+}
+/* what is set stays, the rest comes with the pointer and leaves the room to the name until then */
+@media (hover: hover) {
+  .episode:not(:hover, :focus-within) .tools button:not([data-on]) {
+    display: none;
+  }
+}
+.tools button:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.16);
+}
+/* ── phone ── */
+
+@media (max-width: 767px) {
+  .line,
+  .line[data-alone] {
+    position: static;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.1rem 0.9rem;
+    width: auto;
+    max-width: calc(100vw - 2 * var(--sc-x));
+    font-size: 0.93rem;
+    translate: none;
+  }
+  .line b,
+  .line[data-alone] b {
+    flex: 0 0 100%;
+    max-width: 100%;
+    text-align: center;
+    font-size: 1.06rem;
+  }
+  .line button {
+    padding: 0.35rem 0.5rem;
+    margin: -0.35rem -0.5rem;
+  }
+  .episode[data-row] {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    height: 5.5rem;
+  }
+  .episode[data-row] .still {
+    flex: none;
+    width: 9.4rem;
+  }
+  .episode[data-row] .words {
+    flex: 1;
+    padding: 0;
+  }
+  .episode[data-row] .name {
+    flex-wrap: wrap;
+    height: auto;
+  }
+  .episode[data-row] .title {
+    flex: 1;
+  }
+  .episode[data-row] .tools {
+    position: absolute;
+    right: 0;
+    bottom: 0.1rem;
+    margin: 0;
+  }
+  .episode[data-row] .tools button {
+    min-width: 2.4rem;
+    height: 2.2rem;
+  }
+  .episode[data-row] .words {
+    align-self: flex-start;
+    padding-top: 0.15rem;
+  }
+  .digits {
+    font-size: 2rem;
+  }
+}

@@ -1,7 +1,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import type { WallMovie } from "@/liquid/wall/items";
+import { KINDS } from "@/liquid/domains";
+import type { TitleKind, WallMovie } from "@/liquid/wall/items";
 import type { Movie } from "./types";
 
 export type Reason = { kind: "director" } | { kind: "person"; name: string } | { kind: "genre"; name: string } | { kind: "new" };
@@ -22,10 +23,13 @@ const genresOf = (r: Row): string[] => {
   }
 };
 
-async function find(movie: Movie): Promise<Related[]> {
+/** What two titles can have in common. */
+type Subject = Pick<Movie, "id" | "mediaLibraryId" | "directors" | "cast" | "genres" | "year">;
+
+async function find(kind: TitleKind, movie: Subject): Promise<Related[]> {
   const ask = async (extra: Record<string, string>): Promise<Row[]> => {
     const p = new URLSearchParams({ exclude: movie.id, ...(movie.mediaLibraryId ? { libraryId: movie.mediaLibraryId } : {}), ...extra });
-    const r = await fetch(`/api/movies?${p}`);
+    const r = await fetch(`${KINDS[kind].api}?${p}`);
     if (!r.ok) throw new Error("related");
     return r.json();
   };
@@ -59,10 +63,10 @@ async function find(movie: Movie): Promise<Related[]> {
 }
 
 /** Same director first, then shared actors, then shared genres. */
-export function useRelated(movie: Movie | null, ready: boolean) {
+export function useRelated(kind: TitleKind, movie: Subject | null, ready: boolean) {
   return useQuery({
-    queryKey: ["movies", "related", movie?.id],
-    queryFn: () => find(movie!),
+    queryKey: [KINDS[kind].list, "related", movie?.id],
+    queryFn: () => find(kind, movie!),
     enabled: !!movie && ready,
     staleTime: 5 * 60_000,
   });

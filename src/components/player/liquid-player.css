@@ -1,4 +1,4 @@
-/* Film player. Rule number one: nothing over the video uses backdrop-filter,
+/* Player of films and episodes. Rule number one: nothing over the video uses backdrop-filter,
    filter, mask or blend modes. Those force the browser to read every video
    frame back, which drops 4K playback. The glass here is a smoked tint plus the
    same lit rim (border-image) as everywhere else. */
@@ -154,6 +154,15 @@ html[data-ui="liquid"] .pl .lg.pl-bar {
   .pl-transport .pl-btn svg {
     width: 1.65rem;
     height: 1.65rem;
+  }
+  .pl-transport .pl-episode svg {
+    width: 1.2rem;
+    height: 1.2rem;
+    fill: currentColor;
+  }
+  .pl-btn:disabled {
+    opacity: 0.32;
+    pointer-events: none;
   }
   .pl-btn:hover,
   .pl-btn[data-open] {

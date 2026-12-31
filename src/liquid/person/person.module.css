@@ -23,6 +23,11 @@
   opacity: 0.72;
 }
 
+.heading h2 {
+  font-size: 1.02rem;
+  font-weight: 640;
+}
+
 /* ── right side ── */
 
 .side {
@@ -51,7 +56,7 @@
 }
 .steps {
   right: 7.6rem;
-  bottom: 6rem;
+  bottom: calc(6rem + var(--np-space));
 }
 .manage {
   border-radius: 0.3rem;

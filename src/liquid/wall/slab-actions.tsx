@@ -4,7 +4,9 @@ import { useLayoutEffect, useRef, useSyncExternalStore, type Ref } from "react";
 import { useTranslations } from "next-intl";
 import { CheckCircle, Heart, MoreHorizontal, Play, X } from "lucide-react";
 import { getStage } from "../stage/liquid-stage";
-import type { WallEntry } from "./items";
+import { wallOf } from "./domain";
+import { isTitle, type WallEntry } from "./items";
+import { TILES } from "./kinds";
 import type { WallActions } from "./use-actions";
 
 const none = () => null;
@@ -26,10 +28,13 @@ export function SlabActions({ ref, entryAt, actions, onMenu, onPlay }: {
   const row = useRef<HTMLDivElement>(null);
   const t = useTranslations("movies");
   const tw = useTranslations("wall");
+  const all = useTranslations();
   const entry = hover ? entryAt(hover.index) : null;
-  const film = entry?.kind === "movie" ? entry.movie : null;
-  const resume = entry?.kind === "movie" && entry.section === "continue";
-  const favorite = film ? !!film.isFavorite : entry?.kind === "person" && !!entry.person.isFavorite;
+  const film = entry && isTitle(entry) ? entry.movie : null;
+  const resume = entry?.section === "continue";
+  const start = film?.fresh ? t("play") : tw("resume");
+  const leave = entry ? all(wallOf(entry.kind).watching.leave.label) : "";
+  const favorite = film ? !!film.isFavorite : !!entry && !isTitle(entry) && !!entry.person.isFavorite;
 
   useLayoutEffect(() => {
     const r = row.current;
@@ -47,7 +52,7 @@ export function SlabActions({ ref, entryAt, actions, onMenu, onPlay }: {
       {entry && hover && (
         <div ref={row} role="group" aria-label={hover.item.title} className="pointer-events-auto absolute right-[0.55rem] top-[0.55rem] flex gap-[0.3rem]">
           {resume && film && (
-            <button type="button" tabIndex={-1} className={button} aria-label={tw("resume")} title={tw("resume")} onClick={() => onPlay(entry)}>
+            <button type="button" tabIndex={-1} className={button} aria-label={start} title={start} onClick={() => onPlay(entry)}>
               <Play className="fill-current" />
             </button>
           )}
@@ -60,7 +65,7 @@ export function SlabActions({ ref, entryAt, actions, onMenu, onPlay }: {
               <Heart className={favorite ? "fill-red-400 text-red-400" : ""} />
             </button>
           )}
-          {film && !resume && (
+          {film && !resume && TILES[entry.kind].watched && (
             <button
               type="button" tabIndex={-1} className={button} aria-pressed={!!film.isWatched}
               aria-label={film.isWatched ? tw("markUnwatched") : tw("markWatched")} title={film.isWatched ? tw("markUnwatched") : tw("markWatched")}
@@ -71,8 +76,8 @@ export function SlabActions({ ref, entryAt, actions, onMenu, onPlay }: {
           )}
           {resume && film && (
             <button
-              type="button" tabIndex={-1} className={button} aria-label={t("removeFromContinueWatching")} title={t("removeFromContinueWatching")}
-              onClick={() => actions.dismiss(film.id)}
+              type="button" tabIndex={-1} className={button} aria-label={leave} title={leave}
+              onClick={() => actions.dismiss(entry.kind, film.id)}
             >
               <X />
             </button>

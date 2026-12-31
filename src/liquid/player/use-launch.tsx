@@ -34,12 +34,12 @@ export function useLaunch() {
   }, []);
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  /** `instead` plays the same thing in the web player. */
+  /** `api`: see launchExternal. `instead` plays the same thing in the web player. */
   const launch = useCallback(
-    async (player: DesktopPlayer, id: string, at: { disc?: number | null; t?: number }, instead: () => void) => {
+    async (player: DesktopPlayer, api: string, at: { disc?: number | null; t?: number }, instead: () => void) => {
       quiet();
       try {
-        await launchExternal(player, prefs, id, at);
+        await launchExternal(player, prefs, api, at);
         tell({ text: tm("launchedIn", { player }), good: true });
       } catch (e) {
         const why = e instanceof LaunchError ? e.reason : "unknown";

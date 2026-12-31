@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { sql } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { resolveDataPath } from "@/lib/paths";
+import { tierCondition } from "@/lib/people-tier";
 
 /** Build a cache-bust stamped path using a pre-stored mtime value (no filesystem I/O). */
 const stampPath = (p: string | null, mtime?: number | null) => {
@@ -23,6 +24,8 @@ export async function GET(request: NextRequest) {
     const sort = searchParams.get("sort") || "name";
     const sortOrder = searchParams.get("sortOrder") || (sort === "name" ? "asc" : "desc");
     const typesParam = searchParams.get("types");
+    const tags = (searchParams.get("tags") ?? "").split(",").map((t) => t.trim()).filter(Boolean);
+    const sortDimension = searchParams.get("sortDimension");
     const filter = searchParams.get("filter");
     const limit = parseInt(searchParams.get("limit") || "200", 10);
     const offsetParam = searchParams.get("offset");
@@ -49,6 +52,10 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    if (tags.length) conditions.push(sql`(${sql.join(tags.map((t) => sql`p.tags LIKE ${'%"' + t + '"%'}`), sql` OR `)})`);
+    const tier = tierCondition(searchParams.get("tier"), sql`utpd.personal_rating`);
+    if (tier) conditions.push(tier);
+
     if (filter === "favorites") {
       conditions.push(sql`utpd.is_favorite = 1`);
     }
@@ -61,9 +68,7 @@ export async function GET(request: NextRequest) {
     let orderClause: ReturnType<typeof sql>;
     switch (sort) {
       case "personalRating":
-        orderClause = sortOrder === "asc"
-          ? sql`ORDER BY COALESCE(utpd.personal_rating, -1) ASC`
-          : sql`ORDER BY COALESCE(utpd.personal_rating, -1) DESC`;
+        orderClause = sql`ORDER BY COALESCE(${sortDimension ? sql`json_extract(utpd.dimension_ratings, ${`$."${sortDimension}"`})` : sql`utpd.personal_rating`}, -1) ${sortOrder === "asc" ? sql`ASC` : sql`DESC`}`;
         break;
       case "dateAdded":
         orderClause = sortOrder === "asc"

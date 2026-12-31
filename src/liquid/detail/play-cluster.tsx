@@ -1,21 +1,26 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Play as PlayIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useIsMobile } from "@/hooks/use-mobile";
+import type { Player } from "@/lib/external-player";
 import { GlassButton } from "@/liquid/glass";
 import { PlayerPicker } from "@/liquid/player/player-picker";
+import type { PlayerChoice } from "@/liquid/player/use-player";
 import { useUnderSlab } from "@/liquid/stage/hooks";
 import { cn } from "@/lib/utils";
-import { clock } from "./format";
-import type { Play } from "./use-play";
 import styles from "./detail.module.css";
 
 interface Props {
-  play: Play;
-  /** Where playback goes on; null = from the start. */
-  resume: { disc: number; seconds: number; label: string | null } | null;
+  choice: PlayerChoice;
+  onNotSaved: () => void;
+  /** What the drop does, for the tooltip and for readers. */
+  label: string;
+  /** In the default player, or in the one named, just this once. */
+  onPlay: (player?: Player) => void;
+  /** Words next to the drop: where it goes on. */
+  line?: ReactNode;
   prev: string | null;
   next: string | null;
   onStep: (dir: 1 | -1) => void;
@@ -38,15 +43,10 @@ export function useScrolledAway<T extends HTMLElement>(top: number) {
  * Play. On desktop one drop at the head of the tube with the name of the player
  * melted onto it, on phones previous, play and next as three drops.
  */
-export function PlayCluster({ play, resume, prev, next, onStep }: Props) {
+export function PlayCluster({ choice, onNotSaved, label, onPlay, line, prev, next, onStep }: Props) {
   const t = useTranslations("detail");
-  const tm = useTranslations("movies");
   const phone = useIsMobile();
-  const player = play.choice.current;
-  const from = resume ? `${resume.label ? `${resume.label} ` : ""}${clock(resume.seconds)}` : "";
-  const label = player !== "web" ? tm("playExternal", { player }) : resume ? t("resumeFrom", { time: from }) : tm("play");
-  const at = resume ? { disc: resume.disc, t: resume.seconds } : { disc: 1, t: 0 };
-  const start = () => play.play(at);
+  const start = () => onPlay();
 
   // a small drop stays within reach once the big one has scrolled away
   const [box, away] = useScrolledAway<HTMLDivElement>(phone ? 72 : 104);
@@ -55,8 +55,8 @@ export function PlayCluster({ play, resume, prev, next, onStep }: Props) {
 
   const picker = (
     <PlayerPicker
-      choice={play.choice} layer="stage" group={phone ? undefined : "play"} away={away} onlyWhenOn={phone} align={phone ? "center" : "start"}
-      onOnce={(p) => play.play(at, p)} onFailed={play.notSaved} className={styles.player}
+      choice={choice} layer="stage" group={phone ? undefined : "play"} away={away} onlyWhenOn={phone} align={phone ? "center" : "start"}
+      onOnce={onPlay} onFailed={onNotSaved} className={styles.player}
       sideOffset={phone ? 12 : 30} panelClassName={phone ? undefined : styles.players}
     />
   );
@@ -83,12 +83,7 @@ export function PlayCluster({ play, resume, prev, next, onStep }: Props) {
       </div>
       <GlassButton size="lg" icon={<PlayIcon className="fill-white" />} label={label} className={styles.mini} data-away={away || undefined} inert={!away} onClick={start} />
       <div className={styles.line}>
-        {resume && (
-          <p className={styles.resume}>
-            <span>{t("resumeFrom", { time: from })}</span>
-            <button type="button" className="focus-ring" onClick={() => play.play({ disc: 1, t: 0 })}>{t("fromStart")}</button>
-          </p>
-        )}
+        {line}
         {phone && picker}
       </div>
     </div>

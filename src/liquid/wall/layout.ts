@@ -8,6 +8,8 @@ export interface LayoutInput {
   rem: number;
   /** Notch, px. */
   safe?: number;
+  /** Taken by the music player at the bottom, px. */
+  foot?: number;
   /** Items in the main grid. */
   count: number;
   /** Landscape cards in one row before the grid (continue watching). */
@@ -167,7 +169,7 @@ export function makeLayout(o: LayoutInput): WallGeometry {
   };
 
   return {
-    count: total, contentHeight: Math.max(Math.ceil(y + (W < 768 ? 6 : 1.6) * rem), H), top, tileW: o.shelf ? tileW : (sections.at(-1)?.w ?? tileW), gap, pad, cols, headings, sections,
+    count: total, contentHeight: Math.max(Math.ceil(y + (W < 768 ? 6 : 1.6) * rem + (o.foot ?? 0)), H), top, tileW: o.shelf ? tileW : (sections.at(-1)?.w ?? tileW), gap, pad, cols, headings, sections,
     labelW: Math.ceil(Math.max(...sections.map((s) => s.w), tileW, widest(W, rem))), // the same on every wall, or all text would be drawn again on each change
     rect,
     range(y0, y1) {

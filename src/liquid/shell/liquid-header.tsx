@@ -9,7 +9,7 @@ import { ChevronLeft, Menu, Search } from "lucide-react";
 import { useNavDrawer } from "@/components/layout/nav-drawer";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { GlassButton } from "../glass";
-import { shellRoute } from "./routes";
+import { areaHome, shellRoute } from "./routes";
 
 export const MENU_BUTTON_ID = "lq-menu-button";
 
@@ -34,7 +34,7 @@ export function LiquidHeader() {
   if (route.bare) return null;
 
   const goBack = () => {
-    if (pathname === "/movies" && route.back) router.push(route.back);
+    if (personId && route.back) router.push(route.back);
     else if (window.history.length > 1) router.back();
     else router.push(route.back ?? "/");
   };
@@ -66,7 +66,7 @@ export function LiquidHeader() {
             {t("back")}
           </GlassButton>
         ) : (
-          <Link href="/" className="lq-brand focus-ring">
+          <Link href={areaHome(pathname)} className="lq-brand focus-ring">
             Kubby
           </Link>
         )}

@@ -2,10 +2,13 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocale, useTranslations } from "next-intl";
+import { useLocale } from "next-intl";
 import { useUserPreferences } from "@/hooks/use-user-preferences";
+import { KINDS } from "../domains";
+import { useWallDomain, type WallDomain } from "./domain";
 import { EVERY, libraryOf, movieParams, peopleParams, readQuery, type WallQuery } from "./query";
-import { boxItem, toItem, type ItemText, type WallEntry, type WallMovie, type WallPerson } from "./items";
+import { useItemText } from "./use-item-text";
+import { boxItem, entryId, isTitle, toItem, type WallEntry, type WallMovie, type WallPerson } from "./items";
 import type { ShelfPlan } from "./layout";
 import type { StageItem } from "../stage/types";
 import { withoutListed, type Shelf } from "./use-shelf";
@@ -25,15 +28,15 @@ async function getJson<T>(url: string): Promise<T> {
   return r.json();
 }
 
-const pageUrl = (q: WallQuery, page: number) => {
+const pageUrl = (d: WallDomain, q: WallQuery, page: number) => {
   const people = q.tab === "actors";
   const p = people ? peopleParams(q) : movieParams(q);
   p.set("offset", String(page * PAGE));
   if (!people) p.set("limit", String(PAGE));
-  return `/api/${people ? "people" : "movies"}?${p}`;
+  return `${KINDS[people ? d.person : d.title].api}?${p}`;
 };
-/** Starts with ["movies"] / ["people"], so every existing invalidation reaches the wall. */
-const pageKey = (q: WallQuery, page: number) => [q.tab === "actors" ? "people" : "movies", "wall", pageUrl(q, page)] as const;
+/** Starts with the key of all lists of that kind (["movies"], ["people"]…), so every existing invalidation reaches the wall. */
+const pageKey = (d: WallDomain, q: WallQuery, page: number) => [KINDS[q.tab === "actors" ? d.person : d.title].list, "wall", pageUrl(d, q, page)] as const;
 
 export interface WallData {
   /** Identity of the order: changes when tiles should glide to new places. */
@@ -69,24 +72,17 @@ const LOCAL_SORT: Record<string, (m: WallMovie) => number | string> = {
   personalRating: (m) => m.personalRating ?? -1,
   releaseDate: (m) => m.year ?? 0,
   resolution: (m) => m.videoWidth ?? 0,
+  episodeCount: (m) => m.episodeCount ?? 0,
 };
 
 export function useWallData(q: WallQuery, leadMax: number, shelf: { boxes: Shelf; plan: (watching: number, recent: number) => ShelfPlan } | null, waiting: boolean): WallDataState {
   const locale = useLocale();
-  const t = useTranslations("wall");
+  const domain = useWallDomain();
+  const titles = KINDS[domain.title];
+  const people = KINDS[domain.person];
   const { data: prefs } = useUserPreferences();
   const client = useQueryClient();
-  const text = useMemo<ItemText>(
-    () => ({
-      locale,
-      mine: t("mine"),
-      minutes: (n) => t("minutes", { count: n }),
-      left: (n) => t("minutesLeft", { count: n }),
-      films: (n) => t("films", { count: n }),
-      age: (n) => t("atAge", { age: n }),
-    }),
-    [locale, t],
-  );
+  const text = useItemText();
 
   const lib = libraryOf(q);
   const boxes = shelf !== null;
@@ -95,37 +91,39 @@ export function useWallData(q: WallQuery, leadMax: number, shelf: { boxes: Shelf
   const wantLead = (plainAll && !q.libraryId) || q.tab === "continue";
 
   // ── continue watching
-  const cont = useQuery<WallMovie[]>({
-    queryKey: ["movies", "continue-watching"],
-    queryFn: () => getJson("/api/movies?filter=continue-watching"),
+  const { watching } = domain;
+  const cont = useQuery({
+    queryKey: watching.key,
+    queryFn: () => getJson<unknown>(watching.url),
+    select: watching.read,
     enabled: wantLead,
   });
 
   // ── new films, for the home page: the first page of "all films", so opening that box finds it ready
   const newest = useMemo<WallQuery>(() => ({ ...readQuery(new URLSearchParams()), libraryId: EVERY }), []);
-  const recent = useQuery<Page<WallMovie>>({ queryKey: pageKey(newest, 0), queryFn: () => getJson(pageUrl(newest, 0)), enabled: boxes });
+  const recent = useQuery<Page<WallMovie>>({ queryKey: pageKey(domain, newest, 0), queryFn: () => getJson(pageUrl(domain, newest, 0)), enabled: boxes });
 
   // ── favourites: the API returns them whole and searches films (cast included); sorting happens here
   const favMovies = useQuery<WallMovie[]>({
-    queryKey: ["movies", "favorites", "wall", lib, q.search],
-    queryFn: () => getJson(`/api/movies?filter=favorites&limit=5000${lib ? `&libraryId=${lib}` : ""}${q.search ? `&deep=1&search=${encodeURIComponent(q.search)}` : ""}`),
+    queryKey: [titles.list, "favorites", "wall", lib, q.search],
+    queryFn: () => getJson(`${titles.api}?filter=favorites&limit=5000${lib ? `&libraryId=${lib}` : ""}${q.search ? `&deep=1&search=${encodeURIComponent(q.search)}` : ""}`),
     enabled: q.tab === "favorites",
     placeholderData: keepPreviousData,
   });
   const favPeople = useQuery<WallPerson[]>({
-    queryKey: ["people", "favorites", "wall", lib],
-    queryFn: () => getJson(`/api/people?filter=favorites&limit=5000${lib ? `&libraryId=${lib}` : ""}`),
+    queryKey: [people.list, "favorites", "wall", lib],
+    queryFn: () => getJson(`${people.api}?filter=favorites&limit=5000${lib ? `&libraryId=${lib}` : ""}`),
     enabled: q.tab === "favorites",
     placeholderData: keepPreviousData,
   });
 
   // ── everything else: sparse pages, fetched where the wall is looking
-  const listKey = paged ? pageKey(q, 0)[2] : `${q.tab}|${lib}|${q.search}|${q.sort}|${q.order}`;
+  const listKey = paged ? pageKey(domain, q, 0)[2] : `${q.tab}|${lib}|${q.search}|${q.sort}|${q.order}`;
   const [wanted, setWanted] = useState<{ key: string; pages: number[] }>({ key: listKey, pages: [0] });
   const pages = wanted.key === listKey ? wanted.pages : [0];
   const results = useQueries({
     queries: paged
-      ? pages.map((n) => ({ queryKey: pageKey(q, n), queryFn: () => getJson<Page<WallMovie | WallPerson>>(pageUrl(q, n)) }))
+      ? pages.map((n) => ({ queryKey: pageKey(domain, q, n), queryFn: () => getJson<Page<WallMovie | WallPerson>>(pageUrl(domain, q, n)) }))
       : [],
   });
   const first = results[pages.indexOf(0)] ?? results[0];
@@ -134,7 +132,7 @@ export function useWallData(q: WallQuery, leadMax: number, shelf: { boxes: Shelf
     (page: number) => {
       // Called from the frame loop for every empty tile on screen, and from detail
       // pages (previous / next) when this component is gone: hence the direct fetch.
-      void client.prefetchQuery({ queryKey: pageKey(q, page), queryFn: () => getJson(pageUrl(q, page)) });
+      void client.prefetchQuery({ queryKey: pageKey(domain, q, page), queryFn: () => getJson(pageUrl(domain, q, page)) });
       setWanted((w) => {
         const cur = w.key === listKey ? w.pages : [0];
         if (cur.includes(page)) return w;
@@ -142,7 +140,7 @@ export function useWallData(q: WallQuery, leadMax: number, shelf: { boxes: Shelf
         return { key: listKey, pages: [0, ...keep, page] };
       });
     },
-    [listKey, client, q],
+    [listKey, client, domain, q],
   );
 
   // items are rebuilt only when their row or the words change
@@ -160,9 +158,9 @@ export function useWallData(q: WallQuery, leadMax: number, shelf: { boxes: Shelf
   const stamp = useStamp(loaded);
   const data = useMemo<WallData | null>(() => {
     if (!ready || error) return null;
-    const lead: WallEntry[] = wantLead ? (cont.data ?? []).map((movie) => ({ kind: "movie", section: "continue", movie })) : [];
+    const lead: WallEntry[] = wantLead ? (cont.data ?? []).map((movie) => ({ kind: domain.title, section: "continue", movie })) : [];
     const make = (e: WallEntry): StageItem => {
-      const raw = e.kind === "movie" ? e.movie : e.person;
+      const raw = isTitle(e) ? e.movie : e.person;
       let it = cache[e.section].get(raw);
       if (!it) cache[e.section].set(raw, (it = toItem(e, text, prefs, true)));
       return it;
@@ -175,7 +173,7 @@ export function useWallData(q: WallQuery, leadMax: number, shelf: { boxes: Shelf
       },
       indexOf: (id) => {
         let hit = -1;
-        for (const [i, e] of o.all()) if ((e.kind === "movie" ? e.movie.id : e.person.id) === id) {
+        for (const [i, e] of o.all()) if (entryId(e) === id) {
           if (i >= o.lead) return i; // prefer the poster over the continue-watching card
           hit = i;
         }
@@ -187,12 +185,12 @@ export function useWallData(q: WallQuery, leadMax: number, shelf: { boxes: Shelf
     if (shelf) {
       const plan = shelf.plan(lead.length, recent.data?.items.length ?? 0);
       const films = plan.rows.flatMap((r) =>
-        r.kind === "continue" ? lead.slice(0, r.count) : recent.data!.items.slice(0, r.count).map((movie): WallEntry => ({ kind: "movie", section: "grid", movie })),
+        r.kind === "continue" ? lead.slice(0, r.count) : recent.data!.items.slice(0, r.count).map((movie): WallEntry => ({ kind: domain.title, section: "grid", movie })),
       );
-      const listed = new Set(films.flatMap((e) => (e.kind === "movie" && e.section === "grid" ? (e.movie.posterPath ?? []) : [])));
+      const listed = new Set(films.flatMap((e) => (isTitle(e) && e.section === "grid" ? (e.movie.posterPath ?? []) : [])));
       const own = shelf.boxes.map((b) => withoutListed(b, listed, plan.fan));
       for (const b of own) if (b.id !== EVERY) b.posters.forEach((p) => listed.add(p));
-      const items = shelf.boxes.map((b, i) => boxItem(b.id === EVERY ? withoutListed(b, listed, plan.fan) : own[i], plan.fan)); // "all films" shows others than the boxes next to it
+      const items = shelf.boxes.map((b, i) => boxItem(b.id === EVERY ? withoutListed(b, listed, plan.fan) : own[i], plan.fan, domain.title)); // "all films" shows others than the boxes next to it
       const at = items.length;
       return {
         ...build({
@@ -218,20 +216,20 @@ export function useWallData(q: WallQuery, leadMax: number, shelf: { boxes: Shelf
         return dir * (typeof x === "string" ? x.localeCompare(y as string, locale) : x - (y as number));
       });
       else if (q.order === "asc") films = [...films].reverse();
-      const people = (favPeople.data ?? []).filter((p) => !needle || p.name.toLowerCase().includes(needle));
+      const faces = (favPeople.data ?? []).filter((p) => !needle || p.name.toLowerCase().includes(needle));
       const all: WallEntry[] = [
-        ...films.map((movie): WallEntry => ({ kind: "movie", section: "grid", movie })),
-        ...people.map((person): WallEntry => ({ kind: "person", section: "grid", person })),
+        ...films.map((movie): WallEntry => ({ kind: domain.title, section: "grid", movie })),
+        ...faces.map((person): WallEntry => ({ kind: domain.person, section: "grid", person })),
       ];
-      return build({ key: listKey, lead: 0, count: films.length, second: people.length, entry: (i) => all[i] ?? null, all: () => all.entries() });
+      return build({ key: listKey, lead: 0, count: films.length, second: faces.length, entry: (i) => all[i] ?? null, all: () => all.entries() });
     }
 
     const row = lead.slice(0, leadMax);
     const n = row.length;
     const byPage = new Map(pages.map((p, k) => [p, loaded[k]]));
     const wrap = (raw: WallMovie | WallPerson): WallEntry =>
-      q.tab === "actors" ? { kind: "person", section: "grid", person: raw as WallPerson } : { kind: "movie", section: "grid", movie: raw as WallMovie };
-    const cached = (p: number) => byPage.get(p) ?? client.getQueryData<Page<WallMovie | WallPerson>>(pageKey(q, p));
+      q.tab === "actors" ? { kind: domain.person, section: "grid", person: raw as WallPerson } : { kind: domain.title, section: "grid", movie: raw as WallMovie };
+    const cached = (p: number) => byPage.get(p) ?? client.getQueryData<Page<WallMovie | WallPerson>>(pageKey(domain, q, p));
     const count = first!.data!.totalCount;
     const raw = (k: number) => cached(Math.floor(k / PAGE))?.items[k % PAGE];
 
@@ -259,7 +257,7 @@ export function useWallData(q: WallQuery, leadMax: number, shelf: { boxes: Shelf
     });
     // `stamp` stands for `loaded`
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, error, shelf, stamp, recent.data, cont.data, favMovies.data, favPeople.data, cache, listKey, leadMax, wantLead]);
+  }, [ready, error, shelf, stamp, recent.data, cont.data, favMovies.data, favPeople.data, cache, listKey, leadMax, wantLead, domain]);
 
   const [shown, setShown] = useState<WallData | null>(null);
   if (data && data !== shown) setShown(data);
@@ -267,11 +265,11 @@ export function useWallData(q: WallQuery, leadMax: number, shelf: { boxes: Shelf
   const warm = useCallback(
     async (libraryId: string) => {
       const next = { ...q, libraryId };
-      if (libraryId === EVERY) void client.prefetchQuery({ queryKey: ["movies", "continue-watching"], queryFn: () => getJson("/api/movies?filter=continue-watching") });
-      const page = await client.fetchQuery({ queryKey: pageKey(next, 0), queryFn: () => getJson<Page<WallMovie>>(pageUrl(next, 0)), staleTime: 60_000 }).catch(() => null);
+      if (libraryId === EVERY) void client.prefetchQuery({ queryKey: watching.key, queryFn: () => getJson(watching.url) });
+      const page = await client.fetchQuery({ queryKey: pageKey(domain, next, 0), queryFn: () => getJson<Page<WallMovie>>(pageUrl(domain, next, 0)), staleTime: 60_000 }).catch(() => null);
       return page?.items.slice(0, 26).flatMap((m) => m.posterPath ?? []) ?? [];
     },
-    [q, client],
+    [q, client, domain, watching],
   );
 
   return {
@@ -281,8 +279,9 @@ export function useWallData(q: WallQuery, leadMax: number, shelf: { boxes: Shelf
     refreshing: !data && !error,
     error,
     retry: () => {
-      void client.invalidateQueries({ queryKey: ["movies"] });
-      void client.invalidateQueries({ queryKey: ["people"] });
+      void client.invalidateQueries({ queryKey: watching.key });
+      void client.invalidateQueries({ queryKey: [titles.list] });
+      void client.invalidateQueries({ queryKey: [people.list] });
       void client.invalidateQueries({ queryKey: ["libraries"] });
     },
   };

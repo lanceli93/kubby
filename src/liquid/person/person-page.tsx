@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -16,14 +16,15 @@ import { BookCover, PhotoBook, type BookPerson } from "@/liquid/book";
 import { GlassButton, GlassSegmented } from "@/liquid/glass";
 import {
   PosterStrip, SceneControls, SceneFacts, SceneFoot, SceneFrame, SceneLead, SceneLink, SceneRating, SceneRows, SceneSide, SceneTabs, SceneText, SceneTitle, SceneTool, SceneTools,
-  overlayOpen, type StripEntry,
+  type StripEntry,
 } from "@/liquid/scene";
 import { useLiquidStage, useStageScene } from "@/liquid/stage/liquid-stage";
 import { toItem, type ItemText } from "@/liquid/wall/items";
+import { useBio } from "./bio";
 import { DeletePersonDialog } from "./delete-person";
 import { PhotoLightbox } from "./photo-lightbox";
 import { useGallery } from "./use-gallery";
-import { usePerson, usePersonNeighbours, usePersonUserData } from "./use-person";
+import { usePerson, usePersonKeys, usePersonNeighbours, usePersonUserData } from "./use-person";
 import styles from "./person.module.css";
 
 const PersonMetadataEditor = dynamic(() => import("@/components/people/person-metadata-editor").then((m) => m.PersonMetadataEditor), { ssr: false });
@@ -33,17 +34,6 @@ const GalleryManager = dynamic(() => import("./gallery-manager").then((m) => m.G
 
 type Panel = "metadata" | "images" | "rating" | "delete" | "gallery";
 type Tab = "films" | "photos";
-
-/** YYYY-MM-DD as a plain calendar date (not a UTC instant). */
-const parseDay = (s?: string | null) => {
-  const m = s?.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
-};
-function age(birth: Date | null, birthYear: number | null | undefined, until: Date): number | null {
-  if (!birth) return birthYear ? until.getFullYear() - birthYear : null;
-  const before = until.getMonth() < birth.getMonth() || (until.getMonth() === birth.getMonth() && until.getDate() < birth.getDate());
-  return until.getFullYear() - birth.getFullYear() - (before ? 1 : 0);
-}
 
 export function PersonPage({ id }: { id: string }) {
   const t = useTranslations("person");
@@ -58,10 +48,10 @@ export function PersonPage({ id }: { id: string }) {
   const phone = useIsMobile();
   const { data: prefs } = useUserPreferences();
   const { showError, errorToast } = useErrorToast();
-  const { person, partial, missing, failed, retry } = usePerson(id);
+  const { person, partial, missing, failed, retry } = usePerson("person", id);
   const gallery = useGallery(id, showError);
-  const mine = usePersonUserData(id, () => showError(tMeta("saveFailed")));
-  const { prev, next, go } = usePersonNeighbours(id);
+  const mine = usePersonUserData("person", id, () => showError(tMeta("saveFailed")));
+  const { prev, next, go } = usePersonNeighbours("person", id);
   const stage = useLiquidStage();
   const { back, open: openScene } = stage;
 
@@ -84,47 +74,9 @@ export function PersonPage({ id }: { id: string }) {
       : null,
   );
 
-  // ── words
-  const born = parseDay(person?.birthDate);
-  const died = parseDay(person?.deathDate);
-  const day = (d: Date) => new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : locale, { year: "numeric", month: "long", day: "numeric" }).format(d);
-  const years = person ? age(born, person.birthYear, died ?? new Date()) : null;
   const comma = locale === "zh" ? "，" : ", ";
-  const films = useMemo(() => person?.movies ?? [], [person]);
-  const type = person?.type?.toLowerCase();
-  const role = type && tw.has(`role.${type}`) ? tw(`role.${type}`) : person?.type;
-
-  const facts = person
-    ? [
-        role,
-        years != null && years >= 0 && years < 130 ? (died || person.deathDate ? t("agedYears", { age: years }) : t("ageYearsOld", { age: years })) : null,
-        films.length ? <SceneLink key="films" href={`/movies?personId=${id}`}>{tw("films", { count: films.length })}</SceneLink> : null,
-      ]
-    : [];
-  const birthText = born ? day(born) : (person?.birthDate ?? person?.birthYear ?? null);
-  const rows = person
-    ? [
-        birthText ? { label: t("born"), value: [birthText, person.placeOfBirth].filter(Boolean).join(comma) } : { label: t("birthPlace"), value: person.placeOfBirth },
-        { label: t("died"), value: died ? day(died) : person.deathDate },
-        person.height
-          ? { label: t("height"), value: [`${person.height} cm`, person.weight ? `${person.weight} kg` : null].filter(Boolean).join(" / ") }
-          : { label: t("weight"), value: person.weight ? `${person.weight} kg` : null },
-        {
-          label: t("measurements"),
-          value: [person.measurements, person.cupSize ? `${t("cupSize")} ${person.cupSize}` : null, person.whr ? `${t("whr")} ${person.whr.toFixed(2)}` : null].filter(Boolean).join(" / "),
-        },
-        {
-          label: tm("links"),
-          value:
-            person.imdbId || person.tmdbId ? (
-              <span className={styles.links}>
-                {person.imdbId && <SceneLink external href={`https://www.imdb.com/name/${person.imdbId}`}>IMDb</SceneLink>}
-                {person.tmdbId && <SceneLink external href={`https://www.themoviedb.org/person/${person.tmdbId}`}>TMDB</SceneLink>}
-              </span>
-            ) : null,
-        },
-      ]
-    : [];
+  const films = useMemo(() => person?.titles ?? [], [person]);
+  const { facts, rows } = useBio(person, films.length ? <SceneLink key="films" href={`/movies?personId=${id}`}>{tw("films", { count: films.length })}</SceneLink> : null);
 
   // ── films and photos under the tabs
   const text = useMemo<ItemText>(
@@ -168,7 +120,7 @@ export function PersonPage({ id }: { id: string }) {
   const book = useMemo<BookPerson | null>(() => {
     if (!person) return null;
     const seen = new Set<string>();
-    const works = person.movies.filter((m) => {
+    const works = person.titles.filter((m) => {
       const k = `${m.title}|${m.year ?? ""}`;
       return !seen.has(k) && !!seen.add(k);
     });
@@ -186,20 +138,7 @@ export function PersonPage({ id }: { id: string }) {
     [films, openScene, fx, phone],
   );
 
-  // ── keyboard
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || overlayOpen()) return;
-      if ((e.target as HTMLElement).closest?.("input, textarea, select, [contenteditable]")) return;
-      if (e.key === "Escape") back();
-      else if (e.key === "ArrowRight") go(1);
-      else if (e.key === "ArrowLeft") go(-1);
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [back, go]);
+  usePersonKeys(back, go);
 
   const endBare = useCallback(() => setBare(false), []);
   const close = (o: boolean) => {

@@ -12,7 +12,7 @@ interface UseProgressSaveOptions {
 }
 
 function fireProgressSave(basePath: string, seconds: number, disc?: number, countPlay?: boolean) {
-  fetch(`${basePath}/user-data`, {
+  return fetch(`${basePath}/user-data`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -20,7 +20,7 @@ function fireProgressSave(basePath: string, seconds: number, disc?: number, coun
       ...(disc !== undefined ? { currentDisc: disc } : {}),
       ...(countPlay ? { countPlay: true } : {}),
     }),
-  }).catch(() => {});
+  }).then(() => {}, () => {});
 }
 
 export function useProgressSave({ basePath, currentDisc, isPlaying, getRealTime }: UseProgressSaveOptions) {
@@ -57,6 +57,7 @@ export function useProgressSave({ basePath, currentDisc, isPlaying, getRealTime 
     return () => clearInterval(interval);
   }, [basePath, getRealTime, takeCountPlay]);
 
+  /** Resolves when it is stored, or could not be. */
   const mutate = useCallback(
     (data: { seconds: number; disc?: number }) =>
       fireProgressSave(basePath, data.seconds, data.disc, takeCountPlay()),
