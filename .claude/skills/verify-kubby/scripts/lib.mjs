@@ -60,6 +60,13 @@ export class Person {
     return body;
   }
 
+  /** Scans a library to the end. A scan that breaks off still answers 200, with the error in its last line. */
+  async scan(id, skipped = 0) {
+    const text = String((await this.api(`/api/libraries/${id}/scan`, { method: "POST" })).body);
+    const last = JSON.parse(text.trim().split("\n\n").at(-1).replace(/^data: /, ""));
+    ok(last.done && last.skippedCount === skipped, `the scan did not go through: ${JSON.stringify(last)}`);
+  }
+
   /** Waits until fn, run again and again, gives something truthy; says what it saw last when it does not. */
   async until(fn, what, seconds = 20) {
     const end = Date.now() + seconds * 1000;

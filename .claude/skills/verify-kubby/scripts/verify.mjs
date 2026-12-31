@@ -37,8 +37,7 @@ async function setUp(browser) {
     const { status, body } = await me.api("/api/libraries", { method: "POST", data: { name, type, folderPaths: [path.join(WORK, "library", folder)] } });
     ok(status === 201, `adding ${name} answered ${status}`);
     libraries[type] = body.id;
-    const scan = await me.api(`/api/libraries/${body.id}/scan`, { method: "POST" });
-    ok(/"done":true/.test(scan.body) && /"skippedCount":0/.test(scan.body), `scan of ${name}: ${String(scan.body).slice(-300)}`);
+    await me.scan(body.id);
   }
   ok((await me.api("/api/users", { method: "POST", data: { ...VIEWER, isAdmin: false } })).status < 300, "adding a second user failed");
   const films = await me.get("/api/movies?limit=100"), shows = await me.get("/api/tv?limit=100");

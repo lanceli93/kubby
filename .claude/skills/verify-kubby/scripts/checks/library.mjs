@@ -1,4 +1,5 @@
 import { EXPECT } from "../fixtures.mjs";
+import fs from "node:fs";
 import path from "node:path";
 import { ONLINE } from "../fake-tmdb.mjs";
 import { ok, same } from "../lib.mjs";
@@ -40,6 +41,25 @@ export const cinema = [
   }],
 ];
 
+/** A library that TMDB is asked for, on a copy of its own; gone afterwards. */
+async function scraped(me, run) {
+  const root = path.join(WORK, "library", `online-${Date.now()}`), folder = path.join(root, "Show Beta (2015)");
+  fs.cpSync(path.join(WORK, "media/tv-online"), root, { recursive: true, preserveTimestamps: true });
+  same((await me.api("/api/settings/scraper", { method: "PUT", data: { tmdbApiKey: "verify-key" } })).status, 200, "saving the TMDB key");
+  const { id } = (await me.api("/api/libraries", { method: "POST", data: { name: "V Online", type: "tvshow", folderPaths: [root], scraperEnabled: true } })).body;
+  try {
+    await me.scan(id);
+    const season = async () => { const [show] = await me.get(`/api/tv?libraryId=${id}`); return (await me.get(`/api/tv/${show.id}`)).seasons[0]; };
+    await run({
+      id, folder, episodes: async () => (await season()).episodes,
+      details: async () => {
+        const s = await season();
+        return { season: [s.title, s.overview, s.premiereDate, !!s.posterPath], episodes: s.episodes.map((e) => [e.title, e.overview, e.airDate, e.communityRating, !!e.stillPath]) };
+      },
+    });
+  } finally { await me.api(`/api/libraries/${id}`, { method: "DELETE" }); }
+}
+
 export const tv = [
   ["the show page lists the episodes of its seasons", async ({ me, show }) => {
     await me.page.goto(`/tv/${show.id}`);
@@ -51,23 +71,53 @@ export const tv = [
     await me.shot("tv-show");
   }],
   ["episodes have the titles of their NFO files, also after a second scan", async ({ me, show, libraries }) => {
-    await me.api(`/api/libraries/${libraries.tvshow}/scan`, { method: "POST" });
+    await me.scan(libraries.tvshow);
     same((await me.get(`/api/tv/${show.id}`)).seasons.flatMap((s) => s.episodes.map((e) => e.title)), EXPECT.episodes, "episode titles");
   }],
-  ["a second scan keeps what TMDB gave", async ({ me }) => {
-    same((await me.api("/api/settings/scraper", { method: "PUT", data: { tmdbApiKey: "verify-key" } })).status, 200, "saving the TMDB key");
-    const { id } = (await me.api("/api/libraries", { method: "POST", data: { name: "V Online", type: "tvshow", folderPaths: [path.join(WORK, "library/tv-online")], scraperEnabled: true } })).body;
+  ["a second scan keeps what TMDB gave", async ({ me }) => scraped(me, async ({ id, details }) => {
+    const expected = { season: [...Object.values(ONLINE.season), true], episodes: ONLINE.episodes.map((e) => [...Object.values(e), true]) };
+    same(await details(), expected, "after the first scan");
+    await me.scan(id);
+    same(await details(), expected, "after the second scan");
+  })],
+  ["the NFO of an episode wins, in every field, also when it is edited", async ({ me }) => scraped(me, async ({ id, folder, details }) => {
+    const nfo = (file, ...blocks) => fs.writeFileSync(path.join(folder, "Season 01", file), blocks.map((b) => `<episodedetails>${b}</episodedetails>`).join("\n"));
+    // Two blocks: what Kodi writes for a file with two episodes. A title of digits stays as it is.
+    nfo("Show Beta S01E01.nfo", "<title>007</title><plot>Caf&#233; &amp; bar</plot><aired>2020-02-02</aired><rating>5.5</rating>", "<title>Second half</title>");
+    nfo("Show Beta S01E02.nfo", "<title>Mine</title><plot>Some <b>bold</b> text</plot>");
+    await me.scan(id);
+    const [one, two] = (await details()).episodes;
+    same(one, ["007", "Café & bar", "2020-02-02", 5.5, true], "episode 1");
+    ok(two[0] === "Mine" && !String(two[1]).includes("[object"), `episode 2: ${JSON.stringify(two)}`);
+    nfo("Show Beta S01E02.nfo", "<title>Edited</title>");
+    await me.scan(id);
+    same((await details()).episodes[1][0], "Edited", "the title after editing the NFO");
+  })],
+  ["a renamed episode keeps everything, a second copy does not stop the scan", async ({ me }) => scraped(me, async ({ id, folder, details, episodes }) => {
+    const at = (name) => path.join(folder, "Season 01", name), before = await details(), [first] = await episodes();
+    await me.api(`/api/tv/episodes/${first.id}/user-data`, { method: "PUT", data: { playbackPositionSeconds: 3 } });
+    fs.renameSync(at("Show Beta S01E01.mp4"), at("Show Beta S01E01 1080p.mp4"));
+    await me.scan(id);
+    same(await details(), before, "after renaming the file");
+    same((await me.get(`/api/tv/episodes/${first.id}/user-data`)).playbackPositionSeconds, 3, "the position");
+    ok((await me.context.request.get(`/api/tv/episodes/${first.id}/stream`, { headers: { Range: "bytes=0-9" } })).status() === 206, "the renamed file does not play");
+    fs.copyFileSync(at("Show Beta S01E02.mp4"), at("Show Beta S01E02 copy.mp4"));
+    await me.scan(id, 1);
+    same(await details(), before, "with two files for episode 2");
+  })],
+  ["a show without NFO keeps what was typed in", async ({ me, show, libraries }) => {
+    const file = path.join(WORK, "library/tv", `${EXPECT.show} (2010)`, "tvshow.nfo"), text = fs.readFileSync(file);
+    fs.rmSync(file);
     try {
-      const scan = async () => {
-        await me.api(`/api/libraries/${id}/scan`, { method: "POST" });
-        const [show] = await me.get(`/api/tv?libraryId=${id}`);
-        const [s] = (await me.get(`/api/tv/${show.id}`)).seasons;
-        return { season: [s.title, s.overview, s.premiereDate, !!s.posterPath], episodes: s.episodes.map((e) => [e.title, e.overview, e.airDate, e.communityRating]) };
-      };
-      const expected = { season: [...Object.values(ONLINE.season), true], episodes: ONLINE.episodes.map((e) => Object.values(e)) };
-      same(await scan(), expected, "after the first scan");
-      same(await scan(), expected, "after the second scan");
-    } finally { await me.api(`/api/libraries/${id}`, { method: "DELETE" }); }
+      await me.scan(libraries.tvshow); // Kubby has to know that the NFO is gone, or saving writes it again
+      ok((await me.api(`/api/tv/${show.id}`, { method: "PUT", data: { title: "Typed in", overview: "By hand" } })).status < 300, "saving the show failed");
+      await me.scan(libraries.tvshow);
+      const { title, overview } = await me.get(`/api/tv/${show.id}`);
+      same([title, overview], ["Typed in", "By hand"], "the show after a scan");
+    } finally {
+      fs.writeFileSync(file, text);
+      await me.scan(libraries.tvshow);
+    }
   }],
   ["an episode plays and N goes to the next one", async ({ me, episodes }) => {
     await me.page.goto(`/tv/episodes/${episodes[0].id}/play?t=0`);
