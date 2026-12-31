@@ -1,5 +1,8 @@
 import { EXPECT } from "../fixtures.mjs";
+import path from "node:path";
+import { ONLINE } from "../fake-tmdb.mjs";
 import { ok, same } from "../lib.mjs";
+import { WORK } from "../server.mjs";
 
 const list = (b) => (Array.isArray(b) ? b : b.items ?? b.movies ?? b.albums ?? b.artists ?? b.songs ?? b.tracks);
 const names = (b, key = "title") => list(b).map((x) => x[key]).sort();
@@ -51,6 +54,21 @@ export const tv = [
     await me.api(`/api/libraries/${libraries.tvshow}/scan`, { method: "POST" });
     same((await me.get(`/api/tv/${show.id}`)).seasons.flatMap((s) => s.episodes.map((e) => e.title)), EXPECT.episodes, "episode titles");
   }, { bug: "A second scan of a TV library wipes", error: 'got ["Episode 1","Episode 2","Episode 1"]' }],
+  ["a second scan keeps what TMDB gave", async ({ me }) => {
+    same((await me.api("/api/settings/scraper", { method: "PUT", data: { tmdbApiKey: "verify-key" } })).status, 200, "saving the TMDB key");
+    const { id } = (await me.api("/api/libraries", { method: "POST", data: { name: "V Online", type: "tvshow", folderPaths: [path.join(WORK, "library/tv-online")], scraperEnabled: true } })).body;
+    try {
+      const scan = async () => {
+        await me.api(`/api/libraries/${id}/scan`, { method: "POST" });
+        const [show] = await me.get(`/api/tv?libraryId=${id}`);
+        const [s] = (await me.get(`/api/tv/${show.id}`)).seasons;
+        return { season: [s.title, s.overview, s.premiereDate, !!s.posterPath], episodes: s.episodes.map((e) => [e.title, e.overview, e.airDate, e.communityRating]) };
+      };
+      const expected = { season: [...Object.values(ONLINE.season), true], episodes: ONLINE.episodes.map((e) => Object.values(e)) };
+      same(await scan(), expected, "after the first scan");
+      same(await scan(), expected, "after the second scan");
+    } finally { await me.api(`/api/libraries/${id}`, { method: "DELETE" }); }
+  }],
   ["an episode plays and N goes to the next one", async ({ me, episodes }) => {
     await me.page.goto(`/tv/episodes/${episodes[0].id}/play?t=0`);
     await me.plays("episode 1 (mp4)");

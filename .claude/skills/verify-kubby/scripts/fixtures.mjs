@@ -4,7 +4,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 
 /** Raise it when the media below changes, so old sets are made again. */
-const VERSION = "1";
+const VERSION = "2";
 
 /** What every domain must show, and nothing else. The names say where an item belongs. */
 export const EXPECT = {
@@ -59,6 +59,9 @@ export function makeMedia(root) {
     ff(...picture(60), ...sound(60), ...h264, "-c:a", "aac", `${f}.${i === 1 ? "mkv" : "mp4"}`);
     fs.writeFileSync(`${f}.nfo`, `<?xml version="1.0" encoding="UTF-8"?><episodedetails><title>${title}</title><season>${season}</season><episode>${episode}</episode></episodedetails>`);
   });
+
+  // No NFO and no pictures: what TMDB is asked for (fake-tmdb.mjs answers)
+  for (const n of [1, 2]) ff(...picture(5), ...h264, path.join(dir("tv-online", "Show Beta (2015)", "Season 01"), `Show Beta S01E0${n}.mp4`));
 
   const photos = dir("photos");
   for (const name of EXPECT.photos) still(path.join(photos, name), name.match(/-(\w+)\./)[1], "1600x1067");

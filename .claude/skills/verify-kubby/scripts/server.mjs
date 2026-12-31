@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn, execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { pathToFileURL } from "node:url";
 import { makeMedia } from "./fixtures.mjs";
 
 export const REPO = path.resolve(import.meta.dirname, "../../../..");
@@ -62,7 +63,8 @@ export async function up() {
   const log = fs.openSync(LOG, "w");
   const child = spawn(process.execPath, [path.join(REPO, "node_modules/next/dist/bin/next"), "start", "-H", "127.0.0.1", "-p", String(PORT)], {
     cwd: REPO, detached: true, stdio: ["ignore", log, log],
-    env: { ...process.env, NODE_ENV: "production", KUBBY_DATA_DIR: at("data"), TMPDIR: at("tmp"), AUTH_SECRET: randomBytes(32).toString("hex"), AUTH_TRUST_HOST: "true", AUTH_URL: BASE },
+    env: { ...process.env, NODE_ENV: "production", KUBBY_DATA_DIR: at("data"), TMPDIR: at("tmp"), AUTH_SECRET: randomBytes(32).toString("hex"), AUTH_TRUST_HOST: "true", AUTH_URL: BASE,
+      VERIFY_PICTURE: at("library/photos/photo-red.jpg"), NODE_OPTIONS: `--import ${pathToFileURL(path.join(import.meta.dirname, "fake-tmdb.mjs"))}` },
   });
   child.unref();
   fs.writeFileSync(PID, String(child.pid));
