@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type RefObject } from "react";
 import { ChevronLeft, CircleHelp, Play, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { BUILTIN_BOOKMARK_ICONS } from "@/lib/bookmark-icons";
 import { resolveImageSrc } from "@/lib/image-utils";
 import { Glass, GlassButton } from "@/liquid/glass";
+import type { AudioTrack, PlaybackSource } from "@/lib/playback/types";
+import { channelName, ENCODERS } from "./liquid-controls";
 import type { PlayerIcon } from "./liquid-timeline";
 import { formatTime } from "./player-controls";
 
@@ -47,6 +49,63 @@ export function LiquidCenterPlay({ show }: { show: boolean }) {
   );
 }
 
+/** The picture is on its way. */
+export function LiquidWait({ show }: { show: boolean }) {
+  if (!show) return null;
+  return (
+    <div className="pl-center" aria-hidden>
+      <div className="pl-wait" />
+    </div>
+  );
+}
+
+/** What is being played, how, and whether the machine keeps up. */
+export function LiquidInfo({ video, source, mode, encoder, audio }: {
+  video: RefObject<HTMLVideoElement | null>;
+  source: PlaybackSource | null;
+  mode: "direct" | "remux" | "transcode" | null;
+  encoder: string | null;
+  audio: AudioTrack | null;
+}) {
+  const t = useTranslations("player");
+  const [now, setNow] = useState({ size: "", ahead: 0, dropped: 0, total: 0 });
+  useEffect(() => {
+    const read = () => {
+      const v = video.current;
+      if (!v) return;
+      const q = v.getVideoPlaybackQuality?.();
+      let ahead = 0;
+      for (let i = 0; i < v.buffered.length; i++) if (v.currentTime >= v.buffered.start(i) - 0.1 && v.currentTime <= v.buffered.end(i)) ahead = v.buffered.end(i) - v.currentTime;
+      setNow({ size: `${v.videoWidth}×${v.videoHeight}`, ahead, dropped: q?.droppedVideoFrames ?? 0, total: q?.totalVideoFrames ?? 0 });
+    };
+    read();
+    const timer = setInterval(read, 500);
+    return () => clearInterval(timer);
+  }, [video]);
+  const v = source?.video;
+  const how = mode && { direct: t("modeDirect"), remux: t("modeRemux"), transcode: `${t("modeConvert")} · ${ENCODERS[encoder ?? ""] ?? t("encoderCpu")}` }[mode];
+  const rows: [string, string | undefined | null | false][] = [
+    [t("info.how"), how],
+    [t("info.file"), v && [source.container.toUpperCase(), v.codec.toUpperCase(), `${v.width}×${v.height}`, v.bitDepth > 8 && `${v.bitDepth} bit`, v.hdr, v.frameRate && `${+v.frameRate.toFixed(2)} fps`].filter(Boolean).join(" · ")],
+    [t("info.sound"), audio && `${audio.codec.toUpperCase()} · ${channelName(audio.channels)}`],
+    [t("info.shown"), now.size],
+    [t("info.stored"), `${now.ahead.toFixed(0)} s`],
+    [t("info.dropped"), `${now.dropped} / ${now.total}`],
+  ];
+  return (
+    <Glass shape="panel" className="pl-info" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
+      <dl>
+        {rows.map(([name, value]) => value && (
+          <Fragment key={name}>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </Fragment>
+        ))}
+      </dl>
+    </Glass>
+  );
+}
+
 export function LiquidOsd({ message }: { message: string | null }) {
   return (
     <div className="pl-center" role="status">
@@ -55,7 +114,7 @@ export function LiquidOsd({ message }: { message: string | null }) {
   );
 }
 
-export function LiquidHelp({ show, subtitles, episodes, onClose }: { show: boolean; subtitles: boolean; episodes: boolean; onClose: () => void }) {
+export function LiquidHelp({ show, subtitles, sounds, episodes, onClose }: { show: boolean; subtitles: boolean; sounds: boolean; episodes: boolean; onClose: () => void }) {
   const t = useTranslations("player");
   if (!show) return null;
   const rows: [string[], string][] = [
@@ -65,12 +124,16 @@ export function LiquidHelp({ show, subtitles, episodes, onClose }: { show: boole
     ...(episodes ? [[["P", "N"], t("help.episode")] satisfies [string[], string]] : []),
     [["↑", "↓"], t("help.volume")],
     [["M"], t("help.mute")],
-    [["F"], t("help.fullscreen")],
+    [["F", "Enter"], t("help.fullscreen")],
+    [["0", "9"], t("help.tenths")],
     [["<", ">"], t("help.speed")],
+    [[",", "."], t("help.frame")],
+    ...(sounds ? [[["A"], t("help.audio")] satisfies [string[], string]] : []),
     [["B"], t("quickBookmark")],
     [["Shift B"], t("detailedBookmark")],
     ...(subtitles ? ([[["C"], t("help.subtitles")], [["Z", "X"], t("help.subtitleDelay")]] satisfies [string[], string][]) : []),
     [["R"], t("help.resetView")],
+    [["I"], t("help.info")],
     [["?"], t("help.help")],
   ];
   return (

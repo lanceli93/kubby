@@ -111,8 +111,8 @@
     "search": "搜索",
     "media": "媒体",
     "allMovies": "所有电影",
-    "allPhotos": "所有照片",
-    "allMusic": "所有音乐",
+    "allPhotos": "全部照片",
+    "allMusic": "全部音乐",
     "metadata": "元数据",
     "providers": "数据源",
     "browse": "浏览",
@@ -133,8 +133,6 @@
     "films": "影片",
     "allFilms": "全部影片",
     "allShows": "全部剧集",
-    "allPhotos": "全部照片",
-    "allMusic": "全部音乐",
     "tonight": "今晚看什么",
     "back": "返回",
     "openMenu": "打开菜单",
@@ -908,7 +906,11 @@
       "subtitles": "切换字幕",
       "subtitleDelay": "字幕延迟 −0.5 / +0.5 秒",
       "resetView": "视角回正（360°）",
-      "help": "显示 / 隐藏快捷键"
+      "help": "显示 / 隐藏快捷键",
+      "tenths": "跳到 0–90%",
+      "frame": "上一帧 / 下一帧",
+      "audio": "切换音轨",
+      "info": "播放信息"
     },
     "resOriginal": "原画",
     "res4K": "4K",
@@ -922,7 +924,7 @@
     "modeHW": "硬解",
     "modeSW": "软解",
     "descDirect": "浏览器原生播放 — 无需转码",
-    "descRemux": "重新封装为 HLS — 不重新编码",
+    "descRemux": "画面原样，只换成浏览器支持的封装",
     "labelPlayback": "播放模式",
     "labelEncoder": "编码器",
     "mode360": "360°",
@@ -947,7 +949,20 @@
     "subtitleDelayReset": "重置",
     "subtitleDelayOsd": "字幕延迟 {value}",
     "subtitleLoading": "字幕加载中…",
-    "subtitleLoadFailed": "字幕加载失败"
+    "subtitleLoadFailed": "字幕加载失败",
+    "modeConvert": "转码",
+    "audioLabel": "音轨",
+    "audioTrack": "音轨 {number}",
+    "audioOsd": "音轨：{name}",
+    "cannotPlay": "这个文件无法在这里播放",
+    "info": {
+      "how": "播放方式",
+      "file": "文件",
+      "sound": "声音",
+      "shown": "画面",
+      "stored": "已缓冲",
+      "dropped": "丢帧"
+    }
   },
   "folderPicker": {
     "selectFolder": "选择文件夹",
@@ -1332,7 +1347,12 @@
     "decade": "{year} 年代",
     "findTag": "查找标签",
     "moreTags": "还有 {count} 个",
-    "role": { "actor": "演员", "director": "导演", "writer": "编剧", "producer": "制片人" },
+    "role": {
+      "actor": "演员",
+      "director": "导演",
+      "writer": "编剧",
+      "producer": "制片人"
+    },
     "mine": "我的",
     "minutes": "{count} 分钟",
     "minutesLeft": "还剩 {count} 分钟",

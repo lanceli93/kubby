@@ -1,11 +1,11 @@
-import { spawn, execFileSync, type ChildProcess } from "child_process";
+import { spawn, type ChildProcess } from "child_process";
 import fs from "fs";
 import path from "path";
 import { v4 as uuidv4 } from "uuid";
 import { getFfmpegPath, getTranscodeCacheDir } from "@/lib/paths";
 import { buildFfmpegArgs } from "./ffmpeg-command";
 import type { PlaybackDecision } from "./playback-decider";
-import { detectBestEncoder, getLibx264Config, type EncoderConfig } from "./hw-accel";
+import { pickEncoder, getLibx264Config, type EncoderConfig } from "./hw-accel";
 import { predictRemuxStart } from "./keyframe-index";
 
 export interface TranscodeSession {
@@ -42,7 +42,6 @@ class TranscodeManager {
   // spawn duplicate ffmpeg/session pairs. Keyed by the incoming (old) sessionId.
   private seeksInFlight = new Map<string, Promise<string | null>>();
   private cleanupTimer: ReturnType<typeof setInterval> | null = null;
-  private ffmpegAvailable: boolean | null = null;
   private encoderConfig: EncoderConfig | null = null;
 
   constructor() {
@@ -50,22 +49,14 @@ class TranscodeManager {
     this.registerShutdownHandlers();
   }
 
-  checkFfmpegAvailable(): boolean {
-    if (this.ffmpegAvailable !== null) return this.ffmpegAvailable;
-    try {
-      execFileSync(getFfmpegPath(), ["-version"], { timeout: 5000, stdio: "ignore" });
-      this.ffmpegAvailable = true;
-    } catch {
-      this.ffmpegAvailable = false;
-    }
-    return this.ffmpegAvailable;
+  /** Also finds out which encoder there is: await it before startSession. */
+  async checkFfmpegAvailable(): Promise<boolean> {
+    this.encoderConfig = await pickEncoder();
+    return this.encoderConfig !== null;
   }
 
   getEncoderConfig(): EncoderConfig {
-    if (this.encoderConfig) return this.encoderConfig;
-    this.encoderConfig = detectBestEncoder(getFfmpegPath());
-    console.log(`[transcode] Using encoder: ${this.encoderConfig.name}${this.encoderConfig.isHardware ? " (hardware)" : " (software)"}`);
-    return this.encoderConfig;
+    return this.encoderConfig ?? getLibx264Config();
   }
 
   startSession(
@@ -97,8 +88,7 @@ class TranscodeManager {
     fs.mkdirSync(outputDir, { recursive: true });
 
     const encoderConfig = this.getEncoderConfig();
-    const isHevcCopy = decision.videoAction === "copy" && !!sourceVideoCodec && /^(hevc|h265)$/i.test(sourceVideoCodec);
-    const args = buildFfmpegArgs({ inputPath: filePath, outputDir, decision, seekToSeconds, encoderConfig, maxWidth, sourceVideoCodec, sourceVideoWidth, forceHevcFmp4: isHevcCopy });
+    const args = buildFfmpegArgs({ inputPath: filePath, outputDir, decision, seekToSeconds, encoderConfig, maxWidth, sourceVideoCodec, sourceVideoWidth });
     const ffmpegProcess = spawn(getFfmpegPath(), args, {
       stdio: ["ignore", "ignore", "pipe"],
     });
@@ -132,7 +122,7 @@ class TranscodeManager {
         fs.mkdirSync(outputDir, { recursive: true });
 
         const fallbackConfig = getLibx264Config();
-        const fallbackArgs = buildFfmpegArgs({ inputPath: filePath, outputDir, decision, seekToSeconds, encoderConfig: fallbackConfig, maxWidth, sourceVideoCodec, sourceVideoWidth, forceHevcFmp4: isHevcCopy });
+        const fallbackArgs = buildFfmpegArgs({ inputPath: filePath, outputDir, decision, seekToSeconds, encoderConfig: fallbackConfig, maxWidth, sourceVideoCodec, sourceVideoWidth });
         const fallbackProcess = spawn(getFfmpegPath(), fallbackArgs, {
           stdio: ["ignore", "ignore", "pipe"],
         });
@@ -399,7 +389,7 @@ class TranscodeManager {
 // Version key ensures stale singletons from prior code are replaced.
 const GLOBAL_KEY = "__kubby_transcode_manager__";
 const GLOBAL_VERSION_KEY = "__kubby_transcode_manager_v__";
-const MANAGER_VERSION = 6; // bump when class shape changes
+const MANAGER_VERSION = 7; // bump when class shape changes
 
 export function getTranscodeManager(): TranscodeManager {
   const g = globalThis as Record<string, unknown>;

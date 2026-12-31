@@ -32,6 +32,21 @@ html[data-ui="liquid"] .pl .lg.pl-bar {
   .pl[data-idle] {
     cursor: none;
   }
+  /* subtitles that draw themselves: out from under the bar while it is up, a paused line is there to be read */
+  .pl-drawn {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+  }
+  .pl :is(.JASSUB, .pl-drawn) {
+    transition: translate 0.25s ease-out;
+  }
+  .pl:not([data-idle]) :is(.JASSUB, .pl-drawn) {
+    translate: 0 calc(-1 * var(--pl-bar) - 0.4rem);
+  }
   /* visibility drops the layers once faded, so playback composites alone */
   .pl-fade {
     transition: opacity 0.14s ease-out;
@@ -241,7 +256,13 @@ html[data-ui="liquid"] .pl .lg.pl-bar {
       inset 0 -1px 0 rgba(255, 255, 255, 0.22),
       inset 0 0.18rem 0.35rem rgba(0, 0, 0, 0.35);
   }
+  .pl-stored {
+    position: absolute;
+    inset-block: 0;
+    background: rgba(255, 255, 255, 0.13);
+  }
   .pl-fill {
+    position: relative;
     height: 100%;
     background: linear-gradient(to bottom, rgba(236, 237, 255, 0.62), rgba(186, 190, 240, 0.4) 50%, rgba(206, 209, 255, 0.56));
   }
@@ -299,9 +320,27 @@ html[data-ui="liquid"] .pl .lg.pl-bar {
     scale: 1.14;
     opacity: 1;
   }
-  .pl-time {
+  .pl-peek {
     position: absolute;
     bottom: calc(100% + 0.55rem);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+    pointer-events: none;
+    translate: -50% 0;
+  }
+  .pl-peek-picture {
+    width: 12.4rem;
+    max-height: 9rem;
+    object-fit: contain;
+    border-radius: 0.8rem;
+    background: #000;
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.2),
+      0 1rem 2.4rem -0.6rem rgba(0, 0, 0, 0.8);
+  }
+  .pl-time {
     padding: 0.28rem 0.65rem;
     border-radius: 99rem;
     font-size: 0.86rem;
@@ -313,10 +352,8 @@ html[data-ui="liquid"] .pl .lg.pl-bar {
     box-shadow:
       inset 0 0 0 1px rgba(255, 255, 255, 0.14),
       inset 0 1px 0 rgba(255, 255, 255, 0.2);
-    translate: -50% 0;
-    pointer-events: none;
   }
-  .pl-time[data-dragging] {
+  .pl-peek[data-dragging] .pl-time {
     padding: 0.4rem 0.95rem;
     font-size: 1.3rem;
   }
@@ -525,9 +562,24 @@ html[data-ui="liquid"] .pl .lg.pl-bar {
     color: #dedee9;
   }
   .pl-mode {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.9rem;
     font-size: 0.82rem;
     line-height: 1.5;
+    text-align: left;
+    border-radius: 0.5rem;
     color: var(--lq-text-3);
+    cursor: pointer;
+  }
+  .pl-mode:hover {
+    color: var(--lq-text);
+  }
+  .pl-mode svg {
+    flex: none;
+    width: 1.05rem;
+    height: 1.05rem;
   }
   .pl-narrow {
     display: none;
@@ -632,6 +684,35 @@ html[data-ui="liquid"] .pl .lg.pl-bar {
     fill: #fff;
     stroke: #fff;
     translate: 0.12rem 0;
+  }
+  .pl-wait {
+    width: 3.6rem;
+    height: 3.6rem;
+    border: 0.26rem solid rgba(255, 255, 255, 0.2);
+    border-top-color: #fff;
+    border-radius: 99rem;
+    animation:
+      pl-in 0.2s ease-out,
+      pl-turn 0.8s linear infinite;
+  }
+  .pl-info {
+    position: absolute;
+    z-index: 11;
+    top: calc(5.2rem + env(safe-area-inset-top));
+    left: 1.9rem;
+    max-width: min(30rem, calc(100% - 3.8rem));
+    padding: 0.95rem 1.15rem;
+    font-size: 0.84rem;
+    color: var(--lq-text);
+  }
+  .pl-info dl {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.32rem 1.1rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .pl-info dt {
+    color: var(--lq-text-3);
   }
   .pl-osd {
     padding: 0.7rem 1.5rem;
@@ -804,6 +885,11 @@ html[data-ui="liquid"] .pl .lg.pl-bar {
   }
 }
 
+@keyframes pl-turn {
+  to {
+    rotate: 1turn;
+  }
+}
 @keyframes pl-in {
   from {
     opacity: 0;

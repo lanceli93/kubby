@@ -3,7 +3,7 @@ import path from "path";
 import crypto from "crypto";
 import { and, asc, eq, isNull, or } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { mediaStreams } from "@/lib/db/schema";
+import { mediaStreams, tvMediaStreams } from "@/lib/db/schema";
 import { cjkTokenLanguages, languageDisplayName, lookupLanguage, normalizeProbeLanguage } from "./languages";
 import type { ResolvedSubtitleTrack } from "./types";
 
@@ -17,6 +17,9 @@ const TEXT_CODECS = new Set(["subrip", "srt", "ass", "ssa", "webvtt", "mov_text"
 const FORCED_TOKENS = new Set(["forced", "foreign"]);
 const DEFAULT_TOKENS = new Set(["default"]);
 const SDH_TOKENS = new Set(["sdh", "cc", "hi"]);
+
+const PGS = "hdmv_pgs_subtitle";
+const kindOf = (codec: string) => (codec === "ass" || codec === "ssa" ? "ass" : codec === PGS ? "pgs" : "text");
 
 interface ParsedName {
   languages: string[];
@@ -94,6 +97,12 @@ async function listSubtitleFiles(dir: string): Promise<string[]> {
   return out;
 }
 
+/** "s1e2": releases of subtitles seldom have the name of the video, but they do have this. */
+function episodeTag(name: string): string | null {
+  const m = /s(\d{1,2})[ ._-]?e(\d{1,3})(?!\d)/i.exec(name);
+  return m && `s${Number(m[1])}e${Number(m[2])}`;
+}
+
 /**
  * Sidecar subtitle files for a video. A file matches when its basename starts
  * with the video's basename (case-insensitive); in a single-video folder any
@@ -106,14 +115,18 @@ export async function discoverExternalSubtitles(
   const dir = path.dirname(videoPath);
   const videoBase = path.basename(videoPath, path.extname(videoPath)).toLowerCase();
   const files = await listSubtitleFiles(dir);
+  const episode = opts.singleVideoFolder ? null : episodeTag(videoBase);
 
   const tracks: (ResolvedSubtitleTrack & { tagged: boolean; relName: string })[] = [];
   for (const relName of files) {
     const fileName = relName.split("/").pop()!;
     const ext = path.extname(fileName);
     const base = fileName.slice(0, -ext.length);
-    const matches = base.toLowerCase().startsWith(videoBase);
-    if (!matches && !opts.singleVideoFolder) continue;
+    // "Film 2.srt" is not for "Film", nor E10 for E1
+    const rest = base.toLowerCase().startsWith(videoBase) ? base.slice(videoBase.length) : null;
+    const sameEpisode = !!episode && episodeTag(base) === episode;
+    const matches = rest !== null && !/^[a-z0-9]/i.test(rest);
+    if (!matches && !sameEpisode && !opts.singleVideoFolder) continue;
 
     // For a name-matched file only the part after the video name carries
     // tags; otherwise the whole name is all we have.
@@ -127,6 +140,7 @@ export async function discoverExternalSubtitles(
       format: ext.slice(1).toLowerCase(),
       isDefault: parsed.isDefault,
       isForced: parsed.isForced,
+      kind: kindOf(ext.slice(1).toLowerCase()),
       supported: true,
       filePath: path.join(dir, ...relName.split("/")),
       tagged: parsed.languages.length > 0,
@@ -145,17 +159,14 @@ export async function discoverExternalSubtitles(
   });
 }
 
-/** Subtitle streams the scanner recorded for one disc of a movie. */
-export function discoverEmbeddedSubtitles(movieId: string, discNumber: number): ResolvedSubtitleTrack[] {
+/** Subtitle streams the scanner recorded for an episode, or for one disc of a movie. */
+export function discoverEmbeddedSubtitles(id: string, discNumber: number, domain: "movies" | "tv/episodes" = "movies"): ResolvedSubtitleTrack[] {
   const discCond = discNumber === 1
     ? or(eq(mediaStreams.discNumber, 1), isNull(mediaStreams.discNumber))
     : eq(mediaStreams.discNumber, discNumber);
-  const rows = db
-    .select()
-    .from(mediaStreams)
-    .where(and(eq(mediaStreams.movieId, movieId), eq(mediaStreams.streamType, "subtitle"), discCond))
-    .orderBy(asc(mediaStreams.streamIndex))
-    .all();
+  const rows = domain === "movies"
+    ? db.select().from(mediaStreams).where(and(eq(mediaStreams.movieId, id), eq(mediaStreams.streamType, "subtitle"), discCond)).orderBy(asc(mediaStreams.streamIndex)).all()
+    : db.select().from(tvMediaStreams).where(and(eq(tvMediaStreams.episodeId, id), eq(tvMediaStreams.streamType, "subtitle"))).orderBy(asc(tvMediaStreams.streamIndex)).all();
 
   return rows.map((r, i) => {
     const codec = (r.codec || "unknown").toLowerCase();
@@ -177,10 +188,11 @@ export function discoverEmbeddedSubtitles(movieId: string, discNumber: number): 
       source: "embedded" as const,
       label,
       language,
-      format: codec,
+      format: codec === PGS ? "pgs" : codec,
       isDefault: !!r.isDefault,
       isForced: !!r.isForced,
-      supported: TEXT_CODECS.has(codec),
+      kind: kindOf(codec),
+      supported: TEXT_CODECS.has(codec) || codec === PGS,
       streamIndex: r.streamIndex,
     };
   });
@@ -191,10 +203,11 @@ export async function discoverSubtitles(
   movieId: string,
   videoPath: string,
   discNumber: number,
-  singleVideoFolder: boolean
+  singleVideoFolder: boolean,
+  domain: "movies" | "tv/episodes" = "movies"
 ): Promise<ResolvedSubtitleTrack[]> {
   const external = await discoverExternalSubtitles(videoPath, { singleVideoFolder });
-  const embedded = discoverEmbeddedSubtitles(movieId, discNumber);
+  const embedded = discoverEmbeddedSubtitles(movieId, discNumber, domain);
   const all = [...external, ...embedded];
 
   const counts = new Map<string, number>();

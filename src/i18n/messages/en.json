@@ -111,8 +111,8 @@
     "search": "Search",
     "media": "Media",
     "allMovies": "All Movies",
-    "allPhotos": "All Photos",
-    "allMusic": "All Music",
+    "allPhotos": "All photos",
+    "allMusic": "All music",
     "metadata": "Metadata",
     "providers": "Providers",
     "browse": "Browse",
@@ -133,8 +133,6 @@
     "films": "Films",
     "allFilms": "All films",
     "allShows": "All shows",
-    "allPhotos": "All photos",
-    "allMusic": "All music",
     "tonight": "Tonight",
     "back": "Back",
     "openMenu": "Open menu",
@@ -908,7 +906,11 @@
       "subtitles": "Switch subtitles",
       "subtitleDelay": "Subtitle delay −0.5 / +0.5s",
       "resetView": "Recenter view (360°)",
-      "help": "Show / hide shortcuts"
+      "help": "Show / hide shortcuts",
+      "tenths": "Jump to 0–90%",
+      "frame": "Frame back / on",
+      "audio": "Switch sound",
+      "info": "Playback details"
     },
     "resOriginal": "Original",
     "res4K": "4K",
@@ -922,7 +924,7 @@
     "modeHW": "HW",
     "modeSW": "SW",
     "descDirect": "Browser native playback — no transcoding needed",
-    "descRemux": "Repackaging streams to HLS — no re-encoding",
+    "descRemux": "The picture as it is, in a container the browser takes",
     "labelPlayback": "Playback",
     "labelEncoder": "Encoder",
     "mode360": "360°",
@@ -947,7 +949,20 @@
     "subtitleDelayReset": "Reset",
     "subtitleDelayOsd": "Subtitle delay {value}",
     "subtitleLoading": "Loading subtitles…",
-    "subtitleLoadFailed": "Failed to load subtitles"
+    "subtitleLoadFailed": "Failed to load subtitles",
+    "modeConvert": "Converting",
+    "audioLabel": "Sound",
+    "audioTrack": "Track {number}",
+    "audioOsd": "Sound: {name}",
+    "cannotPlay": "This file cannot be played here",
+    "info": {
+      "how": "Playback",
+      "file": "File",
+      "sound": "Sound",
+      "shown": "Picture",
+      "stored": "Loaded ahead",
+      "dropped": "Dropped frames"
+    }
   },
   "folderPicker": {
     "selectFolder": "Select Folder",
@@ -1332,7 +1347,12 @@
     "decade": "{year}s",
     "findTag": "Find a tag",
     "moreTags": "{count} more",
-    "role": { "actor": "Actor", "director": "Director", "writer": "Writer", "producer": "Producer" },
+    "role": {
+      "actor": "Actor",
+      "director": "Director",
+      "writer": "Writer",
+      "producer": "Producer"
+    },
     "mine": "Mine",
     "minutes": "{count} min",
     "minutesLeft": "{count} min left",

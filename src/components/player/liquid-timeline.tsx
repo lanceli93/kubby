@@ -57,13 +57,16 @@ interface LiquidTimelineProps {
   icons: PlayerIcon[];
   /** User preference: colourless, dim beads. */
   subtle: boolean;
-  onSeek: (seconds: number) => void;
+  onSeek: (seconds: number, rough?: boolean) => void;
+  onPrepareSeek: (seconds: number) => void;
   onRestoreView?: (view: { lon: number; lat: number; fov: number }) => void;
   onDragChange: (dragging: boolean) => void;
+  buffered: [number, number][];
+  previewUrl: ((seconds: number) => string) | null;
 }
 
 /** The glass tube: played part is the liquid in it, bookmarks are beads. */
-export function LiquidTimeline({ currentTime, duration, bookmarks, icons, subtle, onSeek, onRestoreView, onDragChange }: LiquidTimelineProps) {
+export function LiquidTimeline({ currentTime, duration, bookmarks, icons, subtle, onSeek, onPrepareSeek, onRestoreView, onDragChange, buffered, previewUrl }: LiquidTimelineProps) {
   const t = useTranslations("player");
   const tube = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, rem: 16 });
@@ -110,7 +113,7 @@ export function LiquidTimeline({ currentTime, duration, bookmarks, icons, subtle
   };
   const endDrag = (seek: boolean) => {
     if (drag === null) return;
-    if (seek) onSeek(drag * duration);
+    if (seek) onSeek(drag * duration, true);
     setDrag(null);
     onDragChange(false);
   };
@@ -118,6 +121,12 @@ export function LiquidTimeline({ currentTime, duration, bookmarks, icons, subtle
   const played = drag ?? (duration > 0 ? Math.min(1, currentTime / duration) : 0);
   const open = card !== null ? beads[card] : undefined;
   const hint = drag ?? (open ? null : hover);
+  const pointed = hint !== null && duration > 0 ? Math.floor(hint * duration) : null;
+  useEffect(() => {
+    if (pointed === null) return;
+    const timer = setTimeout(() => onPrepareSeek(pointed), 60);
+    return () => clearTimeout(timer);
+  }, [pointed, onPrepareSeek]);
   const half = (open && open.items.length > 1 ? 8.25 : 7) * size.rem;
   const cardLeft = open ? Math.max(half, Math.min(size.width - half, open.left)) : 0;
 
@@ -154,6 +163,7 @@ export function LiquidTimeline({ currentTime, duration, bookmarks, icons, subtle
       onPointerLeave={() => setHover(null)}
     >
       <div className="pl-tube-glass">
+        {duration > 0 && buffered.map(([from, to]) => <div key={from} className="pl-stored" style={{ left: `${(from / duration) * 100}%`, width: `${((to - from) / duration) * 100}%` }} />)}
         <div className="pl-fill" style={{ width: `${played * 100}%` }} />
       </div>
       <div className="pl-head" style={{ left: `${played * 100}%` }} />
@@ -184,8 +194,13 @@ export function LiquidTimeline({ currentTime, duration, bookmarks, icons, subtle
       })}
 
       {hint !== null && duration > 0 && (
-        <div className="pl-time" data-dragging={drag !== null || undefined} style={{ left: `clamp(2rem, ${hint * 100}%, calc(100% - 2rem))` }}>
-          {formatTime(hint * duration)}
+        <div
+          className="pl-peek"
+          data-dragging={drag !== null || undefined}
+          style={{ left: previewUrl ? `clamp(6.4rem, ${hint * 100}%, calc(100% - 6.4rem))` : `clamp(2rem, ${hint * 100}%, calc(100% - 2rem))` }}
+        >
+          {previewUrl && <Preview url={previewUrl(hint * duration)} />}
+          <span className="pl-time">{formatTime(hint * duration)}</span>
         </div>
       )}
 
@@ -206,6 +221,27 @@ export function LiquidTimeline({ currentTime, duration, bookmarks, icons, subtle
       )}
     </div>
   );
+}
+
+/** Keeps the last picture until the next one is there. */
+function Preview({ url }: { url: string }) {
+  const [shown, setShown] = useState<string | null>(null);
+  useEffect(() => {
+    const picture = new Image();
+    let old = false;
+    // a pointer on its way somewhere asks for nothing
+    const timer = setTimeout(() => {
+      picture.onload = () => !old && setShown(url);
+      picture.src = url;
+    }, 40);
+    return () => {
+      old = true;
+      clearTimeout(timer);
+    };
+  }, [url]);
+  if (!shown) return null;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={shown} alt="" draggable={false} className="pl-peek-picture" />;
 }
 
 function BookmarkCard({ bm, icons, onClick }: { bm: BookmarkData; icons: PlayerIcon[]; onClick: () => void }) {

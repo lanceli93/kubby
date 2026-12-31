@@ -19,6 +19,7 @@ import { auth } from "@/lib/auth";
 import { writeTvShowNfo, type NfoTvShowData } from "@/lib/scanner/nfo-writer";
 import { computeAgeAtRelease } from "@/lib/scanner";
 import { resolveDataPath } from "@/lib/paths";
+import { episodeIds, removePlaybackCaches } from "@/lib/playback/caches";
 import { requireAdmin } from "@/lib/auth-guard";
 
 /** Build a cache-bust stamped path using a pre-stored mtime value (no filesystem I/O). */
@@ -399,7 +400,9 @@ export async function DELETE(
 
     // Cascade removes seasons/episodes/streams/showPeople. Orphan tvPeople
     // cleanup is handled by the library delete route, not here.
+    const episodes = episodeIds(id);
     db.delete(tvShows).where(eq(tvShows.id, id)).run();
+    for (const episode of episodes) await removePlaybackCaches(episode);
 
     if (deleteFiles && show.folderPath) {
       try {

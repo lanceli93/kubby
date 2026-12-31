@@ -17,7 +17,7 @@ user_invocable: true
 
 Self-hosted media server built with Next.js. Dark cinema theme (shared across all
 domains). Multi-domain: **🎬 Cinema** (Jellyfin-compatible movie libraries — NFO +
-folder structure, TMDB scraping, HLS transcoding, external/embedded subtitles, multi-dimension ratings, 今晚看什么
+folder structure, TMDB scraping, playback of nearly any format, styled subtitles, multi-dimension ratings, 今晚看什么
 draw-a-hand recommendations),
 **📺 TV** (series/anime libraries — three-tier shows→seasons→episodes, SxxExx +
 `Season NN`/`Specials` folder parsing, TMDB `/tv` scrape, per-episode progress + Next
@@ -30,7 +30,7 @@ HTTP-Range audio streaming with ffmpeg→mp3 fallback, an always-mounted global 
 
 Each media domain owns independent tables / scanner branch / API routes / homepage,
 but shares infra: library management, image serving, the playback pipeline
-(`playback-decider` + `transcode-manager`), auth, and i18n. Two domain switchers
+(`lib/playback`, `lib/player`), auth, and i18n. Two domain switchers
 exist, both gated on the same library-presence hooks (`useHasPhotoLibrary()` /
 `useHasMusicLibrary()` / `useHasTvLibrary()`) and both ordered Cinema → TV → Photos →
 Music: (1) a dropdown on the Kubby brand in `AppHeader`, and (2) the **left drawer's
@@ -70,7 +70,7 @@ safety.
 | Auth | NextAuth.js v5 (Credentials + JWT) |
 | Data fetching | TanStack React Query |
 | i18n | next-intl (cookie-driven, en/zh) |
-| Transcoding | FFmpeg (on-demand HLS via transcode-manager singleton) |
+| Video | FFmpeg as a pipe into Media Source Extensions; HLS sessions for iPhone/iPad and photos |
 | 3D/360° | Three.js (dynamic import, code-split ~500KB chunk) |
 | Launcher | Go (getlantern/systray) for macOS/Windows desktop packaging |
 
@@ -82,8 +82,10 @@ These hold across the whole codebase — know them before changing anything.
   first access (avoids SQLite lock during Next.js multi-worker build).
 - **globalThis singleton**: `src/lib/transcode/transcode-manager.ts` survives
   Next.js dev hot reload (version key in the global).
-- **HLS playback decision**: `src/lib/transcode/playback-decider.ts` — direct
-  (MP4/WebM) / remux (MKV/MOV/TS with H.264) / transcode (mpeg4/wmv2/flv1).
+- **Playback**: the browser chooses how to play (`src/lib/player/choose.ts`): the file, a
+  pipe with the picture copied, or a converted one (`src/lib/playback/pipe.ts`). Read
+  `references/architecture.md` → Video Playback before touching any of it.
+- **Media files** are sent with `serveFile()` (`src/lib/serve-file.ts`), nothing else.
 - **Centralized paths**: `src/lib/paths.ts` manages all data/config/metadata paths
   via `KUBBY_DATA_DIR` env. Never hardcode paths.
 - **Auth split**: `auth.config.ts` (lightweight, Edge-compatible, no DB) + `auth.ts`

@@ -4,7 +4,6 @@ import { movies, movieDiscs, mediaStreams } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { decidePlayback } from "@/lib/transcode/playback-decider";
 import { getTranscodeManager } from "@/lib/transcode/transcode-manager";
-import { detectBestEncoder } from "@/lib/transcode/hw-accel";
 
 // GET /api/movies/[id]/stream/decide?disc=1
 export async function GET(
@@ -130,7 +129,7 @@ export async function GET(
 
   // Need HLS — check if FFmpeg is available
   const manager = getTranscodeManager();
-  if (!manager.checkFfmpegAvailable()) {
+  if (!(await manager.checkFfmpegAvailable())) {
     // Fallback to direct play with warning
     const directUrl = discNumber > 1
       ? `/api/movies/${id}/stream?disc=${discNumber}`
@@ -148,8 +147,7 @@ export async function GET(
   const effectiveMaxWidth = decision.mode === "remux" ? undefined : maxWidth;
   const sessionId = manager.startSession(id, discNumber, filePath, decision, startAt, effectiveMaxWidth, videoCodec, videoWidth);
   const hlsUrl = `/api/stream/${sessionId}/playlist.m3u8`;
-  // Read encoder name directly (avoids stale globalThis singleton in dev)
-  const encoder = manager.getEncoderConfig?.()?.name ?? detectBestEncoder().name;
+  const encoder = manager.getEncoderConfig().name;
   // Remux can't cut mid-GOP — the stream really starts at an earlier keyframe.
   // The client offsets HLS time by this (not startAt) so the clock matches the picture.
   const actualStartSeconds = await manager.getActualStartSeconds(sessionId) ?? startAt;

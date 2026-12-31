@@ -1,4 +1,4 @@
-import { execFileSync } from "child_process";
+import { execFile } from "child_process";
 import { getFfmpegPath } from "@/lib/paths";
 
 export interface EncoderConfig {
@@ -20,75 +20,58 @@ export function isNvdecSupported(videoCodec: string | null | undefined): boolean
   return NVDEC_SUPPORTED_CODECS.has(videoCodec.toLowerCase());
 }
 
-/** Resolution-based bitrate tiers */
+/** Resolution-based bitrate tiers: upper limits, quality decides below them. Meant for a home network. */
 export function getResolutionBitrate(outputWidth: number): { maxrate: string; bufsize: string } {
-  if (outputWidth <= 854)  return { maxrate: "2M",  bufsize: "4M"  };  // 480p
-  if (outputWidth <= 1280) return { maxrate: "4M",  bufsize: "8M"  };  // 720p
-  if (outputWidth <= 1920) return { maxrate: "6M",  bufsize: "12M" };  // 1080p
-  if (outputWidth <= 3840) return { maxrate: "12M", bufsize: "24M" };  // 4K
-  if (outputWidth <= 5120) return { maxrate: "16M", bufsize: "32M" };  // 5K
-  if (outputWidth <= 6144) return { maxrate: "20M", bufsize: "40M" };  // 6K
-  return                          { maxrate: "25M", bufsize: "50M" };  // 7-8K+
+  const m = outputWidth <= 854 ? 3 : outputWidth <= 1280 ? 6 : outputWidth <= 1920 ? 12 : outputWidth <= 2560 ? 20 : 40;
+  return { maxrate: `${m}M`, bufsize: `${m * 2}M` };
 }
 
 const LIBX264_CONFIG: EncoderConfig = {
   name: "libx264",
-  qualityArgs: ["-preset", "ultrafast", "-crf", "23"],
+  qualityArgs: ["-preset", "superfast", "-crf", "21", "-pix_fmt", "yuv420p"],
   isHardware: false,
 };
 
-const VIDEOTOOLBOX_CONFIG: EncoderConfig = {
-  name: "h264_videotoolbox",
-  qualityArgs: ["-q:v", "65"],
-  isHardware: true,
-};
-
-const NVENC_CONFIG: EncoderConfig = {
-  name: "h264_nvenc",
-  hwaccel: "cuda",
-  qualityArgs: ["-preset", "p4", "-cq", "23"],
-  isHardware: true,
-};
+/** Best first. Being listed by ffmpeg only means it was built in, so each has to encode something to count. */
+const HARDWARE: EncoderConfig[] = [
+  { name: "h264_videotoolbox", qualityArgs: ["-q:v", "65", "-pix_fmt", "yuv420p"], isHardware: true },
+  // the pixel format is left to the filters: with CUDA the frames never leave the card
+  { name: "h264_nvenc", hwaccel: "cuda", qualityArgs: ["-preset", "p4", "-rc", "vbr", "-cq", "21", "-b:v", "0", "-forced-idr", "1"], isHardware: true },
+  { name: "h264_qsv", qualityArgs: ["-preset", "veryfast", "-global_quality", "21", "-pix_fmt", "nv12", "-forced_idr", "1"], isHardware: true },
+  { name: "h264_amf", qualityArgs: ["-quality", "balanced", "-rc", "cqp", "-qp_i", "21", "-qp_p", "23", "-pix_fmt", "yuv420p", "-forced_idr", "1"], isHardware: true },
+];
 
 export function getLibx264Config(): EncoderConfig {
   return LIBX264_CONFIG;
 }
 
-export function detectBestEncoder(ffmpegPath?: string): EncoderConfig {
-  const ffmpeg = ffmpegPath ?? getFfmpegPath();
+const run = (args: string[], timeout: number) =>
+  new Promise<string | null>((resolve) => {
+    execFile(getFfmpegPath(), args, { timeout, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => resolve(error ? null : stdout));
+  });
 
-  try {
-    const encoderOutput = execFileSync(ffmpeg, ["-encoders"], {
-      timeout: 5000,
-      encoding: "utf-8",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-
-    const hasVideoToolbox = encoderOutput.includes("h264_videotoolbox");
-    const hasNvenc = encoderOutput.includes("h264_nvenc");
-
-    if (hasVideoToolbox) {
-      return VIDEOTOOLBOX_CONFIG;
-    }
-
-    if (hasNvenc) {
-      // Verify CUDA hwaccel is available
-      try {
-        const hwaccelOutput = execFileSync(ffmpeg, ["-hwaccels"], {
-          timeout: 5000,
-          encoding: "utf-8",
-          stdio: ["ignore", "pipe", "pipe"],
-        });
-        if (hwaccelOutput.includes("cuda")) {
-          return NVENC_CONFIG;
-        }
-      } catch {
-        // cuda check failed, fall through to libx264
-      }
-    }
-  } catch {
-    // Detection failed entirely
+async function detect(): Promise<EncoderConfig | null> {
+  const listed = await run(["-hide_banner", "-encoders"], 10_000);
+  if (listed === null) return null;
+  for (const config of HARDWARE) {
+    if (!listed.includes(config.name)) continue;
+    const works = await run(
+      ["-v", "error", ...(config.hwaccel ? ["-init_hw_device", config.hwaccel] : []), "-f", "lavfi", "-i", "color=s=640x360:r=24:d=0.3", "-vf", "format=yuv420p", "-c:v", config.name, ...config.qualityArgs, "-maxrate", "6M", "-bufsize", "12M", "-f", "null", "-"],
+      10_000,
+    );
+    if (works !== null) return config;
   }
-
   return LIBX264_CONFIG;
+}
+
+const KEY = "__kubby_encoder__";
+
+/** The encoder this machine really has, found out once; null = there is no ffmpeg. */
+export function pickEncoder(): Promise<EncoderConfig | null> {
+  const g = globalThis as Record<string, unknown>;
+  return (g[KEY] ??= detect().then((config) => {
+    if (config) console.log(`[transcode] encoder: ${config.name}`);
+    else delete g[KEY]; // may be installed later
+    return config;
+  })) as Promise<EncoderConfig | null>;
 }

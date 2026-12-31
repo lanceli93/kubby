@@ -1,6 +1,7 @@
 import type { PlaybackDecision } from "./playback-decider";
 import type { EncoderConfig } from "./hw-accel";
-import { isNvdecSupported, getResolutionBitrate } from "./hw-accel";
+import { getLibx264Config, getResolutionBitrate } from "./hw-accel";
+import { videoPath } from "./video-filters";
 
 interface BuildArgs {
   inputPath: string;
@@ -13,15 +14,14 @@ interface BuildArgs {
   sourceVideoWidth?: number | null;
 }
 
-export function buildFfmpegArgs({ inputPath, outputDir, decision, seekToSeconds, encoderConfig, maxWidth, sourceVideoCodec, sourceVideoWidth, forceHevcFmp4 }: BuildArgs & { forceHevcFmp4?: boolean }): string[] {
+export function buildFfmpegArgs({ inputPath, outputDir, decision, seekToSeconds, encoderConfig, maxWidth, sourceVideoCodec, sourceVideoWidth }: BuildArgs): string[] {
   const args: string[] = [];
-  const needsTranscode = decision.videoAction !== "copy";
-
-  // Only use CUDA hardware decode for codecs NVDEC actually supports
-  // (mpeg4/divx/wmv etc. will use CPU decode + NVENC encode)
-  const useCudaDecode = needsTranscode
-    && encoderConfig?.hwaccel === "cuda"
-    && isNvdecSupported(sourceVideoCodec);
+  const copiesVideo = decision.videoAction === "copy";
+  const isHevcCopy = copiesVideo && /^(hevc|h265)$/i.test(sourceVideoCodec ?? "");
+  // MPEG-TS segments only carry H.264; HEVC, AV1 and VP9 need fragmented MP4
+  const fmp4 = copiesVideo && !/^(h264|avc)$/i.test(sourceVideoCodec ?? "h264");
+  const encoder = encoderConfig ?? getLibx264Config();
+  const video = copiesVideo ? null : videoPath({ encoder, codec: sourceVideoCodec ?? null, width: sourceVideoWidth ?? 0, maxWidth: maxWidth ?? 0, hdr: null });
 
   // Fix timestamps and discard corrupt frames (helps AVI/MPEG4 containers
   // that lack proper timestamps or produce garbage after imprecise seeking)
@@ -36,12 +36,10 @@ export function buildFfmpegArgs({ inputPath, outputDir, decision, seekToSeconds,
   }
 
   // Hardware acceleration input flags (before -i)
-  if (useCudaDecode) {
-    // Full GPU pipeline: NVDEC decode → GPU memory → scale_cuda → NVENC encode
-    args.push("-hwaccel", "cuda", "-hwaccel_output_format", "cuda");
-  }
+  if (video) args.push(...video.input);
 
-  args.push("-i", inputPath);
+  // Left to choose, ffmpeg adds a text subtitle as a second playlist, and players stop at it
+  args.push("-i", inputPath, "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn");
 
   // Normalize output timestamps from 0 after seeking
   if (seekToSeconds && seekToSeconds > 0) {
@@ -52,33 +50,11 @@ export function buildFfmpegArgs({ inputPath, outputDir, decision, seekToSeconds,
   if (decision.videoAction === "copy") {
     args.push("-c:v", "copy");
     // Apple HLS requires hvc1 tag for HEVC (FFmpeg defaults to hev1)
-    if (forceHevcFmp4) {
+    if (isHevcCopy) {
       args.push("-tag:v", "hvc1");
     }
   } else {
-    const enc = encoderConfig;
-    if (!enc || enc.name === "libx264") {
-      args.push("-threads", "0");
-    }
-
-    // Build video filter chain
-    const vfParts: string[] = [];
-
-    // Scale filter — use scale_cuda when frames are in GPU memory
-    if (maxWidth && maxWidth > 0) {
-      if (useCudaDecode) {
-        vfParts.push(`scale_cuda='min(${maxWidth},iw)':-2`);
-      } else {
-        vfParts.push(`scale='min(${maxWidth},iw)':-2`);
-      }
-    }
-
-    if (vfParts.length > 0) {
-      args.push("-vf", vfParts.join(","));
-    }
-
-    // Encoder + quality args
-    args.push("-c:v", enc?.name ?? "libx264", ...(enc?.qualityArgs ?? ["-preset", "ultrafast", "-crf", "23"]));
+    args.push("-vf", video!.filters, "-c:v", encoder.name, ...encoder.qualityArgs);
 
     // Force IDR keyframes every 2s (first at t=0) so HLS playback begins
     // immediately without black/corrupt frames, and segments stay short.
@@ -86,9 +62,7 @@ export function buildFfmpegArgs({ inputPath, outputDir, decision, seekToSeconds,
     // which makes segments oversized and seeking coarse.
     args.push("-force_key_frames", "expr:gte(t,n_forced*2)");
 
-    // Dynamic bitrate based on effective output resolution
-    const effectiveWidth = (maxWidth && maxWidth > 0) ? maxWidth : (sourceVideoWidth ?? 1920);
-    const { maxrate, bufsize } = getResolutionBitrate(effectiveWidth);
+    const { maxrate, bufsize } = getResolutionBitrate(video!.width);
     args.push("-maxrate", maxrate, "-bufsize", bufsize);
   }
 
@@ -98,7 +72,8 @@ export function buildFfmpegArgs({ inputPath, outputDir, decision, seekToSeconds,
   } else if (decision.audioAction === "copy") {
     args.push("-c:a", "copy");
   } else {
-    args.push("-c:a", "aac", "-b:a", "192k");
+    // "5.1(side)", what most AC3 has, becomes an AAC layout browsers refuse
+    args.push("-c:a", "aac", "-b:a", "192k", "-af", "aformat=channel_layouts=5.1|stereo|mono");
   }
 
   // MPEG-TS muxer adds a 1.4s delay to all timestamps by default (muxdelay).
@@ -107,8 +82,7 @@ export function buildFfmpegArgs({ inputPath, outputDir, decision, seekToSeconds,
   args.push("-muxdelay", "0");
 
   // HLS output — short first segment for faster playback start
-  // Apple HLS spec requires HEVC in fMP4 segments (not MPEG-TS)
-  if (forceHevcFmp4) {
+  if (fmp4) {
     args.push(
       "-f", "hls",
       "-hls_time", "6",

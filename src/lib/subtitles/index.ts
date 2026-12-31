@@ -1,13 +1,14 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { movies, movieDiscs } from "@/lib/db/schema";
+import { movies, movieDiscs, tvEpisodes } from "@/lib/db/schema";
 
 export * from "./types";
 export { discoverSubtitles, discoverExternalSubtitles, discoverEmbeddedSubtitles, parseSubtitleTokens } from "./discover";
-export { getSubtitleVttPath, removeSubtitleCache, decodeSubtitleBytes } from "./convert";
+export { attachedFonts, getSubtitlePath, removeSubtitleCache, subtitleStretch, decodeSubtitleBytes } from "./convert";
 
-export interface MovieVideoContext {
-  movieId: string;
+export interface VideoContext {
+  domain: "movies" | "tv/episodes";
+  id: string;
   discNumber: number;
   videoPath: string;
   /** Not multi-disc — any subtitle in the folder belongs to this video. */
@@ -18,7 +19,7 @@ export interface MovieVideoContext {
  * Resolve the video file for ?disc=N exactly like /api/movies/[id]/stream
  * (unknown disc falls back to the main file). Null if the movie doesn't exist.
  */
-export function resolveMovieVideo(movieId: string, discParam: string | null): MovieVideoContext | null {
+export function resolveMovieVideo(movieId: string, discParam: string | null): VideoContext | null {
   const movie = db.select().from(movies).where(eq(movies.id, movieId)).get();
   if (!movie) return null;
 
@@ -35,9 +36,16 @@ export function resolveMovieVideo(movieId: string, discParam: string | null): Mo
     else discNumber = 1; // serving the main file, so use its streams too
   }
   return {
-    movieId,
+    domain: "movies",
+    id: movieId,
     discNumber,
     videoPath,
     singleVideoFolder: (movie.discCount ?? 1) <= 1,
   };
+}
+
+/** Episodes share a folder, so only names tell whose a subtitle is. */
+export function resolveEpisodeVideo(id: string): VideoContext | null {
+  const episode = db.select().from(tvEpisodes).where(eq(tvEpisodes.id, id)).get();
+  return episode ? { domain: "tv/episodes", id, discNumber: 1, videoPath: episode.filePath, singleVideoFolder: false } : null;
 }
