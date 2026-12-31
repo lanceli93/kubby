@@ -13,7 +13,8 @@ Step-by-step process for packaging, testing, and publishing a new Kubby release.
 
 **Verify gates both releases**: if a check fails, no installer, no draft release and no Docker image
 is made. `release.yml` skips it only when run by hand for a single platform. When it fails on a tag,
-fix it on main, then delete the tag (`git push origin :v{x.y.z}`) and set it again; nothing was published.
+fix it on main, then delete the tag (`git push origin :v{x.y.z}`) and set it again. The two workflows
+verify on their own: look at both, one may have gone through.
 Step 1 below runs it before there is a tag, so that is where a failure should show up.
 
 ## Release Steps
