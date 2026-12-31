@@ -28,6 +28,8 @@ const IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".bmp"];
 
 // Junk directories to skip when walking a show tree.
 const SKIP_DIRS = new Set(["@eaDir", "#recycle", ".thumbnails", ".stills"]);
+/** Release folders hold a short piece of the episode in here, under the same number. */
+const SAMPLES = /^samples?$/i;
 
 /** Zero-pad a number to 2 digits (matches the scraper's still-file naming). */
 function pad2(n: number): string {
@@ -126,7 +128,7 @@ function walkVideos(root: string): WalkedVideo[] {
       const name = entry.name;
       if (name.startsWith(".")) continue; // dotfile / dot-directory
       if (entry.isDirectory()) {
-        if (SKIP_DIRS.has(name)) continue;
+        if (SKIP_DIRS.has(name) || SAMPLES.test(name)) continue;
         walk(path.join(dir, name));
         continue;
       }
@@ -329,6 +331,9 @@ export async function scanTvShowLibrary(
       new Set(plan.episodes.map((e) => e.parsed.seasonNumber))
     ).sort((a, b) => a - b);
 
+    // Two files for one episode are one episode
+    const numbers = new Set(plan.episodes.map(({ parsed }) => `${parsed.seasonNumber}:${parsed.episodeNumber}`));
+
     // ── NFO / scrape ────────────────────────────────────────────
     let nfoPath = path.join(showDir, "tvshow.nfo");
     let scrapedActorBios: ScrapedActorBio[] | undefined;
@@ -433,7 +438,7 @@ export async function scanTvShowLibrary(
       imdbId: nfoData.imdbId || null,
       tvdbId: nfoData.tvdbId || null,
       seasonCount: distinctSeasons.length,
-      episodeCount: plan.episodes.length,
+      episodeCount: numbers.size,
       tags: JSON.stringify(nfoData.tags),
       mediaLibraryId: library.id,
     };
@@ -443,7 +448,7 @@ export async function scanTvShowLibrary(
     if (existingShow) {
       const fromDisk = {
         posterPath: posterRelative, posterMtime, posterBlur, fanartPath: fanartRelative, fanartMtime,
-        nfoPath: null, seasonCount: distinctSeasons.length, episodeCount: plan.episodes.length,
+        nfoPath: null, seasonCount: distinctSeasons.length, episodeCount: numbers.size, mediaLibraryId: library.id,
       };
       db.update(tvShows).set(keepsText ? fromDisk : showData).where(eq(tvShows.id, showId)).run();
     } else {
@@ -502,7 +507,7 @@ export async function scanTvShowLibrary(
         premiereDate: seasonAirDate,
         year: airYear,
         tmdbId: null as string | null,
-        episodeCount: plan.episodes.filter((e) => e.parsed.seasonNumber === seasonNumber).length,
+        episodeCount: [...numbers].filter((n) => n.startsWith(`${seasonNumber}:`)).length,
       };
 
       if (existingSeason) {
