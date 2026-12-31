@@ -171,7 +171,7 @@ pipeline, auth, i18n) is reused, not forked.
   and returns the first in-progress-or-unwatched episode per show. **TV keeps
   scraper/NFO** (unlike photos/music) — it uses `<tvshow>`/`<episodedetails>` NFO +
   TMDB `/tv` endpoints. TMDB is asked only by the scan that creates `tvshow.nfo`; an episode takes
-  its NFO, then TMDB, then **what is stored**, so a later scan must never write fallbacks over it. The video player is shared with cinema via a `basePath` option
+  its NFO, then TMDB, then **what is stored**, so a later scan must never write fallbacks over it. A renamed file keeps its episode row (found by season and number); a second file for an episode is skipped and reported. The video player is shared with cinema via a `basePath` option
   on `usePlaybackSession`/`useProgressSave` (`/api/tv/episodes/{id}` vs
   `/api/movies/{id}`); the transcode pipeline (`decidePlayback`/`transcode-manager`) is
   domain-agnostic.

@@ -168,6 +168,7 @@
     "skipReasonNoNfo": "No metadata file (NFO) found",
     "skipReasonNoVideo": "No video files found",
     "skipReasonNfoParseFailed": "Metadata file parse error",
+    "skipReasonDuplicateEpisode": "Second file for the same episode",
     "editLibrary": "Edit Library",
     "editMetadata": "Edit Metadata",
     "editImage": "Edit Image",

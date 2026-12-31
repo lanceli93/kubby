@@ -43,6 +43,7 @@ Exit code 0: nothing new is broken. 1: a check failed. 2: the app could not be d
 - **Go the way a person goes.** Opening `/movies/{id}/play` directly gives Back nowhere to go.
   The API may prepare and confirm, it does not replace the click under test.
 - **Look at what is stored**, not only at what is shown: reload, or ask the server.
+- **A call that answers 200 may still have failed.** Scans report errors inside the stream: use `me.scan(id)`, which wants the scan to go through.
 - **A check that was never red proves nothing.** Break the code on purpose, see it fail for that
   reason, restore the code. Do this for every new check.
 - **Never weaken a check to make it green.** A real bug goes into `docs/bugs.md` and gets

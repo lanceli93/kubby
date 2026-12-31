@@ -88,6 +88,7 @@ export function GlobalScanBar() {
                         {item.reason === 'no_nfo' && tHome("skipReasonNoNfo")}
                         {item.reason === 'no_video' && tHome("skipReasonNoVideo")}
                         {item.reason === 'nfo_parse_error' && tHome("skipReasonNfoParseFailed")}
+                        {item.reason === 'duplicate_episode' && tHome("skipReasonDuplicateEpisode")}
                       </span>
                     </div>
                   ))}

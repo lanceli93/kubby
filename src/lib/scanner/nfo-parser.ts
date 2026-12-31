@@ -232,13 +232,24 @@ export interface EpisodeNfoData {
   tmdbId?: string;
 }
 
+/** The text of an element, also of one with attributes; nothing for one with markup inside. */
+function textOf(v: unknown): string | undefined {
+  if (typeof v === "string") return v || undefined;
+  const o = v as Record<string, unknown> | null;
+  if (!o || typeof o !== "object" || Object.keys(o).some((k) => k !== "#text" && !k.startsWith("@_"))) return undefined;
+  return textOf(o["#text"]);
+}
+
+/** The NFO of an episode. A file with several episodes has a block for each: the first counts. */
 export function parseEpisodeNfo(xml: string): EpisodeNfoData {
   const parser = new XMLParser({
     ignoreAttributes: false,
     attributeNamePrefix: "@_",
+    parseTagValue: false, // "007" and "1.10" are titles, not numbers
+    htmlEntities: true,
   });
   const parsed = parser.parse(xml);
-  const episode = parsed.episodedetails;
+  const episode = ensureArray(parsed.episodedetails)[0];
 
   if (!episode) {
     throw new Error("No <episodedetails> element found in NFO");
@@ -256,9 +267,9 @@ export function parseEpisodeNfo(xml: string): EpisodeNfoData {
   if (!tmdbId && episode.tmdbid) tmdbId = String(episode.tmdbid);
 
   return {
-    title: episode.title ? String(episode.title) : undefined,
-    overview: episode.plot ? String(episode.plot) : undefined,
-    airDate: episode.aired ? String(episode.aired) : undefined,
+    title: textOf(episode.title),
+    overview: textOf(episode.plot),
+    airDate: textOf(episode.aired),
     season: episode.season !== undefined ? parseInt(String(episode.season), 10) : undefined,
     episode: episode.episode !== undefined ? parseInt(String(episode.episode), 10) : undefined,
     communityRating: episode.rating ? parseFloat(String(episode.rating)) : undefined,

@@ -438,8 +438,14 @@ export async function scanTvShowLibrary(
       mediaLibraryId: library.id,
     };
 
+    // Without an NFO only the disk has news: what TMDB gave once or somebody typed in stays, the cast too
+    const keepsText = !nfoPath && !!existingShow;
     if (existingShow) {
-      db.update(tvShows).set(showData).where(eq(tvShows.id, showId)).run();
+      const fromDisk = {
+        posterPath: posterRelative, posterMtime, posterBlur, fanartPath: fanartRelative, fanartMtime,
+        nfoPath: null, seasonCount: distinctSeasons.length, episodeCount: plan.episodes.length,
+      };
+      db.update(tvShows).set(keepsText ? fromDisk : showData).where(eq(tvShows.id, showId)).run();
     } else {
       db.insert(tvShows).values(showData).run();
     }
@@ -526,7 +532,22 @@ export async function scanTvShowLibrary(
       const fileSize = stat.size;
       const dateModified = Math.floor(stat.mtimeMs);
 
-      const existingEp = db.select().from(tvEpisodes).where(eq(tvEpisodes.filePath, file)).get();
+      let existingEp = db.select().from(tvEpisodes).where(eq(tvEpisodes.filePath, file)).get();
+      const sameNumber = db
+        .select()
+        .from(tvEpisodes)
+        .where(and(eq(tvEpisodes.seasonId, seasonId), eq(tvEpisodes.episodeNumber, parsed.episodeNumber)))
+        .get();
+      if (sameNumber && sameNumber.id !== existingEp?.id) {
+        // An episode has one file. If the known one is still there, this is a second copy;
+        // if it is gone, the file was renamed or replaced and the episode moves on to it.
+        if (existingEp || fs.existsSync(sameNumber.filePath)) {
+          console.warn(`Skipped ${file}: ${sameNumber.filePath} is the same episode`);
+          skipped.push({ name: path.basename(file), reason: "duplicate_episode" });
+          continue;
+        }
+        existingEp = sameNumber;
+      }
 
       // Incremental skip: same size + mtime → reuse probe-derived fields and
       // skip the (expensive) re-probe, but still fix up season/show links.
@@ -657,7 +678,7 @@ export async function scanTvShowLibrary(
     }
 
     // ── Cast → tvPeople / tvShowPeople ─────────────────────────
-    db.delete(tvShowPeople).where(eq(tvShowPeople.showId, showId)).run();
+    if (!keepsText) db.delete(tvShowPeople).where(eq(tvShowPeople.showId, showId)).run();
 
     const actorBioMap = new Map<string, ScrapedActorBio>();
     for (const bio of scrapedActorBios ?? []) actorBioMap.set(bio.name, bio);
