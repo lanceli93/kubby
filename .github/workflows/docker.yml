@@ -16,7 +16,14 @@ permissions:
   packages: write
 
 jobs:
+  # The image is public the moment it is pushed: no draft, so check first
+  verify:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/verify.yml
+
   build:
+    needs: verify
     runs-on: ubuntu-latest
 
     steps:

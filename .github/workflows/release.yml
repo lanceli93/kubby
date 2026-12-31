@@ -41,8 +41,16 @@ jobs:
             echo 'matrix={"include":[{"os":"windows-latest","platform":"win-x64","artifact_name":"KubbySetup.exe"}]}' >> $GITHUB_OUTPUT
           fi
 
+  # No installer from an app that does not work. A test of one platform's packaging goes without.
+  verify:
+    if: github.event_name == 'push' || inputs.platform == 'all'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/verify.yml
+
   build:
-    needs: setup
+    needs: [setup, verify]
+    if: ${{ !failure() && !cancelled() }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.setup.outputs.matrix) }}
