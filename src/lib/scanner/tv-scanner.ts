@@ -13,7 +13,7 @@ import {
   tvMediaStreams,
 } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
-import { parseTvShowNfo, type TvShowNfoData } from "./nfo-parser";
+import { parseEpisodeNfo, parseTvShowNfo, type EpisodeNfoData, type TvShowNfoData } from "./nfo-parser";
 import { probeVideo } from "./probe";
 import { scrapeTvShow, type ScrapedActorBio, type ScrapedSeason, type ScrapedEpisode } from "@/lib/scraper";
 import { parseFolderPaths } from "@/lib/folder-paths";
@@ -146,6 +146,18 @@ function findFileByPattern(dir: string, pattern: string, extensions: string[]): 
     if (fs.existsSync(filePath)) return filePath;
   }
   return null;
+}
+
+/** The NFO beside an episode's file, with the same name; null without one or when it cannot be read. */
+function readEpisodeNfo(file: string): { path: string; data: EpisodeNfoData } | null {
+  const nfo = file.slice(0, -path.extname(file).length) + ".nfo";
+  if (!fs.existsSync(nfo)) return null;
+  try {
+    return { path: nfo, data: parseEpisodeNfo(fs.readFileSync(nfo, "utf-8")) };
+  } catch (e) {
+    console.warn(`Failed to parse ${nfo}:`, (e as Error).message);
+    return null;
+  }
 }
 
 // ─── TV person resolution (isolated from cinema `people`) ──────
@@ -455,32 +467,33 @@ export async function scanTvShowLibrary(
       const seasonId = existingSeason?.id || uuidv4();
       seasonIdByNumber.set(seasonNumber, seasonId);
 
-      // Season poster (relative to showDir) + blur, when scraped one exists.
+      // TMDB answers only for the scan that creates tvshow.nfo. Later scans keep
+      // what is stored, and find the poster where that scan put it.
       let seasonPosterRel: string | null = null;
       let seasonPosterMtime: number | null = null;
       let seasonPosterBlur: string | null = null;
-      if (scraped?.posterPath) {
-        const abs = path.join(showDir, scraped.posterPath);
-        if (fs.existsSync(abs)) {
-          seasonPosterRel = scraped.posterPath;
-          seasonPosterMtime = getFileMtime(abs);
-          seasonPosterBlur = await generateBlurDataURL(abs);
-        }
+      const posterName = scraped?.posterPath ?? `season${pad2(seasonNumber)}-poster.jpg`;
+      const posterAbs = path.join(showDir, posterName);
+      if (fs.existsSync(posterAbs)) {
+        seasonPosterRel = posterName;
+        seasonPosterMtime = getFileMtime(posterAbs);
+        seasonPosterBlur = await generateBlurDataURL(posterAbs);
       }
 
       const defaultTitle = seasonNumber === 0 ? "Specials" : `Season ${seasonNumber}`;
-      const airYear = scraped?.airDate ? parseInt(scraped.airDate.split("-")[0], 10) || null : null;
+      const seasonAirDate = scraped?.airDate || existingSeason?.premiereDate || null;
+      const airYear = seasonAirDate ? parseInt(seasonAirDate.split("-")[0], 10) || null : null;
 
       const seasonData = {
         id: seasonId,
         showId,
         seasonNumber,
-        title: scraped?.name || defaultTitle,
-        overview: scraped?.overview || null,
+        title: scraped?.name || existingSeason?.title || defaultTitle,
+        overview: scraped?.overview || existingSeason?.overview || null,
         posterPath: seasonPosterRel,
         posterMtime: seasonPosterMtime,
         posterBlur: seasonPosterBlur,
-        premiereDate: scraped?.airDate || null,
+        premiereDate: seasonAirDate,
         year: airYear,
         tmdbId: null as string | null,
         episodeCount: plan.episodes.filter((e) => e.parsed.seasonNumber === seasonNumber).length,
@@ -501,6 +514,7 @@ export async function scanTvShowLibrary(
 
       const seasonId = seasonIdByNumber.get(parsed.seasonNumber)!;
       const scrapedEp = scrapedEpisodeMap.get(`${parsed.seasonNumber}:${parsed.episodeNumber}`);
+      const episodeNfo = readEpisodeNfo(file);
 
       let stat: fs.Stats;
       try {
@@ -561,8 +575,9 @@ export async function scanTvShowLibrary(
       const runtimeSeconds = unchanged
         ? existingEp!.runtimeSeconds
         : (probeResult?.durationSeconds ?? null);
-      const runtimeMinutes = scrapedEp?.runtime
-        ? scrapedEp.runtime
+      const statedRuntime = episodeNfo?.data.runtimeMinutes || scrapedEp?.runtime;
+      const runtimeMinutes = statedRuntime
+        ? statedRuntime
         : (unchanged
             ? existingEp!.runtimeMinutes
             : (probeResult?.durationSeconds ? Math.floor(probeResult.durationSeconds / 60) : null));
@@ -576,15 +591,16 @@ export async function scanTvShowLibrary(
         episodeNumber: parsed.episodeNumber,
         episodeNumberEnd: parsed.episodeNumberEnd ?? null,
         absoluteNumber: null as number | null,
-        title: scrapedEp?.name || `Episode ${parsed.episodeNumber}`,
-        overview: scrapedEp?.overview || null,
+        // The NFO beside the file, then TMDB (first scan only), then what is stored
+        title: episodeNfo?.data.title || scrapedEp?.name || existingEp?.title || `Episode ${parsed.episodeNumber}`,
+        overview: episodeNfo?.data.overview || scrapedEp?.overview || existingEp?.overview || null,
         filePath: file,
-        nfoPath: null as string | null,
+        nfoPath: episodeNfo ? path.relative(showDir, episodeNfo.path) : null,
         stillPath: stillRel,
         stillMtime,
         stillBlur,
-        airDate: scrapedEp?.airDate || null,
-        communityRating: scrapedEp?.voteAverage ?? null,
+        airDate: episodeNfo?.data.airDate || scrapedEp?.airDate || existingEp?.airDate || null,
+        communityRating: episodeNfo?.data.communityRating || (scrapedEp?.voteAverage ?? existingEp?.communityRating ?? null),
         runtimeSeconds,
         runtimeMinutes,
         videoCodec,
@@ -597,7 +613,7 @@ export async function scanTvShowLibrary(
         fileSize,
         formatName,
         dateModified,
-        tmdbId: null as string | null,
+        tmdbId: episodeNfo?.data.tmdbId ?? existingEp?.tmdbId ?? null,
       };
 
       if (existingEp) {

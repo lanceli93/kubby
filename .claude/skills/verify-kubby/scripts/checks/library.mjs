@@ -53,7 +53,7 @@ export const tv = [
   ["episodes have the titles of their NFO files, also after a second scan", async ({ me, show, libraries }) => {
     await me.api(`/api/libraries/${libraries.tvshow}/scan`, { method: "POST" });
     same((await me.get(`/api/tv/${show.id}`)).seasons.flatMap((s) => s.episodes.map((e) => e.title)), EXPECT.episodes, "episode titles");
-  }, { bug: "A second scan of a TV library wipes", error: 'got ["Episode 1","Episode 2","Episode 1"]' }],
+  }],
   ["a second scan keeps what TMDB gave", async ({ me }) => {
     same((await me.api("/api/settings/scraper", { method: "PUT", data: { tmdbApiKey: "verify-key" } })).status, 200, "saving the TMDB key");
     const { id } = (await me.api("/api/libraries", { method: "POST", data: { name: "V Online", type: "tvshow", folderPaths: [path.join(WORK, "library/tv-online")], scraperEnabled: true } })).body;

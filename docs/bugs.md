@@ -20,11 +20,11 @@ Each entry: symptom → root cause → affected code → suggested fix.
 - **Suggested fix**: play photo videos through `src/lib/playback/` like films (the browser says what it decodes), or tell the two cases apart and transcode in the second.
 
 
-## A second scan of a TV library wipes the titles, texts, dates and ratings of episodes
-- **Symptom**: after another scan every episode is called "Episode N" and has no text, air date or rating. Loses data. Proven on 2026-12-31 by storing them, scanning, and reading them back.
-- **Root cause**: only the scan that creates `tvshow.nfo` asks TMDB, so later scans have no `scrapedEp`, and the update writes the fallbacks over what is stored. Episode NFO files, which could give them back, are never read: `parseEpisodeNfo()` has had no caller since the TV domain was added, although the README says they are used.
-- **Affected code**: `episodeData` in `src/lib/scanner/tv-scanner.ts`; `parseEpisodeNfo()` in `src/lib/scanner/nfo-parser.ts`.
-- **Suggested fix**: for each of the four fields take TMDB, then the episode's NFO, then what is stored, then the fallback.
+## Episodes added to a known show get no titles or texts from TMDB
+- **Symptom**: a new episode or season of a show scanned earlier stays "Episode N". The same when TMDB failed for a season in the first scan.
+- **Root cause**: TMDB is asked only while `tvshow.nfo` does not exist.
+- **Affected code**: the condition before `scrapeTvShow()` in `src/lib/scanner/tv-scanner.ts`.
+- **Suggested fix**: ask for a season when one of its episodes on disk has nothing stored. Until then: delete the show's `tvshow.nfo` and scan again.
 
 ## Closing the tab loses the position
 - **Symptom**: closing or reloading the player's tab forgets up to 10 seconds of watching; right after a jump the new place is lost altogether.
