@@ -214,7 +214,7 @@ export function computeAgeAtRelease(
 
 export type ScanProgress = { current: number; total: number; title: string };
 
-export type SkipReason = 'no_nfo' | 'no_video' | 'nfo_parse_error';
+export type SkipReason = 'no_nfo' | 'no_video' | 'nfo_parse_error' | 'duplicate_episode';
 export interface SkippedFolder { name: string; reason: SkipReason }
 
 export interface ScanResult {

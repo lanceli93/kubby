@@ -168,6 +168,7 @@
     "skipReasonNoNfo": "未找到元数据文件 (NFO)",
     "skipReasonNoVideo": "未找到视频文件",
     "skipReasonNfoParseFailed": "元数据文件解析错误",
+    "skipReasonDuplicateEpisode": "同一集有多个文件",
     "editLibrary": "编辑媒体库",
     "editMetadata": "编辑元数据",
     "editImage": "编辑封面",
