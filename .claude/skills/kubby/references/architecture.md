@@ -71,7 +71,7 @@ kubby/
 │   │   │   ├── movie-card.tsx            # Poster card (180x270, responsive prop for mobile grid)
 │   │   │   ├── bookmark-card.tsx         # Bookmark thumbnail card (320px, hover ambilight glow)
 │   │   │   └── frame-scrubber.tsx        # Frame browser panel (two-column: preview+overlay/form, screenshot to gallery)
-│   │   ├── home/                         # hero-mosaic.tsx + ambient-field.tsx (TV home; film home is src/liquid/wall)
+│   │   ├── home/                         # hero-mosaic.tsx (only its preferences page; homes are src/liquid/wall)
 │   │   ├── recommend/                    # 今晚看什么: recommend-page.tsx (shell: filters/pool/hand/draw), filter-bar.tsx, scene-types.ts (scene contract + draw protocol), vortex-scene.tsx (default), tabletop-scene.tsx, card-faces.tsx (shared hand-card faces), ambient-backdrop.tsx, recommend-api.ts, recommend.css
 │   │   ├── people/person-card.tsx        # Person card (sm/md/lg sizes)
 │   │   ├── library/

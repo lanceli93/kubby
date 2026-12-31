@@ -912,8 +912,6 @@ function finalReport(outputDir: string) {
   for (const entry of entries) {
     const fullPath = path.join(outputDir, entry.name);
     if (entry.isDirectory()) {
-      let dirSize = 0;
-      calcSize(fullPath);
       console.log(`    ${entry.name}/`);
     } else {
       const size = fs.statSync(fullPath).size;

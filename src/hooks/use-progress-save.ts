@@ -26,8 +26,10 @@ function fireProgressSave(basePath: string, seconds: number, disc?: number, coun
 export function useProgressSave({ basePath, currentDisc, isPlaying, getRealTime }: UseProgressSaveOptions) {
   const isPlayingRef = useRef(isPlaying);
   const currentDiscRef = useRef(currentDisc);
-  isPlayingRef.current = isPlaying;
-  currentDiscRef.current = currentDisc;
+  useEffect(() => {
+    isPlayingRef.current = isPlaying;
+    currentDiscRef.current = currentDisc;
+  }, [isPlaying, currentDisc]);
 
   // Play counting: one playback session = one play. Sessions are keyed by
   // basePath, so navigating to another episode in the same mounted player

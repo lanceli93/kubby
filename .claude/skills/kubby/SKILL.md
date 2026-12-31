@@ -134,6 +134,7 @@ npm run dev                    # Dev server at localhost:3000 (bare `next dev`, 
 npm run build                  # Production build (standalone)
 npx drizzle-kit push           # Push schema changes to DB (local dev only)
 npx tsc --noEmit               # Type check without emitting
+npm run lint -- --quiet        # Errors only; GitHub runs types, lint and build on every push (.github/workflows/check.yml)
 npm run verify -- --build      # Drive the built app in a browser: every domain, playback, access (skill verify-kubby)
 npx tsx scripts/package.ts     # Package for current platform
 ```

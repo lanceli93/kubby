@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Not ours, or only on one machine:
+    "public/vendor/**",
+    "data/**",
+    ".verify/**",
   ]),
 ]);
 

@@ -100,7 +100,7 @@ Read the two READMEs before touching either; they hold the API, tokens and rules
 
 ## Retired
 Home hero mosaic for films/people, Cover Flow for films, genre rows, favourites browser,
-film-side tilt cards. `hero-mosaic.tsx`, `poster-wall.tsx`, `ambient-field.tsx`,
+film-side tilt cards, the TV hero with its ambient light. `hero-mosaic.tsx`, `poster-wall.tsx`,
 `tilt-card.tsx`, `tier-fx.*` stay because TV / Music (and the DOM fallback) use them.
 `/api/movies/hero-wall`, `/api/people/hero-wall` and their config columns have no caller
 now; kept until the user decides whether the mosaic returns as a screensaver.

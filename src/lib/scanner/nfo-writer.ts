@@ -273,7 +273,7 @@ export function writeActorsToNfo(
 ): void {
   if (actors.length === 0) return;
 
-  let content = fs.readFileSync(nfoPath, "utf-8");
+  const content = fs.readFileSync(nfoPath, "utf-8");
 
   const closingTag = "</movie>";
   const insertIndex = content.lastIndexOf(closingTag);
