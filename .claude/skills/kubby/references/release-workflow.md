@@ -8,6 +8,13 @@ Step-by-step process for packaging, testing, and publishing a new Kubby release.
 |----------|------|---------|--------|
 | Release | `.github/workflows/release.yml` | `v*` tag push or `workflow_dispatch` | macOS DMG (Apple Silicon arm64 only — Intel x64 dropped after v0.8.0) + Windows exe → GitHub Release (draft) |
 | Docker | `.github/workflows/docker.yml` | `v*` tag push or `workflow_dispatch` | `ghcr.io/lanceli93/kubby:{version}` (amd64) |
+| Verify | `.github/workflows/verify.yml` | called by both above; by hand from the Actions page | `npm run verify` in a browser, about 5 minutes; pictures and report as artifact `verify` |
+| Check | `.github/workflows/check.yml` | every push | types, lint, build |
+
+**Verify gates both releases**: if a check fails, no installer, no draft release and no Docker image
+is made. `release.yml` skips it only when run by hand for a single platform. When it fails on a tag,
+fix it on main, then delete the tag (`git push origin :v{x.y.z}`) and set it again; nothing was published.
+Step 1 below runs it before there is a tag, so that is where a failure should show up.
 
 ## Release Steps
 
@@ -24,7 +31,7 @@ gh run list --workflow=release.yml --limit 1
 gh run watch <run-id> --exit-status
 ```
 
-If a build fails, check logs with `gh run view <run-id> --log-failed`, fix the issue, push, and re-trigger.
+If a build fails, check logs with `gh run view <run-id> --log-failed`, fix the issue, push, and re-trigger. A failed Verify names the check in the annotations of the run.
 
 ### 2. User testing
 
