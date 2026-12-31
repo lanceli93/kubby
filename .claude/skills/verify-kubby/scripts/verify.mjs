@@ -79,6 +79,7 @@ try {
       results.push({ feature, name, state, seconds: (Date.now() - from) / 1000, error, bug: known?.bug });
       console.log(`${state.padEnd(6)} ${feature}: ${name} (${((Date.now() - from) / 1000).toFixed(1)} s)`);
       if (error) console.log(`       ${error}${state === "known" ? `\n       docs/bugs.md: ${known.bug}` : ""}`);
+      if (process.env.GITHUB_ACTIONS && (state === "FAIL" || state === "fixed?")) console.log(`::error title=${`${feature}: ${name}`.replace(/:/g, "%3A").replace(/,/g, "%2C")}::${(error ?? "a known bug seems fixed: remove its mark").replace(/%/g, "%25").replace(/\n/g, "%0A")}`);
       if (state === "fixed?") console.log(`       this known bug no longer happens: remove its mark in checks/ and its entry in docs/bugs.md ("${known.bug}")`);
       await world.me.page.goto("about:blank");
     }
@@ -88,6 +89,7 @@ try {
 } catch (e) {
   code = 2;
   console.error(`could not drive the app: ${e.message}\nserver log: ${LOG}`);
+  if (process.env.GITHUB_ACTIONS) console.log(`::error title=could not drive the app::${e.message.slice(0, 1500).replace(/%/g, "%25").replace(/\n/g, "%0A")}`);
 } finally {
   await browser?.close();
   if (has("--keep")) console.log(`still running: ${BASE} (${ADMIN.username} / ${ADMIN.password}); stop with --down`);

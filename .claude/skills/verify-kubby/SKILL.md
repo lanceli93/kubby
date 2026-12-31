@@ -18,6 +18,9 @@ npm run verify -- --help
 
 Needs `ffmpeg` with libx264 and libx265, and once `npx playwright install chromium`.
 
+**When:** on your own machine before a merge into main; GitHub runs it before every release
+(`.github/workflows/verify.yml`), not on every push.
+
 ## Doctor
 
 `npm run verify -- --doctor` says why a checkout cannot be driven: no build, a build older than

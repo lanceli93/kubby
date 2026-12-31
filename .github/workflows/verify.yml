@@ -1,0 +1,40 @@
+name: Verify
+
+# The built app, used in a browser (skill verify-kubby). Called before anything is released; by hand from the Actions page.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "25" # as in release.yml
+          cache: npm
+      - run: npm ci
+      - name: Install ffmpeg and Chromium
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq ffmpeg
+          npx playwright install --with-deps chromium
+      - name: Use the app
+        run: npm run verify -- --build
+      - name: Keep pictures, report and log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: verify
+          path: |
+            .verify/out
+            .verify/*.log
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
