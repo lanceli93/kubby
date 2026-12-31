@@ -80,14 +80,15 @@ export const tv = [
     await me.scan(id);
     same(await details(), expected, "after the second scan");
   })],
-  ["the NFO of an episode wins, in every field, also when it is edited", async ({ me }) => scraped(me, async ({ id, folder, details }) => {
+  ["the NFO of an episode wins, in every field, also when it is edited", async ({ me }) => scraped(me, async ({ id, folder, details, episodes }) => {
     const nfo = (file, ...blocks) => fs.writeFileSync(path.join(folder, "Season 01", file), blocks.map((b) => `<episodedetails>${b}</episodedetails>`).join("\n"));
     // Two blocks: what Kodi writes for a file with two episodes. A title of digits stays as it is.
-    nfo("Show Beta S01E01.nfo", "<title>007</title><plot>Caf&#233; &amp; bar</plot><aired>2020-02-02</aired><rating>5.5</rating>", "<title>Second half</title>");
+    nfo("Show Beta S01E01.nfo", "<title>007</title><plot>Caf&#233; &amp; bar</plot><aired>2020-02-02</aired><rating>5.5</rating><runtime>47</runtime>", "<title>Second half</title>");
     nfo("Show Beta S01E02.nfo", "<title>Mine</title><plot>Some <b>bold</b> text</plot>");
     await me.scan(id);
     const [one, two] = (await details()).episodes;
     same(one, ["007", "Café & bar", "2020-02-02", 5.5, true], "episode 1");
+    same((await episodes())[0].runtimeMinutes, 47, "its running time");
     ok(two[0] === "Mine" && !String(two[1]).includes("[object"), `episode 2: ${JSON.stringify(two)}`);
     nfo("Show Beta S01E02.nfo", "<title>Edited</title>");
     await me.scan(id);
@@ -104,6 +105,15 @@ export const tv = [
     fs.copyFileSync(at("Show Beta S01E02.mp4"), at("Show Beta S01E02 copy.mp4"));
     await me.scan(id, 1);
     same(await details(), before, "with two files for episode 2");
+    same((await me.get(`/api/tv?libraryId=${id}`))[0].episodeCount, 2, "the number of episodes on the wall");
+    // A sample beside the film of a release is not the episode, whatever its name
+    fs.mkdirSync(at("A/Sample"), { recursive: true });
+    fs.copyFileSync(at("Show Beta S01E02 copy.mp4"), at("A/Sample/show.beta.s01e03.sample.mp4"));
+    fs.renameSync(at("Show Beta S01E02 copy.mp4"), at("Show Beta S01E03.mp4"));
+    await me.scan(id);
+    const all = await episodes();
+    same(all.length, 3, "episodes");
+    ok(!JSON.stringify(await me.get(`/api/tv/episodes/${all[2].id}`)).includes("sample"), "the sample took the place of episode 3");
   })],
   ["a show without NFO keeps what was typed in", async ({ me, show, libraries }) => {
     const file = path.join(WORK, "library/tv", `${EXPECT.show} (2010)`, "tvshow.nfo"), text = fs.readFileSync(file);
@@ -118,6 +128,25 @@ export const tv = [
       fs.writeFileSync(file, text);
       await me.scan(libraries.tvshow);
     }
+  }],
+  ["a show without NFO moves to the library its folder is given to, with its cast", async ({ me }) => {
+    const folder = path.join(WORK, "library", `moving-${Date.now()}`), show = path.join(folder, "Show Gamma (2012)");
+    fs.cpSync(path.join(WORK, "media/tv-online/Show Beta (2015)"), show, { recursive: true });
+    fs.writeFileSync(path.join(show, "tvshow.nfo"), `<tvshow><title>Show Gamma</title><actor><name>Gil Example</name></actor></tvshow>`);
+    const add = async (name, folders) => (await me.api("/api/libraries", { method: "POST", data: { name, type: "tvshow", folderPaths: folders } })).body.id;
+    const empty = fs.mkdtempSync(path.join(WORK, "library/empty-")), from = await add("V From", [empty, folder]);
+    let to;
+    try {
+      await me.scan(from);
+      fs.rmSync(path.join(show, "tvshow.nfo"));
+      await me.api(`/api/libraries/${from}`, { method: "PUT", data: { name: "V From", folderPaths: [empty] } });
+      to = await add("V To", [folder]);
+      await me.scan(to);
+      const moved = await me.get(`/api/tv?libraryId=${to}`);
+      same(names(moved), ["Show Gamma"], "the new library");
+      same(names(await me.get(`/api/tv?libraryId=${from}`)), [], "the old library");
+      ok(JSON.stringify(await me.get(`/api/tv/${moved[0].id}`)).includes("Gil Example"), "the cast is gone");
+    } finally { for (const id of [from, to]) if (id) await me.api(`/api/libraries/${id}`, { method: "DELETE" }); }
   }],
   ["an episode plays and N goes to the next one", async ({ me, episodes }) => {
     await me.page.goto(`/tv/episodes/${episodes[0].id}/play?t=0`);
