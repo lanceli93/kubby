@@ -1,0 +1,40 @@
+name: Check
+
+# Every push: types, lint, build. "npm run verify" (the app in a browser) runs on a developer's machine.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch makes the older run pointless
+concurrency:
+  group: check-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    # Pull requests from this repository were checked when they were pushed
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "25" # as in release.yml
+          cache: npm
+      - run: npm ci
+      # Each one runs even if another failed, so one push shows everything that is wrong
+      - name: Types
+        run: npx tsc --noEmit
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: npm run lint -- --quiet
+      - name: Build
+        if: ${{ !cancelled() }}
+        run: npm run build

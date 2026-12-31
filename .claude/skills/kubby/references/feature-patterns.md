@@ -468,7 +468,7 @@ knowing when extending it:
   counts are computed live in the detail route, never stored. Auto-play-next on the
   player fetches `/api/tv/{showId}`, flattens episodes by (season, episode), and pushes
   the next one on `ended` (guarded to fire once).
-- **Home page mirrors the cinema home** (`app/(main)/tv/page.tsx`): an animated poster
+- **Home page, before the liquid UI** (`tv-hero.tsx` is deleted, `/tv` is `src/liquid/wall` now): an animated poster
   wall (`<TvHero>` wrapping the shared, domain-agnostic `HeroMosaic` — pool from
   `GET /api/tv/hero-wall`, which random-samples shows with a poster/fanart; wall needs
   ≥8 usable shows or it falls back to a single backdrop), a **Media Libraries** row, the
@@ -861,8 +861,8 @@ read-modify-write (not SQLite JSON functions) for reliability.
 
 ## Home hero mosaic wall (movies + people)
 
-> **TV home only now** (`tv-hero.tsx`). The film and people walls below were retired with the
-> liquid UI (`home-hero.tsx`, `people-hero.tsx` deleted); kept as background for the shared renderer.
+> **Retired with the liquid UI**, on films, people and TV (`home-hero.tsx`, `people-hero.tsx`, `tv-hero.tsx`
+> and `ambient-field.tsx` are deleted); kept as background for the shared renderer.
 
 Home page (`src/app/(main)/page.tsx`) had 3 tabs: Home (hero mosaic wall of
 movies + ScrollRows for libraries/continue-watching/favorites), Favorites
