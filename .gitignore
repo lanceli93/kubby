@@ -68,3 +68,6 @@ next-env.d.ts
 # (the raw demo-assets/ authoring tree IS committed; this tarball is derived)
 /demo-assets.tar.gz
 /.targz-fixture/
+
+# verify-kubby: media it makes, its own data directory, screenshots and report
+/.verify/
