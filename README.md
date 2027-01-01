@@ -78,7 +78,7 @@ Actor pages show how old they were in each film, and can sort by it.
 
 ## TV & anime
 
-Point Kubby at a folder of TV series or anime and it parses the `Season NN`/`Specials` folders and `SxxExx` filenames into shows → seasons → episodes, scraping `tvshow.nfo`/`episodedetails` and TMDB for posters, episode stills, and cast. Watched state and resume position are kept per episode, and **Next Up** on the TV home page offers the next one across all your shows. The show list can also be browsed as a full-screen Cover Flow wall.
+Point Kubby at a folder of TV series or anime and it parses the `Season NN`/`Specials` folders and `SxxExx` filenames into shows → seasons → episodes, scraping `tvshow.nfo`/`episodedetails` and TMDB for posters, episode stills, and cast. Watched state and resume position are kept per episode, and **Next Up** on the TV home page offers the next one across all your shows.
 
 ![TV series detail with seasons and episodes](docs/screenshots/tv-detail.webp)
 

@@ -21,6 +21,9 @@ Step 1 below runs it before there is a tag, so that is where a failure should sh
 
 ### 1. Test packaging on all platforms
 
+Without `gh`: push a branch `tmp/package` whose `release.yml` has `branches: ["tmp/package"]` under `push`, read the
+result from the public API, delete the branch afterwards. Nothing is published, that needs a tag.
+
 ```bash
 gh workflow run release.yml --field platform=all
 ```
@@ -70,6 +73,10 @@ gh run watch <run-id> --exit-status
 ```
 
 ### 5. Write release notes
+
+**Before the tag**: write `docs/releases/v{x.y.z}.md` (first line `# v{x.y.z} — Title`, then the notes as below).
+`release.yml` puts it into the draft, so nothing has to be edited on GitHub and the draft only needs "Publish".
+Without that file the draft gets GitHub's own list of commits and is edited as follows.
 
 > **IMPORTANT**: Do NOT use `gh release create` — CI already created a draft release with assets in step 3-4. Using `gh release create` will create a **second** release for the same tag (one with assets, one with notes). Instead, always **edit** the existing draft.
 

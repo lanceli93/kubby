@@ -111,6 +111,23 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      # docs/releases/<tag>.md: first line = title, the rest = notes
+      - name: Release notes
+        id: notes
+        run: |
+          f="docs/releases/$GITHUB_REF_NAME.md"
+          if [ -f "$f" ]; then
+            echo "title=$(head -n 1 "$f" | sed 's/^# *//')" >> "$GITHUB_OUTPUT"
+            tail -n +2 "$f" > "$RUNNER_TEMP/notes.md"
+          else
+            echo "title=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+            echo "generate=true" >> "$GITHUB_OUTPUT"
+            : > "$RUNNER_TEMP/notes.md"
+          fi
+
       - name: Download all artifacts
         uses: actions/download-artifact@v5
         with:
@@ -120,7 +137,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           draft: true
-          generate_release_notes: true
+          name: ${{ steps.notes.outputs.title }}
+          body_path: ${{ runner.temp }}/notes.md
+          generate_release_notes: ${{ steps.notes.outputs.generate == 'true' }}
           files: |
             artifacts/Kubby-arm64.dmg/Kubby-arm64.dmg
             artifacts/KubbySetup.exe/KubbySetup.exe

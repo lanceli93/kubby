@@ -78,7 +78,7 @@ VR 和高码率视频实时转码可能太卡。书签模式不用播放，拖�
 
 ## 剧集与番剧
 
-把 Kubby 指向剧集或番剧文件夹，它会解析 `Season NN`/`Specials` 文件夹和 `SxxExx` 文件名，整理成剧集 → 季 → 单集，并从 `tvshow.nfo`/`episodedetails` 和 TMDB 获取海报、单集剧照和演员。观看状态和续播进度按单集记录，剧集主页的 **Next Up** 会告诉你每部剧接下来看哪一集。剧集列表还可以用全屏的 Cover Flow 海报墙浏览。
+把 Kubby 指向剧集或番剧文件夹，它会解析 `Season NN`/`Specials` 文件夹和 `SxxExx` 文件名，整理成剧集 → 季 → 单集，并从 `tvshow.nfo`/`episodedetails` 和 TMDB 获取海报、单集剧照和演员。观看状态和续播进度按单集记录，剧集主页的 **Next Up** 会告诉你每部剧接下来看哪一集。
 
 ![剧集详情页，按季展示单集](docs/screenshots/tv-detail.webp)
 
