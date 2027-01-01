@@ -368,6 +368,22 @@ export function MusicPlayerProvider({ children }: { children: React.ReactNode })
   );
 }
 
+/**
+ * The player without the hook: for lists and pages that only start something or
+ * want to know what is on. useMusicPlayer re-renders four times a second while
+ * a song plays.
+ */
+export const musicPlayer = {
+  playAlbum,
+  toggle,
+  toggleShuffle,
+  state: getSnapshot,
+  subscribe: (cb: () => void) => {
+    listeners.add(cb);
+    return () => void listeners.delete(cb);
+  },
+};
+
 interface MusicPlayerHook extends PlayerState {
   currentTrack: PlayerTrack | null;
   currentTrackId: string | null;

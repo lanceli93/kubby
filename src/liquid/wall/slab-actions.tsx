@@ -32,8 +32,10 @@ export function SlabActions({ ref, entryAt, actions, onMenu, onPlay }: {
   const entry = hover ? entryAt(hover.index) : null;
   const film = entry && isTitle(entry) ? entry.movie : null;
   const resume = entry?.section === "continue";
-  const start = film?.fresh ? t("play") : tw("resume");
-  const leave = entry ? all(wallOf(entry.kind).watching.leave.label) : "";
+  const can = entry && TILES[entry.kind];
+  const start = film?.fresh || !resume ? t("play") : tw("resume");
+  const watching = entry && wallOf(entry.kind).watching;
+  const leave = watching ? all(watching.leave.label) : "";
   const favorite = film ? !!film.isFavorite : !!entry && !isTitle(entry) && !!entry.person.isFavorite;
 
   useLayoutEffect(() => {
@@ -44,19 +46,19 @@ export function SlabActions({ ref, entryAt, actions, onMenu, onPlay }: {
         return { x: r.offsetLeft + b.offsetLeft, y: r.offsetTop + b.offsetTop, w: b.offsetWidth, h: b.offsetHeight };
       }) : [],
     );
-  }, [hover, resume, film]);
+  }, [hover, resume, film, can]);
 
   const button = "pointer-events-auto grid h-[2.1rem] w-[2.1rem] cursor-pointer place-items-center rounded-full text-white/90 outline-none transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-[#a5b0ff] [&_svg]:h-[1.02rem] [&_svg]:w-[1.02rem]";
   return (
     <div ref={ref} data-slab className="pointer-events-none absolute left-0 top-0 z-10" style={{ opacity: 0, visibility: "hidden" }}>
       {entry && hover && (
         <div ref={row} role="group" aria-label={hover.item.title} className="pointer-events-auto absolute right-[0.55rem] top-[0.55rem] flex gap-[0.3rem]">
-          {resume && film && (
+          {((resume && film) || can?.tracks) && (
             <button type="button" tabIndex={-1} className={button} aria-label={start} title={start} onClick={() => onPlay(entry)}>
               <Play className="fill-current" />
             </button>
           )}
-          {!resume && (
+          {!resume && can?.dimensions && (
             <button
               type="button" tabIndex={-1} className={button} aria-pressed={favorite}
               aria-label={favorite ? tw("unfavorite") : t("favorite")} title={favorite ? tw("unfavorite") : t("favorite")}
@@ -65,7 +67,7 @@ export function SlabActions({ ref, entryAt, actions, onMenu, onPlay }: {
               <Heart className={favorite ? "fill-red-400 text-red-400" : ""} />
             </button>
           )}
-          {film && !resume && TILES[entry.kind].watched && (
+          {film && !resume && can?.watched && (
             <button
               type="button" tabIndex={-1} className={button} aria-pressed={!!film.isWatched}
               aria-label={film.isWatched ? tw("markUnwatched") : tw("markWatched")} title={film.isWatched ? tw("markUnwatched") : tw("markWatched")}

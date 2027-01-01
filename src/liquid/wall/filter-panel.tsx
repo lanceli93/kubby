@@ -45,8 +45,8 @@ function useOptions(q: WallQuery, enabled: boolean): FilterOptions {
   const people = q.tab === "actors";
   const id = libraryOf(q);
   const lib = id ? `?libraryId=${id}` : "";
-  const films = useQuery<FilterOptions>({ queryKey: [list, "filters", id], queryFn: () => getJson(`${domain.filters}${lib}`), enabled: enabled && !people && !q.personId });
-  const cast = useQuery<FilterOptions>({ queryKey: [KINDS[domain.person].list, "filters", id], queryFn: () => getJson(`${domain.peopleFilters}${lib}`), enabled: enabled && people });
+  const films = useQuery<FilterOptions>({ queryKey: [list, "filters", id], queryFn: () => getJson(`${domain.filters}${lib}`), enabled: enabled && !!domain.filters && !people && !q.personId });
+  const cast = useQuery<FilterOptions>({ queryKey: [KINDS[domain.person].list, "filters", id], queryFn: () => getJson(`${domain.peopleFilters}${lib}`), enabled: enabled && !!domain.peopleFilters && people });
   // a person's films: only what actually occurs in them
   const own = useQuery<{ genres?: string[]; tags?: string[]; year?: number }[]>({
     queryKey: [list, "person-filters", q.personId],

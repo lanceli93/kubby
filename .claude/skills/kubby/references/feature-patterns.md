@@ -271,18 +271,11 @@ domain-separation rules — its own tables, scanner branch, `/api/music/*` route
 Music Scanner / Audio Playback for the data model, scan, and streaming internals;
 this section is the UI + client-state wiring.
 
-**Shell** (`app/(main)/music/page.tsx`): `Tabs` (Albums / Artists / Songs) mirroring
-the movies-page tab shell, plus a top `ScrollRow` band of recent albums. Each tab is
-a responsive grid/list with `useInfiniteScroll` + the glass sort dropdown (Albums
-sort title|year|dateAdded, etc). Album detail (`music/albums/[id]`) is a hero cover +
-meta + "Play all" + `TrackRow` list; artist detail (`music/artists/[id]`) is a header
-+ album grid.
-
-**Cards** reuse the cinema hover language: `AlbumCard` (`components/music/album-card.tsx`)
-is a square cover wrapped in `TiltCard` with the same blurred-copy ambilight glow as
-`MovieCard` (see Movie poster card hover) + a centered play button that plays the
-whole album. `ArtistCard` is a circular image + "N albums". `TrackRow` highlights
-when it is the player's current track.
+**Pages** (`src/liquid/music/`, described by `MUSIC` in `src/liquid/domains.ts`): `/music` is the
+shared `<LiquidWall>` with square tiles and the views albums / artists / songs (`?tab=`). Songs are a
+virtual list that fetches pages of 100 where one is looking; starting a song queues up to eleven pages
+around it, not the library. Album page: the cover flies from the wall, the record looks out of the
+sleeve and turns while this album plays. No WebGL2: `wall/dom-wall.tsx` with `AlbumCard` / `ArtistCard`.
 
 **Global player** — the key architectural piece:
 - `providers/music-player-provider.tsx` is a Zustand-free **external store**
@@ -304,77 +297,10 @@ when it is the player's current track.
   and the bar unmounts — this is the "close the player" primitive. The docked bar
   (right cluster, after volume/expand) and the overlay top bar each expose an `X`
   close button (`t("closePlayer")`) that calls it and also drops `expanded`.
-- `NowPlayingBar` (`components/music/now-playing-bar.tsx`): fixed glass bar at
-  `bottom-[calc(3.5rem+env(safe-area-inset-bottom))]` on mobile (above BottomTabs,
-  tracking its safe-area height) / `md:bottom-0`; click the cover/title to expand a
-  full-screen `fixed inset-0` Now Playing overlay. The overlay is a **QQ-Music-style
-  layout** (redesigned from the earlier two-column player + tabbed panel):
-  - **Desktop** is a non-scrolling **column**: a content row that grows (left =
-    rotating `VinylDisc` + meta; right = **centered** `LyricsView align="center"`,
-    lyrics-only — the queue moved to a drawer), then a floating **spectrum row**,
-    then the **bottom transport bar** (the "docker"). The real-audio `AudioSpectrum`
-    (`max-w-xl`, inset by the time-label width so it's the same length as the seek
-    bar) **floats ABOVE the docker in its own row** — not inside the bordered bar —
-    so it blooms up over the transport, QQ-style (律动效果放在 docker 上面而不是里面;
-    等长, 在上部). The docker itself is a left info cluster (mini circular cover +
-    title/artist + `FavoriteHeart`) · a **centered stack** (`max-w-xl`) of the
-    transport (shuffle/prev/**capsule play button** `h-9 w-14 rounded-full` — pill,
-    kept at icon-button height so it adds no row height — /next/repeat with the
-    `VolumePopover` folded in on its right) over a matched-width `SeekBar` with edge
-    time labels · a right cluster (`播放队列` drawer toggle). Each pane scrolls
-    internally so the disc/transport never move.
-  - **Queue drawer** (desktop): a `queueOpen` boolean opens a right-anchored panel
-    (`animate-slide-in-right`, `top: calc(64px + inset)` so it clears the top bar)
-    with a **frosted-glass** treatment mirroring the homepage `NavSidebar` drawer —
-    a dimming `bg-black/50 backdrop-blur-sm` click-to-close scrim + a translucent
-    `bg-[#0a0a0f]/70 backdrop-blur-2xl` panel with an inset edge-highlight
-    (`shadow-[inset_0.5px_0_0_rgba(255,255,255,0.06)]`). Reuses the `TrackRow` map.
-  - **Mobile** keeps the top segmented `正在播放 / 歌词 / 播放队列` switch (state:
-    `mobileView "cover"|"panel"` × `panel "lyrics"|"queue"`, MOBILE-only now — desktop
-    no longer uses `panel`) + a mini transport; the `正在播放` view shows the
-    `VinylDisc` + a compact `AudioSpectrum`. The small pill switcher is the local
-    `Segmented` component.
-  - `FavoriteHeart` + `VolumePopover` are local helpers. `FavoriteHeart` owns its
-    own `useQuery`/`useMutation` on `/api/music/tracks/[id]/user-data` (favorite state
-    is NOT threaded through the player store — same as `TrackRow`). Overlay top bar +
-    mobile transport + bottom bar fold the safe-area inset into their padding via calc
-    (not `pt-safe`/`pb-safe` — see the safe-area pitfall under UI Design System).
-  - **Viewport-relative sizing (QQ-style)**: both columns scale with the window so a
-    large/fullscreen overlay doesn't leave the components small. The vinyl is
-    `md:max-w-[min(58vh,40vw)]` (bounded by BOTH axes so it never overflows), the
-    title/artist/album use `text-[clamp(...vw...)]`, and the lyrics lines are
-    `md:text-[clamp(1.25rem,1.5vw,1.875rem)]` in a `md:max-w-[min(40vw,720px)]`
-    container. Fixed `md:max-w-…px` caps were the "components too small on fullscreen"
-    bug — prefer `vh`/`vw`/`clamp` over px caps here.
-- **Rotating vinyl** — `components/music/vinyl-disc.tsx` (`VinylDisc`): a simple dark
-  grooved disc (CSS `repeating-radial-gradient` rings, NOT a skeuomorphic turntable)
-  with the album cover as a large **circular center label (~64% of the disc
-  diameter** — deliberately large so the cover dominates and the black ring stays
-  thin) + a spindle hole. Spins via `.music-vinyl-spin` (`@keyframes vinylSpin`,
-  globals.css, 24s linear); `animationPlayState` is bound to `isPlaying` so it
-  **freezes on pause**; `prefers-reduced-motion` disables the spin.
-- **Real audio spectrum (光柱)** — `components/music/audio-spectrum.tsx`
-  (`AudioSpectrum`, props `{className, bars=48, color}`) draws live frequency data on
-  a DPR-scaled `<canvas>` (rAF `getByteFrequencyData`). It taps the singleton
-  `<audio>` via the provider's exported **`ensureAnalyser(): Promise<AnalyserNode |
-  null>`**. Safe-sequencing rules that MUST hold (audio must never be silenced):
-  `createMediaElementSource` is one-shot per element and reroutes output, so it's
-  only reached once `audioCtx.state === "running"` (resume-first, bail before
-  rerouting); the graph is **never disconnected** (the element is a persistent
-  singleton — disconnecting would mute all playback after the overlay closes); and
-  the build is **memoized on an in-flight promise** (`analyserBuild`) so the two
-  concurrent `AudioSpectrum` mounts (desktop bottom bar + the `md:hidden` mobile one,
-  both in the DOM) — and React StrictMode double-mount — share ONE build instead of
-  racing into a second `createMediaElementSource` that throws + nulls the valid node.
-  On failure the memo is cleared so a later user-gestured call can retry. Reduced-
-  motion / no-analyser → a static faint idle bar row.
-- **Adaptive ambient glow** — the overlay tints its background halo to the current
-  album cover's dominant hue by reusing `extractAmbientColor(currentTrack.coverBlur)`
-  (`lib/ambient-color.ts`, the same helper the home hero uses; effect keyed on the
-  blur URL with a `cancelled` guard, state set only from the async callback). The hue
-  drives both a radial-gradient wash layer (`transition-[background] duration-700` so
-  it eases when the track changes) over the existing blurred-cover backdrop, and the
-  `AudioSpectrum` `color` (falls back to `--primary` when extraction returns null).
+- What one sees of it is `src/liquid/music/player/`: `pill.tsx` (bar on every page), `full.tsx` (full
+  view that grows out of it, `flight.ts`; adds a history step so Back closes it, `view.ts`), `lyrics.tsx`
+  (LRC or plain), `queue.tsx`, `spectrum.tsx` (real analyser from the provider, never disconnect it).
+  Pages leave room with `--np-space`.
 
 **Domain integration** (same shared-cache pattern as photos): `useHasMusicLibrary()`
 reads the `["libraries"]` React Query cache (`type === "music"`, no extra request).

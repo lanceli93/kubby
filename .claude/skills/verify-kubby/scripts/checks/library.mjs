@@ -191,7 +191,10 @@ export const photos = [
 export const music = [
   ["an album plays from its page and goes to the next track", async ({ me }) => {
     await me.page.goto("/music");
-    await me.page.getByText(EXPECT.album).first().click();
+    const album = me.page.locator(`a[data-wall-index][aria-label*="${EXPECT.album}"]`);
+    await album.waitFor();
+    const box = await album.boundingBox();
+    await me.page.mouse.click(box.x + box.width / 2, box.y + box.height / 3); // the picture is drawn by the stage
     await me.page.waitForURL(/\/music\/albums\//);
     await me.page.getByRole("button", { name: "Play All" }).first().click();
     const clock = () => me.page.evaluate(() => { const a = [...window.__playing].find((e) => !e.paused); return a ? { t: a.currentTime, src: a.currentSrc } : null; });

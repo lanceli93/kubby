@@ -1,22 +1,22 @@
-# Liquid glass UI (cinema domain + neutral pages)
+# Liquid glass UI (all domains)
 
-Since the 2026-12 redesign the film side runs a new interface. **Photos, Music and TV
-still run the classic one.** Decisions and user taste: `docs/liquid-ui-plan.md`.
+Since 2026-12 every page runs it. Decisions and user taste: `docs/liquid-ui-plan.md`
+(films), `docs/liquid-ui-domains-plan.md` (TV, music, photos).
 
 ## Which UI is on
-`html[data-ui="liquid" | "classic"]`, decided by path only: `/photos`, `/music`, `/tv`
-→ classic, everything else → liquid. Set by an inline script before first paint
+`html[data-ui="liquid" | "classic"]`, decided by path only. `CLASSIC_AREAS` is empty now, so
+it is always liquid; the switch stays until the old components are deleted. Set by an inline script before first paint
 (`src/liquid/shell/ui-mode.ts`), kept in sync by `shell/liquid-root.tsx`.
 - New styles must be scoped to `html[data-ui="liquid"]` or use the `liquid:` Tailwind
   variant. Shared components (`components/ui/*`, `StarRatingDialog`, `FrameScrubber`,
-  `PersonCard`, player) carry both looks — check a `/tv` page after touching them.
+  `PersonCard`, player) still carry both looks.
 - Write only unprefixed `backdrop-filter`: Lightning CSS merges a hand-written
   `-webkit-` pair into the prefixed one, which Chrome ignores.
 
 ## Two renderers, one glass
 | | Where | Docs |
 |---|---|---|
-| **Stage** (one persistent WebGL2 canvas) | `/`, `/movies`, `/movies/[id]`, `/people/[id]` | `src/liquid/stage/README.md` |
+| **Stage** (one persistent WebGL2 canvas) | walls, detail and person pages of films, TV and music (`/music`, albums, artists); not photos | `src/liquid/stage/README.md` |
 | **CSS glass** (`<Glass>`, `GlassButton`, `GlassSegmented`, `GlassPopover`, `LiquidPage`) | everything else, dialogs, menus | `src/liquid/README.md` |
 
 Controls floating over the canvas use `layer="stage"`: they register in
@@ -33,6 +33,10 @@ Read the two READMEs before touching either; they hold the API, tokens and rules
 | `person/` | person page, gallery manager |
 | `book/` | photo book (three.js, dynamic import, walnut desk) |
 | `player/` | which player films open in: picker, preference, launch notices |
+| `domains.ts` | what differs per domain (routes, API, query keys, tabs) for wall and pages |
+| `show/` | TV show page |
+| `photos/` | timeline, albums, viewer (DOM only, no stage) |
+| `music/` | album, artist, songs list; `player/` = pill + full view of the global player |
 | `meta/` | metadata editors, browser, rating pad, frame grab |
 | `settings/`, `shell/` | settings rows, auth panel / header, menu, phone tabs, `LiquidPage` |
 
@@ -66,6 +70,8 @@ Read the two READMEs before touching either; they hold the API, tokens and rules
 - Panels that can lie over page text (the menu, the player picker) are CSS glass (`layer="dom"`),
   also on stage pages: the canvas is below the DOM, so stage glass blurs the picture but lets
   titles and text show through sharply. `layer="stage"` is only for glass over the canvas itself.
+  The phone tabs are stage glass: every page whose DOM text scrolls needs a `mask` that fades it
+  out before the bars at both ends (`scene.module.css` `.frame`, `music.module.css` `.songs`).
 - Top bar of the wall: `wall/controls.tsx` has width steps in rem (`NARROW`, `COMPACT`, `WORDS`, `ROOMY`),
   measured with the English labels, which are the longest. After adding or renaming a control, check
   every width from 640 to 2560 in both languages: tabs are centered and the tools are not, so they

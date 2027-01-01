@@ -66,7 +66,7 @@ kubby/
 │   ├── components/
 │   │   ├── layout/                       # AppHeader (brand domain-switcher dropdown), BottomTabs, AdminSidebar, NavSidebar, GlobalScanBar, DomainCookieSync, PreferencesSidebar
 │   │   ├── photos/                       # lightbox-video.tsx (iOS/HEVC-aware inline playback), lightbox-info-panel.tsx (EXIF)
-│   │   ├── music/                        # album-card.tsx (square cover + TiltCard/ambilight + play overlay), artist-card.tsx (circular), track-row.tsx, now-playing-bar.tsx (global transport + full-screen overlay), now-playing-bar-gate.tsx (renders bar only when a music library exists)
+│   │   ├── music/                        # editor, delete dialog, upload button; AlbumCard/ArtistCard for the wall without WebGL2; NowPlayingBarGate. Pages and player: src/liquid/music/
 │   │   ├── movie/
 │   │   │   ├── movie-card.tsx            # Poster card (180x270, responsive prop for mobile grid)
 │   │   │   ├── bookmark-card.tsx         # Bookmark thumbnail card (320px, hover ambilight glow)

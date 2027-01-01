@@ -209,7 +209,7 @@ export class Scenes {
       exposure: clamp(1.1 - luma * 0.55, 0.62, 1),
       scrim: this.scrim.x,
       dim: this.dim.x,
-      mobile: scene.scrim === "bottom",
+      shade: scene.scrim === "even" ? 2 : scene.scrim === "bottom" ? 1 : 0,
       text: s.textTex,
       textRect: r ? [r.x, r.y, r.w, r.h] : [0, 0, 0, 0],
       tint: [...look.rgb, look.coat ? 1 : 0],

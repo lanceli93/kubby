@@ -14,7 +14,7 @@ const stage = useLiquidStage();
 const { view, sceneReady } = useStageScene(movie && {
   id, kind: "movie", still: movie.fanartPath, poster: movie.posterPath,
   rating: movie.userData?.personalRating,
-  scrim: isPhone ? "bottom" : "left",         // 压暗哪边给文字用
+  scrim: isPhone ? "bottom" : "left",         // 压暗哪边给文字用，"even" = 四周一样
 });
 
 <div className="absolute inset-0 transition-opacity"
@@ -47,6 +47,12 @@ const { view, sceneReady } = useStageScene(movie && {
 ### 页面上的小海报 / 书签截图：`useSceneTile(item)`
 渲染一个透明的真实链接，尺寸定好，把 ref 给它。图由舞台画，悬停或键盘聚焦时同样浮成玻璃片。`item` 是 `StageItem`（`types.ts`），电影可用 `wall/items.ts` 的 `toItem()` 生成。横图：`wide: true`，图取 `still`。放在横向滚动容器里要传 `clip`，还能继续滚的那一端会渐隐。`title` 和 `rows` 都空时只放大图，不压暗、不写字。
 
+### 方图和封套（音乐）
+- 一个域要么全是 2:3 海报，要么全是方图（`domains.ts` 的 `DOMAINS[..].square`）。渲染器有两套贴图数组（`Renderer.faces`），`posters` / `large` / `blurs` 永远指向当前那套，着色器不知道区别；换域时 `setSquare()` 立刻释放另一套，所以显存不会叠加。
+- `KINDS[..].sleeve`（专辑）：打开时卡片不铺满全屏，封面整张飞到页面左侧停住，背景单独淡入。落点由 `view.ts` 的 `sleeveBox()` 算出，页面还没挂载时引擎就知道往哪飞；页面用同一个函数摆放占位元素，再把 `useStageSleeve()` 的 ref 给它（滚动时画面跟着元素走）。飞行中封面画在合成层，落定后画进页面的剧照层，两者是同一个 `TileField.cover()`，所以交接时不变。
+- 封面在空中时墙上那一格是空的（`quads(…, away)`），落回去的同一帧再补上。
+- `scrim: "even"`：四周一样暗，用于左右都有文字的页面。
+
 ### 压在玻璃片下面的文字：`useUnderSlab()`
 DOM 永远画在 canvas 上面，所以透镜或玻璃片滑到正文上时，正文要让开。把这个 ref 给标题/简介的容器，舞台会按玻璃的形状逐帧挖掉那一块。
 
@@ -72,7 +78,7 @@ const { tubeRef, lensRef, tipRef, iconRef, active, countOf, at, select, light, d
 - 着色器接口在 `shaders/marks.ts`（`uTube uFill uLiquid uBead uBeadC uShot* uSlab`），数据由 `marks.ts` 的 `Timeline` 填。最多 24 颗珠子。
 
 ## 生命周期
-1. `LiquidStageProvider` 挂在 (main) 布局。`/`、`/movies`、`/movies/[id]`、`/people/[id]` 打开舞台，其它路由立刻停止渲染，1.5s 后释放全部纹理和帧缓冲（上下文和着色器留着）。
+1. `LiquidStageProvider` 挂在 (main) 布局。`domains.ts` 里列出的墙和详情页打开舞台，其它路由立刻停止渲染，1.5s 后释放全部纹理和帧缓冲（上下文和着色器留着）。
 2. 点海报：同一帧开始展开 + `router.push`。墙的数据、滚动位置留在引擎里，页面卸载也不丢。
 3. 返回（按钮、Esc、浏览器后退）：`popstate` 时立刻开始，比 React 早一次渲染；卡片每帧瞄准海报**当前**位置，尺寸先对齐再交接。看过别的片再返回，墙会滚到那一张。海报不在墙上就缩小淡出。
 4. 静止时不排帧。例外：可见的 SSS 光，只重画那几小块。页面隐藏、写真集打开（`html[data-book=open]`）时停。
@@ -94,6 +100,7 @@ const { tubeRef, lensRef, tipRef, iconRef, active, countOf, at, select, light, d
 | `tile-field.ts` | 可见海报、换序滑动、预取、从片盒飞出 / 收回 |
 | `box.ts` `shaders/box.ts` | 主页片盒：海报站位、一次画完盒子 + 海报 + 磨砂前板 |
 | `scenes.ts` | 剧照槽、左右切换 |
+| `view.ts` | 窗口尺寸、播放条占位、封套落点 |
 | `drop.ts` | 水滴 / 玻璃片的物理 |
 | `glass-bodies.ts` | 量 `glass-registry` 里的控件 |
 | `marks.ts` | 书签时间轴 |

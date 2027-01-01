@@ -9,7 +9,6 @@ import { Full } from "./full";
 import { useLyrics } from "./lyrics";
 import { Pill } from "./pill";
 import { closeFull, dropFull, useFullOpen } from "./view";
-import "./classic.css";
 
 const useIsoLayoutEffect = typeof window === "undefined" ? () => undefined : useLayoutEffect;
 const LEAVE_MS = 170;

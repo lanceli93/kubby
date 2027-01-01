@@ -2,7 +2,7 @@
 // Shared by every domain with titles and people. Old /movies links keep working: genre, tag, studio, personId, libraryId,
 // tab=favorites|actors|genres, genres, tags, years, sort, sortOrder, sortDimension.
 
-export type WallTab = "all" | "continue" | "favorites" | "actors";
+export type WallTab = "all" | "continue" | "favorites" | "actors" | "songs";
 
 /** `libraryId` when films of all libraries are asked for; empty = the shelf with the libraries. */
 export const EVERY = "all";
@@ -27,6 +27,9 @@ export interface WallQuery {
   types: string[];
   personTags: string[];
   tiers: string[];
+  // music
+  songSort: string;
+  songOrder: "asc" | "desc";
 }
 
 const list = (s: string | null) => (s ? s.split(",").map((v) => v.trim()).filter(Boolean) : []);
@@ -36,8 +39,9 @@ export function readQuery(p: URLSearchParams): WallQuery {
   const personId = p.get("personId") ?? "";
   const legacyFilter = p.get("genre") || p.get("tag") || p.get("studio");
   const t = p.get("tab");
-  const tab: WallTab = personId || legacyFilter ? "all" : t === "favorites" || t === "actors" || t === "continue" ? t : t === "people" ? "actors" : "all";
+  const tab: WallTab = personId || legacyFilter ? "all" : t === "favorites" || t === "actors" || t === "continue" || t === "songs" ? t : t === "people" || t === "artists" ? "actors" : "all";
   const personSort = p.get("psort") ?? "name";
+  const songSort = p.get("ssort") ?? "title";
   return {
     tab,
     libraryId: p.get("libraryId") ?? "",
@@ -56,16 +60,19 @@ export function readQuery(p: URLSearchParams): WallQuery {
     types: list(p.get("types")),
     personTags: list(p.get("ptags")),
     tiers: list(p.get("tier")),
+    songSort,
+    songOrder: order(p.get("sorder"), songSort === "title" ? "asc" : "desc"),
   };
 }
 
-export function writeQuery(q: WallQuery): string {
+/** `people`: what the tab with the people is called in the address. */
+export function writeQuery(q: WallQuery, people = "actors"): string {
   const p = new URLSearchParams();
   const set = (k: string, v: string | string[], skip = "") => {
     const s = Array.isArray(v) ? v.join(",") : v;
     if (s && s !== skip) p.set(k, s);
   };
-  set("tab", q.tab, "all");
+  set("tab", q.tab === "actors" ? people : q.tab, "all");
   set("libraryId", q.libraryId);
   set("personId", q.personId);
   set("q", q.search);
@@ -82,6 +89,8 @@ export function writeQuery(q: WallQuery): string {
   set("types", q.types);
   set("ptags", q.personTags);
   set("tier", q.tiers);
+  set("ssort", q.songSort, "title");
+  set("sorder", q.songOrder, q.songSort === "title" ? "asc" : "desc");
   return p.toString();
 }
 
@@ -126,7 +135,7 @@ export function peopleParams(q: WallQuery): URLSearchParams {
 
 export function filterCount(q: WallQuery): number {
   // the library is not a filter: it is chosen on the shelf or from the name on the wall
-  if (q.tab === "continue" || q.tab === "favorites") return 0;
+  if (q.tab === "continue" || q.tab === "favorites" || q.tab === "songs") return 0;
   return q.tab === "actors" ? q.types.length + q.personTags.length + q.tiers.length : q.genres.length + q.tags.length + q.years.length + (q.studio ? 1 : 0);
 }
 

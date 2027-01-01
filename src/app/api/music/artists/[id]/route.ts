@@ -8,7 +8,7 @@ import {
   musicTrackArtists,
   musicTracks,
 } from "@/lib/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { countDistinct, eq, sql } from "drizzle-orm";
 import { getAlbumTrackCounts } from "@/lib/music/queries";
 import {
   deleteFileQuiet,
@@ -31,6 +31,7 @@ export async function GET(
       .select({
         id: musicArtists.id,
         name: musicArtists.name,
+        sortName: musicArtists.sortName,
         imagePath: musicArtists.imagePath,
         imageBlur: musicArtists.imageBlur,
         overview: musicArtists.overview,
@@ -69,11 +70,19 @@ export async function GET(
       trackCount: trackCounts.get(a.id) ?? 0,
     }));
 
+    const cover = artist.imagePath ? null : albums.find((a) => a.coverPath);
+    const songs = db.select({ n: countDistinct(musicTrackArtists.trackId) }).from(musicTrackArtists).where(eq(musicTrackArtists.artistId, id)).get();
+
     return NextResponse.json({
       id: artist.id,
       name: artist.name,
+      sortName: artist.sortName,
       imagePath: artist.imagePath,
       imageBlur: artist.imageBlur,
+      // the newest cover stands in for a missing picture, as in the list
+      coverPath: cover?.coverPath ?? null,
+      coverBlur: cover?.coverBlur ?? null,
+      trackCount: songs?.n ?? 0,
       overview: artist.overview,
       albums,
     });

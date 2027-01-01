@@ -26,6 +26,8 @@ export interface LayoutInput {
   bar?: boolean;
   /** The items are libraries, then a few films: see `shelfPlan`. */
   shelf?: ShelfPlan;
+  /** Covers instead of posters. */
+  square?: boolean;
 }
 
 const CAPTION = 2.55; // rem
@@ -61,13 +63,14 @@ export function leadCapacity(width: number, height: number, rem: number): number
   return Math.max(2, Math.round(cols * 0.68));
 }
 
-function columnsFor(width: number, height: number, rem: number): number {
+function columnsFor(width: number, height: number, rem: number, square = false): number {
   const gap = 0.75 * rem;
   const aw = width - 2 * padOf(width, rem);
-  if (width < 640) return 3;
+  if (width < 640) return square ? 2 : 3;
   // three full rows below the controls, like a shelf you can take in at a glance
   const h = (height - topOf(width, rem) - 1.6 * rem - 2 * gap) / 3;
-  const w = clamp((h * 2) / 3, 6.4 * rem, 15 * rem);
+  // covers are low: here the lines below them count
+  const w = square ? clamp(h - CAPTION * rem, 9.5 * rem, 16 * rem) : clamp((h * 2) / 3, 6.4 * rem, 15 * rem);
   return clamp(Math.round((aw + gap) / (w + gap)), 4, 24);
 }
 
@@ -82,8 +85,9 @@ export function makeLayout(o: LayoutInput): WallGeometry {
   const phone = W < 640;
   const gap = gapOf(W, rem);
   const aw = W - 2 * pad;
-  const cols = columnsFor(W, H, rem);
+  const cols = columnsFor(W, H, rem, o.square);
   const tileW = (aw - (cols - 1) * gap) / cols;
+  const tall = o.square ? 1 : 1.5;
   const sections: Section[] = [];
   const headings: number[] = [];
   let y = top;
@@ -117,7 +121,7 @@ export function makeLayout(o: LayoutInput): WallGeometry {
       headings.push(y);
       y += HEADING * rem;
       if (row.kind === "continue") grid(row.count, row.cols, row.w, (row.w * 9) / 16);
-      else grid(row.count, cols, tileW, tileW * 1.5, pad, capH);
+      else grid(row.count, cols, tileW, tileW * tall, pad, capH);
     }
   } else if (o.wide) {
     const c = phone ? 1 : clamp(Math.round(cols * 0.42), 2, 6);
@@ -127,20 +131,20 @@ export function makeLayout(o: LayoutInput): WallGeometry {
     // a handful of results: bigger tiles in the middle instead of a lonely row in the corner
     const few = !phone && !lead && !o.second && count > 0 && count <= cols;
     if (few) {
-      const cap = tileW * (count > 6 ? 1.42 : 1.9);
+      const cap = tileW * (o.square ? 1.4 : count > 6 ? 1.42 : 1.9);
       const w = Math.min((aw - (count - 1) * gap) / count, cap);
-      const h = w * 1.5;
+      const h = w * tall;
       const x = o.heading ? pad : (W - (count * w + (count - 1) * gap)) / 2;
       const free = H - y - h - 1.6 * rem;
       if (free > 0 && !o.heading) y += free * 0.42;
       grid(count, count, w, h, x, capH);
-    } else grid(count, cols, tileW, tileW * 1.5, pad, capH);
+    } else grid(count, cols, tileW, tileW * tall, pad, capH);
   }
   if (o.second) {
     y += 1.4 * rem;
     headings.push(y);
     y += 2.6 * rem;
-    grid(o.second, cols, tileW, tileW * 1.5, pad, capH);
+    grid(o.second, cols, tileW, tileW * tall, pad, capH);
   }
 
   const total = start;

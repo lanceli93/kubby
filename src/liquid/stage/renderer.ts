@@ -94,7 +94,8 @@ export interface SceneDraw {
   exposure: number;
   scrim: number;
   dim: number;
-  mobile: boolean;
+  /** 0 = shade from the left, 1 = from below, 2 = the same everywhere. */
+  shade: number;
   text: WebGLTexture | null;
   textRect: Vec4;
   tint: Vec4;
@@ -268,10 +269,11 @@ class BoxBatch extends Batch {
 export class Renderer {
   readonly gl: GL;
   readonly loader = new ImageLoader();
-  readonly posters: LayerCache;
-  readonly large: LayerCache;
+  /** Posters 2:3 and square covers. A domain has one or the other, so only one set is ever filled; the shaders do not know which. */
+  private readonly faces: Record<"tall" | "square", { posters: LayerCache; large: LayerCache; blurs: LayerCache }>;
+  square = false;
+  readonly posterWidth: number;
   readonly wide: LayerCache;
-  readonly blurs: LayerCache;
   readonly labels: LabelCache;
   /** Wider text lines between sections. */
   readonly headings: LabelCache;
@@ -320,15 +322,38 @@ export class Renderer {
     this.wall = new Target(gl);
     this.mix = new Target(gl);
     this.scenes = [new Target(gl), new Target(gl)];
-    const pw = opts.posterWidth;
-    this.posters = new LayerCache(gl, this.loader, { width: pw, height: pw * 1.5, layers: 160 }, opts.onArrive);
-    this.large = new LayerCache(gl, this.loader, { width: 640, height: 960, layers: 5 }, opts.onArrive);
+    const pw = (this.posterWidth = opts.posterWidth);
+    const cache = (width: number, height: number, layers: number) => new LayerCache(gl, this.loader, { width, height, layers }, opts.onArrive);
+    this.faces = {
+      tall: { posters: cache(pw, pw * 1.5, 160), large: cache(640, 960, 5), blurs: cache(32, 48, 256) },
+      square: { posters: cache(384, 384, 120), large: cache(1024, 1024, 4), blurs: cache(32, 32, 160) },
+    };
     this.wide = new LayerCache(gl, this.loader, { width: 640, height: 360, layers: 64 }, opts.onArrive);
-    this.blurs = new LayerCache(gl, this.loader, { width: 32, height: 48, layers: 256 }, opts.onArrive);
     this.labels = new LabelCache(gl);
     this.headings = new LabelCache(gl, 12, true);
     this.stills = new StillCache(gl, this.loader, () => Math.min(2560, Math.max(1280, canvas.width)), opts.onArrive);
     this.plates = new PlateRenderer(gl);
+  }
+
+  get posters() {
+    return this.faces[this.square ? "square" : "tall"].posters;
+  }
+  get large() {
+    return this.faces[this.square ? "square" : "tall"].large;
+  }
+  get blurs() {
+    return this.faces[this.square ? "square" : "tall"].blurs;
+  }
+  /** Width / height of what is in them. */
+  get faceAspect() {
+    return this.square ? 1 : 2 / 3;
+  }
+
+  /** Another domain: its pictures have another shape. Those of the last one are given back at once. */
+  setSquare(on: boolean) {
+    if (on === this.square) return;
+    for (const c of [this.posters, this.large, this.blurs]) c.free();
+    this.square = on;
   }
 
   resize(w: number, h: number, dpr: number) {
@@ -352,7 +377,7 @@ export class Renderer {
       if (p.kind === "type") return drawTypePoster(cache.width, cache.height, p.title, p.note, this.font);
       const small = cache.width <= 256;
       // a still is cropped to a third of its width, so ask for a wider one
-      const w = p.kind === "still" ? (large ? 1920 : small ? 960 : 1280) : large ? 640 : small ? 360 : 480;
+      const w = p.kind === "still" ? (large ? 1920 : small ? 960 : 1280) : large ? (this.square ? 1024 : 640) : small ? 360 : 480;
       return resolveImageSrc(p.path, w);
     }, priority);
   }
@@ -472,8 +497,8 @@ export class Renderer {
     gl.uniform2f(p.u.uRes, this.width, this.height);
     gl.uniform1f(p.u.uDpr, this.dpr);
     gl.uniform4f(p.u.uK, s.floor, s.scrim, s.exposure, s.dim);
-    gl.uniform3f(p.u.uFrom, s.still ? s.stillMix : 0, s.posterLayer, s.aspect);
-    gl.uniform1f(p.u.uMobile, s.mobile ? 1 : 0);
+    gl.uniform4f(p.u.uFrom, s.still ? s.stillMix : 0, s.posterLayer, s.aspect, this.faceAspect);
+    gl.uniform1f(p.u.uShade, s.shade);
     gl.uniform4f(p.u.uTextRect, ...s.textRect);
     gl.uniform4f(p.u.uTint, ...s.tint);
     gl.uniform4f(p.u.uGlow, ...s.glow);
@@ -487,8 +512,8 @@ export class Renderer {
     t.mip();
   }
 
-  /** Something is travelling: compose it into the mix layer, which the glass then looks at. */
-  drawCard(c: CardDraw) {
+  /** Something is travelling: compose it into the mix layer, which the glass then looks at. `covers` fly on top of that. */
+  drawCard(c: CardDraw, covers: readonly TileQuad[] = [], u = 1) {
     const { gl, pCard: p } = this;
     this.mix.bind(this.canvas.width, this.canvas.height);
     gl.useProgram(p.handle);
@@ -506,6 +531,7 @@ export class Renderer {
     gl.uniform1f(p.u.uAlpha, c.alpha);
     gl.uniform3f(p.u.uFace, c.faceLayer, c.faceSource, c.faceAspect);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (covers.length) this.quads(covers, { x: 0, y: 0, a: 0 }, u, NO_VEIL);
     this.mix.mip();
   }
 
@@ -596,7 +622,7 @@ export class Renderer {
   release() {
     this.primed = false;
     for (const t of [this.wall, this.mix, ...this.scenes]) t.free();
-    for (const c of [this.posters, this.large, this.wide, this.blurs]) c.free();
+    for (const c of [this.wide, ...Object.values(this.faces).flatMap((f) => [f.posters, f.large, f.blurs])]) c.free();
     this.labels.free();
     this.headings.free();
     this.stills.free();

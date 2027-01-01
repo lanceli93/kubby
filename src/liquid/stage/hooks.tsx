@@ -25,6 +25,11 @@ export function useSceneTile<T extends HTMLElement>(item: StageItem | null, opti
   return ref;
 }
 
+/** On the element that keeps the place of the whole picture of a page (an album's sleeve): the stage draws it there. */
+export function useStageSleeve() {
+  return useCallback((el: HTMLElement | null) => (el ? getStage().setSleeve(el) : undefined), []);
+}
+
 /** Page text the slab may slide over: it is cut away where the glass is. */
 export function useUnderSlab<T extends HTMLElement>() {
   const ref = useRef<T>(null);

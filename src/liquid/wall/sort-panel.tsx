@@ -23,9 +23,10 @@ export function useSortOptions(q: WallQuery): Option[] {
   const own = useTranslations(ns);
   const words = (list: readonly Option[]) => list.map((o) => ({ ...o, label: own.has(`sort.${o.label}`) ? own(`sort.${o.label}`) : t(o.label) }));
   const byPart = (names: readonly string[]) => names.map((d) => ({ value: "personalRating", label: d, dimension: d }));
-  if (q.tab === "actors") return [...words(sorts.people[0]), ...byPart(TILES[person].dimensions(prefs).names), ...words(sorts.people[1])];
+  if (q.tab === "actors") return [...words(sorts.people[0]), ...byPart(TILES[person].dimensions?.(prefs).names ?? []), ...words(sorts.people[1])];
   if (q.tab === "favorites") return words(sorts.favorites);
-  return [...words(sorts.titles[0]), ...byPart(TILES[title].dimensions(prefs).names), ...words(sorts.titles[1]), ...(q.personId ? words(sorts.ofPerson) : [])];
+  if (q.tab === "songs") return words(sorts.songs ?? []);
+  return [...words(sorts.titles[0]), ...byPart(TILES[title].dimensions?.(prefs).names ?? []), ...words(sorts.titles[1]), ...(q.personId ? words(sorts.ofPerson) : [])];
 }
 
 const ASC_FIRST = new Set(["name", "title"]);
@@ -40,13 +41,14 @@ export function SortPanel({ query: q, onChange, open, onOpenChange, compact }: {
   const t = useTranslations("movies");
   const options = useSortOptions(q);
   const people = q.tab === "actors";
-  const sort = people ? q.personSort : q.sort;
-  const order = people ? q.personOrder : q.order;
-  const dimension = people ? q.personDimension : q.dimension;
+  const songs = q.tab === "songs";
+  const sort = songs ? q.songSort : people ? q.personSort : q.sort;
+  const order = songs ? q.songOrder : people ? q.personOrder : q.order;
+  const dimension = songs ? "" : people ? q.personDimension : q.dimension;
   const isOn = (o: Option) => o.value === sort && (o.dimension ?? "") === dimension;
   const current = options.find(isOn) ?? options[0];
   const set = (s: string, d: string, o: "asc" | "desc") =>
-    onChange(people ? { personSort: s, personDimension: d, personOrder: o } : { sort: s, dimension: d, order: o });
+    onChange(songs ? { songSort: s, songOrder: o } : people ? { personSort: s, personDimension: d, personOrder: o } : { sort: s, dimension: d, order: o });
 
   const icon = order === "asc" ? <ArrowUpNarrowWide /> : <ArrowDownWideNarrow />;
   return (

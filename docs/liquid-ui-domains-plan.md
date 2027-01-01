@@ -2,10 +2,9 @@
 
 把影片域的液态玻璃界面推广到其余三个域。视觉和手感规则沿用 `docs/liquid-ui-plan.md`，工程约定见 `.claude/skills/kubby/references/liquid-ui.md`，这里只写新增的决定。
 
-状态（2026-12-30）：第 0 步、剧集、照片、音乐播放器已写完；音乐页面和清理没开始。
+状态（2027-01-01）：第 0 步、剧集、照片、音乐已写完；清理没开始。正在播放页要重新设计，方案待选。
 
 还没做：
-- 音乐：`/music`、专辑页、艺人页、歌曲列表（引擎要先加方形图），完成后从 `shell/ui-mode.ts` 去掉 `music`，删掉 `music/player/classic.css`。
 - 清理：没人用的旧组件（`components/photos`、`lib/photos/justified-layout.ts`、旧播放条、马赛克、倾斜卡片、`PosterWall`、旧顶栏和侧栏），主页海报墙偏好页，更新 kubby skill。
 - 剧集最后一轮检查被打断：撤销书签删除、分集菜单、演员页、放着音乐时的底部留白。
 - 没测：真实帧率、生产构建、Safari、Firefox、真手机、非管理员账号。

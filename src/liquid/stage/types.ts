@@ -73,8 +73,8 @@ export interface StageScene {
   poster: string | null;
   blur?: string | null;
   rating?: number | null;
-  /** Where the words are: shades the left (desktop) or the lower part (phone). */
-  scrim?: "left" | "bottom";
+  /** Where the words are: shades the left (desktop), the lower part (phone), or everything alike. */
+  scrim?: "left" | "bottom" | "even";
 }
 
 export type StageStatus = "off" | "booting" | "on" | "unsupported";
